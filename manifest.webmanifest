@@ -1,0 +1,26 @@
+{
+  "name": "SOLARWATT CRM",
+  "short_name": "Solarwatt",
+  "description": "Client CRM for Solarwatt distribution — clients, contacts, calls, follow-ups, pipeline and map.",
+  "id": "/solarwatt-crm",
+  "start_url": "./Client-CRM.html#/dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#EDF2F3",
+  "theme_color": "#0B5754",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Clients", "short_name": "Clients", "url": "./Client-CRM.html#/clients", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Map", "short_name": "Map", "url": "./Client-CRM.html#/map", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Follow-ups", "short_name": "Follow-ups", "url": "./Client-CRM.html#/reminders", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}

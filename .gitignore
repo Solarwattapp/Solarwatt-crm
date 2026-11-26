@@ -1,0 +1,4 @@
+# local-only helpers, not part of the deployed app
+serve.py
+Start SOLARWATT CRM.bat
+Install as app - read me.txt
