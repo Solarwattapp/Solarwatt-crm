@@ -6,7 +6,7 @@
   "start_url": "./Client-CRM.html#/dashboard",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#EDF2F3",
   "theme_color": "#0B5754",
