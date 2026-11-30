@@ -2844,10 +2844,13 @@ function onClick(e){
   }
   const el = e.target.closest('[data-act]');
   if(!el) return;
+  /* a click on a dropdown or input inside a clickable row acts on the control, not the row */
+  if(e.target.closest('select,input,textarea,option')) return;
   const act = el.dataset.act;
-  const id = el.dataset.id;
+  const id = el.dataset.id; 
 
   if(act==='closeModal'){ closeModal(); return; }
+  if(act==='openLead'){ go('#/lead/'+id); return; }
 
   switch(act){
     case 'dateQuick': {
@@ -3748,18 +3751,21 @@ function leadRow(l){
   })();
   const asgLine = cs.length? cs.map(c=>c.company).join(' / ') : 'unassigned';
   const lastAt = as.length? as.map(a=>a.at||'').sort().slice(-1)[0] : '';
-  return '<a class="row" href="#/lead/'+l.id+'" style="text-decoration:none;color:inherit">'+
+  return '<div class="row" data-act="openLead" data-id="'+l.id+'" style="cursor:pointer">'+
     '<span class="avatar">'+initials(l.name)+'</span>'+
     '<span class="grow"><b style="font-size:13px">'+esc(l.name)+'</b>'+
       '<span class="meta">'+esc([l.postcode, L.state].filter(Boolean).join(' · '))+' · '+esc(asgLine)+
         (near!=null? ' · nearest '+Math.round(near)+' km':'')+'</span>'+
       '<span class="meta">received '+esc(fmtShort(recv)||'—')+' ('+age+'d)'+(lastAt? ' · assigned '+esc(fmtShort(lastAt)):'')+'</span></span>'+
-    '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+
+    '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto">'+
+      '<select class="sel" data-role="leadStatus" data-id="'+l.id+'" aria-label="Change status for '+esc(l.name)+'"'+
+        ' style="height:28px;font-size:11.5px;padding:0 4px;width:auto;flex:0 0 auto">'+
+        LEAD_STAGES.map(s=>'<option value="'+s+'"'+((l.status||'New')===s?' selected':'')+'>'+s+'</option>').join('')+
+      '</select>'+
       (l.value? '<span class="chipx">'+moneyShort(l.value)+'</span>':'')+
       (od? '<span class="badge b-risk">Overdue '+od+'d</span>':'')+
-      leadBadge(l.status||'New')+
     '</span>'+
-  '</a>';
+  '</div>';
 }
 /* live coverage check from text pasted into the Leads page */
 function quickCoverageHTML(txt){
