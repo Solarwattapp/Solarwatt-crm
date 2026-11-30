@@ -856,6 +856,27 @@ function partnerBadge(l){
 /* extra sites — a site can be several things at once, but HQ only once per company */
 const ADDR_CATS = ['HQ','Showroom','Warehouse','Sales office'];
 function addrsOf(c){ return ((c && c.addrs) || []).slice(); }
+/* the billing address on the client record is itself a location — no duplicate record needed */
+function mainCats(c){
+  const src = (c && Array.isArray(c.mainCats))? c.mainCats : [];
+  return ADDR_CATS.filter(k=>src.indexOf(k)>-1);
+}
+function mainAddr(c){
+  if(!c) return null;
+  const line = String(c.billing||'').trim();
+  const cats = mainCats(c);
+  const pinned = typeof c.lat==='number' && typeof c.lng==='number';
+  if(!line && !cats.length && !pinned && !c.mainDummyOn) return null;
+  const a = {id:'__main', main:true, cats:cats, addr:line, city:c.city||'', state:c.state||'',
+             country:c.country||'', phone:c.phone||'', lat:c.lat, lng:c.lng};
+  if(c.mainDummyOn){ a.dummyOn = true; if(c.mainDummySince) a.dummySince = c.mainDummySince; }
+  return a;
+}
+/* every site, main address first */
+function allAddrsOf(c){
+  const m = mainAddr(c);
+  return (m? [m] : []).concat(addrsOf(c));
+}
 /* older records stored a single category in a.cat; new ones keep a.cats list */
 function addrCats(a){
   const src = (a && Array.isArray(a.cats)) ? a.cats : ((a && a.cat) ? [a.cat] : []);
@@ -872,15 +893,26 @@ function hasDummy(a){
 function dummySince(a){
   return (a && a.dummySince) || (a && a.dummy && a.dummy.since) || '';
 }
+/* stored as an ISO date, shown back as MM/YYYY */
+function dmText(s){
+  const dt = s? parseD(s) : null;
+  return (dt && !isNaN(dt.getTime()))? pad(dt.getMonth()+1)+'/'+dt.getFullYear() : (s||'');
+}
 function dummyText(a){
   if(!hasDummy(a)) return '';
   const s = dummySince(a);
   const dt = s? parseD(s) : null;
   return 'Dummy unit installed'+(dt && !isNaN(dt.getTime())? ' · '+MON[dt.getMonth()]+' '+dt.getFullYear() : '');
 }
-function displaysProduct(c){ return addrsOf(c).some(hasDummy); }
+function displaysProduct(c){ return allAddrsOf(c).some(hasDummy); }
 function hasShowroomDisplay(c){ return displaysProduct(c); }
 function addrOneLine(a){
+  if(!a) return '';
+  if(a.main){
+    const line = String(a.addr||'').trim();
+    if(line) return line;
+    return [a.city, a.state, a.country].filter(Boolean).join(', ');
+  }
   return [a.addr, a.city, a.state, a.postcode, a.country].filter(Boolean).join(', ');
 }
 const STATE_ABBR = {
@@ -1369,7 +1401,7 @@ function th(key,label){
 }
 function showroomDisplays(){
   const rows = [];
-  DB.customers.forEach(c=> addrsOf(c).forEach(a=>{ if(hasDummy(a)) rows.push({c:c, a:a}); }));
+  DB.customers.forEach(c=> allAddrsOf(c).forEach(a=>{ if(hasDummy(a)) rows.push({c:c, a:a}); }));
   return rows;
 }
 function showroomCard(){
@@ -1380,7 +1412,7 @@ function showroomCard(){
       '<div class="row" style="cursor:pointer" data-act="openClient" data-id="'+r.c.id+'">'+
         '<span class="avatar">'+initials(r.c.company)+'</span>'+
         '<span class="grow"><b>'+esc(r.c.company)+'</b>'+
-          '<span class="meta">'+esc([r.a.label, r.a.city, stateShort(r.a.state)].filter(Boolean).join(' · '))+(r.a.phone? ' · '+esc(r.a.phone):'')+(addrCats(r.a).length? ' · '+esc(addrCats(r.a).join(', ')):'')+'</span>'+
+          '<span class="meta">'+esc([r.a.main? 'Main address' : r.a.label, r.a.city, stateShort(r.a.state)].filter(Boolean).join(' · '))+(r.a.phone? ' · '+esc(r.a.phone):'')+(addrCats(r.a).length? ' · '+esc(addrCats(r.a).join(', ')):'')+'</span>'+
           '<span class="loc-dummy"><svg viewBox="0 0 24 24" width="11" height="12" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.6"></path></svg>'+esc(dummyText(r.a))+'</span></span>'+
         '<span class="badge b-idle">'+esc(stateShort(r.a.state))+'</span>'+
       '</div>').join('')+'</div></div>';
@@ -1397,7 +1429,7 @@ function viewClients(){
   if(stt==='__none') list = list.filter(c=>!c.state);
   else if(stt!=='all') list = list.filter(c=>c.state===stt);
   if(disp) list = list.filter(hasShowroomDisplay);
-  if(q) list = list.filter(c=> (c.company+' '+c.city+' '+c.country+' '+c.segment+' '+(c.partner||'')+' '+(c.tags||[]).join(' ')+' '+brandList(c).join(' ')+' '+(c.website||'')+' '+(c.linkedin||'')+' '+(c.facebook||'')+' '+(c.instagram||'')+' '+(c.youtube||'')+' '+addrsOf(c).map(a=>addrCats(a).concat([a.label,a.addr,a.city,a.state,a.postcode,a.phone]).filter(Boolean).join(' ')).join(' ')+' '+(DB.contacts.filter(p=>p.cid===c.id).map(p=>p.name).join(' '))).toLowerCase().includes(q));
+  if(q) list = list.filter(c=> (c.company+' '+c.city+' '+c.country+' '+c.segment+' '+(c.partner||'')+' '+(c.tags||[]).join(' ')+' '+brandList(c).join(' ')+' '+(c.website||'')+' '+(c.linkedin||'')+' '+(c.facebook||'')+' '+(c.instagram||'')+' '+(c.youtube||'')+' '+allAddrsOf(c).map(a=>addrCats(a).concat([a.label,a.addr,a.city,a.state,a.postcode,a.phone]).filter(Boolean).join(' ')).join(' ')+' '+(DB.contacts.filter(p=>p.cid===c.id).map(p=>p.name).join(' '))).toLowerCase().includes(q));
   list = sortClients(list);
 
   const segs = Array.from(new Set(DB.customers.map(c=>c.segment)));
@@ -1561,8 +1593,9 @@ function viewProfile(id){
 }
 function kv(k,v){ return '<div class="kv-row"><dt>'+esc(k)+'</dt><dd>'+(v? (String(v).indexOf('<')===0? v : esc(v)) : '—')+'</dd></div>'; }
 function locationsCardHTML(c){
-  const list = addrsOf(c).slice().sort((a,b)=>
-    (isHq(b)?1:0)-(isHq(a)?1:0) || (a.city||'').localeCompare(b.city||'') || (a.addr||'').localeCompare(b.addr||''));
+  const list = allAddrsOf(c).slice().sort((a,b)=>
+    (isHq(b)?1:0)-(isHq(a)?1:0) || (a.main?-1:0)-(b.main?-1:0) ||
+    (a.city||'').localeCompare(b.city||'') || (a.addr||'').localeCompare(b.addr||''));
   const shown = list.filter(hasDummy).length;
   const CAT_CLS = { HQ:'b-teal', Showroom:'b-blue', Warehouse:'b-idle', 'Sales office':'b-idle' };
   return '<div class="card"><div class="card-h"><h2>Locations</h2>'+
@@ -1570,10 +1603,13 @@ function locationsCardHTML(c){
     '<div class="card-b tight">'+
       (list.length? list.map(a=>{
         const cats = addrCats(a);
-        return '<div class="loc-row" data-act="editAddr" data-id="'+esc(a.id||'')+'" data-cid="'+c.id+'" role="button" tabindex="0" style="cursor:pointer">'+
+        const act = a.main? 'editClient' : 'editAddr';
+        const rid = a.main? c.id : (a.id||'');
+        return '<div class="loc-row" data-act="'+act+'" data-id="'+esc(rid)+'" data-cid="'+c.id+'" role="button" tabindex="0" style="cursor:pointer">'+
           '<div class="loc-main">'+
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'+
               (cats.length? cats.map(k=>'<span class="badge '+(CAT_CLS[k]||'b-idle')+'">'+esc(k)+'</span>').join('') : '<span class="badge b-idle">Site</span>')+
+              (a.main? '<span class="badge b-idle" title="Taken from the company billing address">Main address</span>':'')+
               (a.label? '<b style="font-size:12.6px">'+esc(a.label)+'</b>':'')+
               '<span style="font-size:11px;color:var(--ink3)">'+esc(stateShort(a.state))+'</span>'+
             '</div>'+
@@ -1583,11 +1619,11 @@ function locationsCardHTML(c){
             (a.note? '<div style="font-size:11.5px;color:var(--ink3);margin-top:3px">'+esc(a.note)+'</div>':'')+
             (hasDummy(a)? '<span class="loc-dummy"><svg viewBox="0 0 24 24" width="11" height="12" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.6"></path></svg>'+esc(dummyText(a))+'</span>':'')+
           '</div>'+
-          '<button class="btn btn-g btn-ico" data-act="editAddr" data-id="'+esc(a.id||'')+'" data-cid="'+c.id+'" aria-label="Edit location">'+
+          '<button class="btn btn-g btn-ico" data-act="'+act+'" data-id="'+esc(rid)+'" data-cid="'+c.id+'" aria-label="'+(a.main?'Edit the company address':'Edit location')+'">'+
             '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 20h4l10-10-4-4-10 10v4z" fill="none" stroke="currentColor" stroke-width="1.7"></path><path d="M14 6l4 4" stroke="currentColor" stroke-width="1.7"></path></svg></button>'+
         '</div>';
       }).join('')
-      : emptyBox('No sites yet','Add the HQ first, then showrooms, warehouses and sales offices.'))+
+      : emptyBox('No address yet','Add the company address in Edit client, then any extra sites here.'))+
       (shown? '<div style="padding:9px 15px 0;font-size:11.5px;color:#7A4E9E">'+shown+' site'+(shown===1?'':'s')+' display a dummy unit</div>':'')+
     '</div></div>';
 }
@@ -1638,7 +1674,7 @@ function dummyFields(a){
     '</label>'+
     '<div id="dummyDate" style="margin-top:10px;max-width:220px"'+(on?'':' hidden')+'>'+
       '<div class="field" style="margin:0"><label for="ad_dt" style="font-size:11.5px">Installed</label>'+
-      '<input class="inp" id="ad_dt" name="dsince" value="'+esc(dummySince(a))+'" placeholder="03/2025" autocomplete="off">'+
+      '<input class="inp" id="ad_dt" name="dsince" value="'+esc(dmText(dummySince(a)))+'" placeholder="03/2025" autocomplete="off">'+
       '<div style="font-size:11px;color:var(--ink3);margin-top:3px">Month and year is enough — 03/2025, Mar 2025 or 2025-03.</div></div>'+
     '</div>';
 }
@@ -2589,6 +2625,25 @@ function formClient(c){
       '<div class="field"><label for="cf_yt">YouTube</label><input class="inp" id="cf_yt" name="youtube" value="'+esc(c.youtube||'')+'" placeholder="@solarbright or channel/UC..."></div>'+
     '</div>'+
     '<div class="field"><label for="cf_bill">Billing address</label><input class="inp" id="cf_bill" name="billing" value="'+esc(c.billing||'')+'"></div>'+
+    /* the billing address is the company's main location — categorise it here instead of adding it twice */
+    (function(){
+      const picked = c.id? mainCats(c) : ['HQ'];
+      const onDum = !!c.mainDummyOn;
+      return '<div class="field"><label style="display:flex;align-items:baseline;gap:6px">This address is <span style="font-weight:400;font-size:11px;color:var(--ink3)">one or more — it counts as a location</span></label>'+
+        '<div class="dist-pick">'+ ADDR_CATS.map(k=>
+          '<label class="dp"><input type="checkbox" name="mainCats" value="'+k+'"'+(picked.indexOf(k)>-1?' checked':'')+'>'+
+          '<span class="dp-t">'+k+'</span></label>').join('')+'</div>'+
+        '<div style="font-size:11px;color:var(--ink3);margin-top:4px;line-height:1.45">The address above is the company\'s main location and appears in the Locations card, on the map and in exports. Only use Add location for a second address. HQ can only sit in one place — ticking it here moves it from any other site.</div></div>'+
+        '<div class="field"><label style="display:flex;gap:9px;align-items:flex-start;cursor:pointer">'+
+          '<input type="checkbox" name="maindummy" value="1" data-role="mainDummyBox"'+(onDum?' checked':'')+'>'+
+          '<span><b style="font-size:12.5px;color:var(--ink)">A Solarwatt dummy unit is displayed here</b>'+
+          '<span style="display:block;font-size:11px;color:var(--ink3);line-height:1.45;margin-top:2px">Tick if our product is on show at this address.</span></span></label>'+
+          '<div id="mainDummyDate" style="margin-top:10px;max-width:220px"'+(onDum?'':' hidden')+'>'+
+            '<div class="field" style="margin:0"><label for="cf_mds" style="font-size:11.5px">Installed</label>'+
+            '<input class="inp" id="cf_mds" name="maindsince" value="'+esc(dmText(c.mainDummySince))+'" placeholder="03/2025" autocomplete="off">'+
+            '<div style="font-size:11px;color:var(--ink3);margin-top:3px">Month and year is enough — 03/2025, Mar 2025 or 2025-03.</div></div>'+
+          '</div></div>';
+    })()+
     '<div class="field"><label for="cf_ship">Shipping address</label><input class="inp" id="cf_ship" name="shipping" value="'+esc(c.shipping||'')+'"><div style="font-size:11px;color:var(--ink3);margin-top:3px">Warehouse, yard or dock — the place freight actually goes.</div></div>'+
     '<div class="field"><label for="cf_ll">Map coordinates <span style="font-weight:400;font-size:11px;color:var(--ink3)">one field — paste from Google Maps</span></label>'+
       '<input class="inp" id="cf_ll" name="coords" value="'+esc(coordsText(c))+'" placeholder="-33.93745416974822, 150.88122244555825" autocomplete="off">'+
@@ -2961,6 +3016,28 @@ function onSubmit(e){
     c.email=v.email||''; c.phone=v.phone||''; c.website=(v.website||'').trim();
     c.linkedin=(v.linkedin||'').trim(); c.facebook=(v.facebook||'').trim(); c.instagram=(v.instagram||'').trim(); c.youtube=(v.youtube||'').trim();
     c.billing=v.billing||''; c.shipping=v.shipping||''; c.industry=v.industry||'';
+    /* the main address carries its own categories, dummy unit and counts as a location */
+    const mc = fd.getAll('mainCats').filter(k=>ADDR_CATS.indexOf(k)>-1);
+    c.mainCats = mc.length? ADDR_CATS.filter(k=>mc.indexOf(k)>-1) : [];
+    if(v.maindummy){
+      c.mainDummyOn = true;
+      const msince = parseSince(v.maindsince);
+      if(msince) c.mainDummySince = msince; else delete c.mainDummySince;
+    } else {
+      delete c.mainDummyOn; delete c.mainDummySince;
+    }
+    let hqMoved = false;
+    if(c.mainCats.indexOf('HQ')>-1){
+      (c.addrs||[]).forEach(x=>{
+        const xs = addrCats(x);
+        if(xs.indexOf('HQ')>-1){
+          const rest = xs.filter(k=>k!=='HQ');
+          x.cats = rest.length? rest : ['Sales office'];
+          delete x.cat;
+          hqMoved = true;
+        }
+      });
+    }
     const raw = String(v.coords==null? '':v.coords).trim();
     if(raw){
       const ll = parseLatLng(raw);
@@ -2972,7 +3049,7 @@ function onSubmit(e){
     c.terms=v.terms||''; c.currency=v.currency||'AUD'; c.notes=v.notes||'';
     c.tags=(v.tags||'').split(',').map(s=>s.trim()).filter(Boolean);
     save(); clearDraft(); closeModal(); render();
-    toast(editing? 'Client updated':'Client created');
+    toast(hqMoved? (editing? 'Client updated — HQ is now the main address':'Client created — HQ is the main address') : (editing? 'Client updated':'Client created'));
     return;
   }
 
@@ -3005,7 +3082,7 @@ function onSubmit(e){
     } else {
       delete a.lat; delete a.lng;
     }
-    /* HQ is unique: this one takes it, any other HQ drops back to a sales office */
+    /* HQ is unique: this one takes it, any other HQ — including the main address — drops back to a sales office */
     let moved = false;
     if(a.cats.indexOf('HQ')>-1){
       c.addrs.forEach(x=>{
@@ -3018,6 +3095,11 @@ function onSubmit(e){
           moved = true;
         }
       });
+      if(mainCats(c).indexOf('HQ')>-1){
+        const rest = mainCats(c).filter(k=>k!=='HQ');
+        c.mainCats = rest.length? rest : ['Sales office'];
+        moved = true;
+      }
     }
     save(); clearDraft(); closeModal(); render();
     toast(moved? 'HQ moved here — the old HQ is now a sales office' : (editing? 'Location saved' : 'Location added'));
@@ -3099,6 +3181,11 @@ function onChange(e){
   }
   if(role==='dummyBox'){
     const box = $('#dummyDate');
+    if(box) box.hidden = !e.target.checked;
+    return;
+  }
+  if(role==='mainDummyBox'){
+    const box = $('#mainDummyDate');
     if(box) box.hidden = !e.target.checked;
     return;
   }
@@ -3213,8 +3300,8 @@ function exportClientsCSV(){
   const rows = [head.map(csvCell).join(',')];
   DB.customers.slice().sort((a,b)=>a.company.localeCompare(b.company)).forEach(c=>{
     const ps = DB.contacts.filter(p=>p.cid===c.id);
-    const locs = addrsOf(c).map(a=>[addrCats(a).join(' / '), a.label, addrOneLine(a), a.phone, hasDummy(a)? dummyText(a):''].filter(Boolean).join(' — ')).join(' | ');
-    const units = addrsOf(c).filter(hasDummy).map(a=>dummyText(a)+' @ '+[a.label,a.city].filter(Boolean).join(' ')).join(' | ');
+    const locs = allAddrsOf(c).map(a=>[addrCats(a).join(' / '), a.main? 'Main address' : a.label, addrOneLine(a), a.phone, hasDummy(a)? dummyText(a):''].filter(Boolean).join(' — ')).join(' | ');
+    const units = allAddrsOf(c).filter(hasDummy).map(a=>dummyText(a)+' @ '+[a.main?'Main address':a.label,a.city].filter(Boolean).join(' ')).join(' | ');
     const base = [c.company,c.country,c.city,c.state||'',c.segment,c.status,c.partner||'',SIZE_LABEL[c.size]||'',c.billing,c.shipping,locs,units,brandList(c).join('; '),mainBrands(c).join('; '),c.email,c.phone,c.website,c.linkedin||'',c.facebook||'',c.instagram||'',c.youtube||'',c.industry,c.terms,c.currency,(c.tags||[]).join('; '),c.notes];
     if(!ps.length){
       rows.push(base.concat(['','','','','','','']).map(csvCell).join(','));
