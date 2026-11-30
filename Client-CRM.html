@@ -1056,7 +1056,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -3255,6 +3255,7 @@ function onChange(e){
     return;
   }
   if(role==='leadSort'){ state.leadSort = e.target.value; render(); return; }
+  if(role==='leadInstaller'){ state.leadInstaller = e.target.value; render(); return; }
   if(role==='leadMsgPick'){ state.leadMsgCid = e.target.value; render(); return; }
   if(role==='countrySel'){
     const wrap = $('#stateWrap');
@@ -3666,11 +3667,21 @@ function leadSortFn(mode){
 const LEAD_SORTS = [['received-desc','Received — newest'],['received-asc','Received — oldest'],['assigned-desc','Assigned — newest'],
   ['assigned-asc','Assigned — oldest'],['created-desc','Created — newest'],['created-asc','Created — oldest'],
   ['overdue','Most overdue'],['name','Name'],['status','Status']];
+function leadInstallerOptions(){
+  const counts = {};
+  DB.leads.forEach(l=> leadAssignments(l).forEach(a=>{ if(!a.rejected) counts[a.cid] = (counts[a.cid]||0)+1; }));
+  return Object.keys(counts).map(cid=>({c:byId.c(cid), n:counts[cid]})).filter(r=>r.c).sort((a,b)=> a.c.company.localeCompare(b.c.company));
+}
 function viewLeads(){
   const q = (state.leadSearch||'').toLowerCase().trim();
   const f = state.leadFilter || 'All';
   const sort = state.leadSort || 'received-desc';
+  const inst = state.leadInstaller || '';
+  const instOpts = leadInstallerOptions();
+  const instName = inst==='__none'? 'Unassigned only' : inst? (((byId.c(inst)||{}).company)||'') : '';
   let list = DB.leads.slice().sort(leadSortFn(sort));
+  if(inst==='__none') list = list.filter(l=> !activeAssignments(l).length);
+  else if(inst) list = list.filter(l=> activeAssignments(l).some(a=>a.cid===inst));
   if(f==='Overdue') list = list.filter(l=> leadOverdue(l));
   else if(f!=='All') list = list.filter(l=> (l.status||'New')===f);
   if(q) list = list.filter(l=> [l.name,l.company,l.phone,l.email,l.postcode,l.state,l.address,l.product,l.notes,
@@ -3700,19 +3711,29 @@ function viewLeads(){
       quickCoverageHTML(state.leadPaste)+
     '</div></div>'+
 
-  '<div class="filterbar">'+
-    ['All'].concat(LEAD_STAGES).concat(['Overdue']).map(s=>'<button class="fbtn" data-act="leadFilter" data-v="'+s+'"'+(f===s?' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+s+'</button>').join('')+
-    '<label class="gsearch" style="display:flex;width:100%;max-width:250px;height:32px">'+
-      '<input id="leadSearch" data-role="leadSearch" type="search" placeholder="Search name, postcode, phone" value="'+esc(state.leadSearch||'')+'" autocomplete="off">'+
-    '</label>'+
-    '<select class="sel" data-role="leadSort" aria-label="Sort leads" style="height:32px">'+
-      LEAD_SORTS.map(s=>'<option value="'+s[0]+'"'+(sort===s[0]?' selected':'')+'>'+s[1]+'</option>').join('')+
-    '</select>'+
-  '</div>'+
-
-  (list.length? '<div class="stack">'+ list.map(leadRow).join('') +'</div>' : emptyBox(f==='Overdue'? 'Nothing overdue' : 'No leads yet', f==='Overdue'? 'Every open lead is inside its window.' : 'Add a lead with a postcode — the installers who cover it come up automatically.'))+
-
-  installerLeadStats();
+  '<div class="card">'+
+    '<div class="card-h"><h2>Lead list</h2><span class="hint">'+list.length+' shown'+
+      (instName? ' · '+esc(instName) : '')+(f!=='All'? ' · '+esc(f) : '')+'</span></div>'+
+    '<div class="card-b" style="padding-bottom:2px">'+
+      '<div class="filterbar" style="margin-bottom:9px">'+
+        ['All'].concat(LEAD_STAGES).concat(['Overdue']).map(s=>'<button class="fbtn" data-act="leadFilter" data-v="'+s+'"'+(f===s?' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+s+'</button>').join('')+
+        '<label class="gsearch" style="display:flex;width:100%;max-width:230px;height:32px">'+
+          '<input id="leadSearch" data-role="leadSearch" type="search" placeholder="Search name, postcode, phone" value="'+esc(state.leadSearch||'')+'" autocomplete="off">'+
+        '</label>'+
+        '<select class="sel" data-role="leadInstaller" aria-label="Filter by installer" style="height:32px;max-width:230px" title="Filter by installer">'+
+          '<option value=""'+(!inst?' selected':'')+'>All installers</option>'+
+          '<option value="__none"'+(inst==='__none'?' selected':'')+'>Unassigned only</option>'+
+          instOpts.map(r=>'<option value="'+esc(r.c.id)+'"'+(inst===r.c.id?' selected':'')+'>'+esc(r.c.company)+' ('+r.n+')</option>').join('')+
+        '</select>'+
+        '<select class="sel" data-role="leadSort" aria-label="Sort leads" style="height:32px;max-width:210px">'+
+          LEAD_SORTS.map(s=>'<option value="'+s[0]+'"'+(sort===s[0]?' selected':'')+'>'+s[1]+'</option>').join('')+
+        '</select>'+
+      '</div>'+
+    '</div>'+
+    '<div class="card-b tight">'+
+      (list.length? list.map(leadRow).join('') : emptyBox(f==='Overdue'? 'Nothing overdue' : 'No leads', f==='Overdue'? 'Every open lead is inside its window.' : 'Add a lead with a postcode — the installers who cover it come up automatically.'))+
+    '</div>'+
+  '</div>';
 }
 function leadRow(l){
   const as = leadAssignments(l);
@@ -3727,16 +3748,19 @@ function leadRow(l){
   })();
   const asgLine = cs.length? cs.map(c=>c.company).join(' / ') : 'unassigned';
   const lastAt = as.length? as.map(a=>a.at||'').sort().slice(-1)[0] : '';
-  return '<a class="row" href="#/lead/'+l.id+'" style="text-decoration:none;color:inherit">'+
+  return '<div class="row">'+
     '<span class="avatar">'+initials(l.name)+'</span>'+
-    '<span class="grow"><b>'+esc(l.name)+'</b>'+
-      '<span class="meta">'+esc([l.postcode, L.state].filter(Boolean).join(' · '))+' · '+esc(asgLine)+'</span>'+
-      '<span class="meta">received '+esc(fmtShort(recv)||'—')+' ('+age+'d)'+(lastAt? ' · assigned '+esc(fmtShort(lastAt)):'')+
-        (near!=null? ' · nearest '+Math.round(near)+' km':'')+'</span></span>'+
-    (l.value? '<span class="chipx">'+moneyShort(l.value)+'</span>':'')+
-    (od? '<span class="badge b-risk">Overdue '+od+'d</span>':'')+
-    leadBadge(l.status||'New')+
-  '</a>';
+    '<span class="grow"><b style="font-size:13px">'+esc(l.name)+'</b>'+
+      '<span class="meta">'+esc([l.postcode, L.state].filter(Boolean).join(' · '))+' · '+esc(asgLine)+
+        (near!=null? ' · nearest '+Math.round(near)+' km':'')+'</span>'+
+      '<span class="meta">received '+esc(fmtShort(recv)||'—')+' ('+age+'d)'+(lastAt? ' · assigned '+esc(fmtShort(lastAt)):'')+'</span></span>'+
+    '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+
+      (l.value? '<span class="chipx">'+moneyShort(l.value)+'</span>':'')+
+      (od? '<span class="badge b-risk">Overdue '+od+'d</span>':'')+
+      leadBadge(l.status||'New')+
+      '<a class="btn btn-sm" href="#/lead/'+l.id+'">Open</a>'+
+    '</span>'+
+  '</div>';
 }
 /* live coverage check from text pasted into the Leads page */
 function quickCoverageHTML(txt){
@@ -3765,24 +3789,6 @@ function quickCoverageHTML(txt){
     }).join('')+
     '<button class="btn btn-sm btn-p" style="margin-top:9px" data-act="newLead" data-pc="'+esc(pc)+'" data-addr="'+esc(raw.slice(0,140))+'">Create lead for '+esc(pc)+'</button>'+
   '</div>';
-}
-function installerLeadStats(){  const counts = {};
-  DB.leads.forEach(l=> leadAssignments(l).forEach(a=>{
-    const s = counts[a.cid] = counts[a.cid]||{n:0,w:0,l:0,r:0};
-    if(a.rejected){ s.r++; return; }
-    s.n++; if(l.status==='Won') s.w++; if(l.status==='Lost') s.l++;
-  }));
-  const rows = Object.keys(counts).map(cid=>({c:byId.c(cid), s:counts[cid]})).filter(r=>r.c).sort((a,b)=> b.s.n-a.s.n);
-  if(!rows.length) return '';
-  return '<div class="card"><div class="card-h"><h2>Leads by installer</h2><span class="hint">performance</span></div>'+
-    '<div class="card-b tight">'+ rows.slice(0,8).map(r=>{
-      const dec = r.s.w + r.s.l;
-      const rate = dec? Math.round(r.s.w/dec*100)+'%' : '—';
-      return '<div class="row"><span class="avatar">'+initials(r.c.company)+'</span>'+
-        '<span class="grow"><b>'+esc(r.c.company)+'</b><span class="meta">'+r.s.n+' lead'+(r.s.n===1?'':'s')+' · '+r.s.w+' won · '+r.s.l+' lost'+(r.s.r? ' · '+r.s.r+' passed back':'')+'</span></span>'+
-        '<span class="chipx">'+rate+'</span>'+
-        '<a class="btn btn-sm" href="#/client/'+r.c.id+'">Open</a></div>';
-    }).join('')+'</div></div>';
 }
 function viewLead(id){
   const l = byId.l(id);
@@ -4066,7 +4072,7 @@ function exportReportCSV(){
 }
 function wipeData(){
   DB.customers=[]; DB.contacts=[]; DB.activities=[]; DB.deals=[]; DB.reminders=[]; DB.leads=[];
-  state.search=''; state.leadSearch=''; state.leadFilter='All'; state.leadPaste=''; state.clientStatus='All'; state.clientSeg='all'; state.clientState='all'; state.actType='all'; state.actCust='all';
+  state.search=''; state.leadSearch=''; state.leadFilter='All'; state.leadInstaller=''; state.leadPaste=''; state.clientStatus='All'; state.clientSeg='all'; state.clientState='all'; state.actType='all'; state.actCust='all';
 }
 
 /* ============================================================
