@@ -375,7 +375,14 @@ function load(){
       }); DB.contacts = p.contacts||[];
       DB.activities = p.activities||[]; DB.deals = p.deals||[];
       DB.reminders = p.reminders||[];
-      DB.leads = p.leads||[];
+      DB.leads = (p.leads||[]).map(l=>{
+        /* one assignment per lead is now a list, and received date is tracked separately from created */
+        if(!l.receivedAt) l.receivedAt = l.created || '';
+        if(!Array.isArray(l.assignments)){
+          l.assignments = l.assignedCid? [{cid:l.assignedCid, pid:l.assignedPid||'', at:l.assignedAt||l.created||'', km:(typeof l.assignedKm==='number'? l.assignedKm:null)}] : [];
+        }
+        return l;
+      });
       return true;
     }
   }catch(err){ console.warn('stored data unreadable', err); }
@@ -1049,7 +1056,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadPaste:'', report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -2930,24 +2937,24 @@ function onClick(e){
     }
     case 'editLead': { const l=byId.l(id); if(l) modal('Edit lead', formLead(l)); break; }
     case 'assignLead': assignLead(id, el.dataset.cid); break;
+    case 'unassignLead': unassignLead(id, el.dataset.cid); break;
+    case 'rejectAssign': rejectAssignment(id, el.dataset.cid); break;
     case 'leadFilter': state.leadFilter = el.dataset.v; render(); break;
     case 'exportLeadsCSV': exportLeadsCSV(); break;
     case 'delLead': delRecord('lead', id); break;
     case 'copyLead': {
-      const l = byId.l(id), c = l? installerOf(l) : null;
-      if(l && c){
-        const p = l.assignedPid? byId.p(l.assignedPid) : leadReceiver(c);
-        copyPlain(leadMessage(l, c, p));
-      }
+      const l = byId.l(id);
+      if(l){ const t = leadContactFor(l, el.dataset.cid || l.assignedCid); if(t.c) copyPlain(leadMessage(l, t.c, t.p)); }
       break;
     }
     case 'emailLead': {
-      const l = byId.l(id), c = l? installerOf(l) : null;
-      if(!l || !c) break;
-      const p = l.assignedPid? byId.p(l.assignedPid) : leadReceiver(c);
-      const to = (p && p.email)? p.email : (c.email||'');
+      const l = byId.l(id);
+      if(!l) break;
+      const t = leadContactFor(l, el.dataset.cid || l.assignedCid);
+      if(!t.c) break;
+      const to = (t.p && t.p.email)? t.p.email : (t.c.email||'');
       const subj = 'NEW LEAD — '+l.name;
-      location.href = 'mailto:'+encodeURIComponent(to)+'?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(leadMessage(l, c, p));
+      location.href = 'mailto:'+encodeURIComponent(to)+'?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(leadMessage(l, t.c, t.p));
       break;
     }
     case 'newReminder': modal('Add reminder', formReminder(el.dataset.cid, null)); break;
@@ -3008,6 +3015,12 @@ function delRecord(kind, id){
     DB.contacts = DB.contacts.filter(x=>x.cid!==id);
     DB.deals = DB.deals.filter(x=>x.cid!==id);
     DB.reminders = DB.reminders.filter(x=>x.cid!==id);
+    /* drop the lead assignments that pointed at this installer */
+    DB.leads.forEach(l=>{ if(!Array.isArray(l.assignments)) return;
+      l.assignments = l.assignments.filter(a=>a.cid!==id);
+      if(!l.assignments.length && (l.status||'')==='Assigned') l.status='New';
+      syncLead(l);
+    });
   }
   if(kind==='contact') DB.contacts = DB.contacts.filter(x=>x.id!==id);
   if(kind==='deal') DB.deals = DB.deals.filter(x=>x.id!==id);
@@ -3176,6 +3189,9 @@ function onSubmit(e){
     l.product = (v.product||'').trim(); l.source = (v.source||'').trim();
     l.value = Number(v.value)||0;
     l.notes = (v.notes||'').trim();
+    const rv = String(v.received||'').trim();
+    l.receivedAt = rv || l.receivedAt || l.created || todayISO();
+    syncLead(l);
     save(); clearDraft(); closeModal();
     if(currentRoute().split('/')[0]==='lead') render(); else go('#/lead/'+l.id);
     toast(editing? 'Lead updated' : 'Lead added — installers matched on '+ (l.postcode||'no postcode'));
@@ -3235,9 +3251,11 @@ function onChange(e){
   if(!role) return;
   if(role==='leadStatus'){
     const l = byId.l(e.target.dataset.id);
-    if(l){ l.status = e.target.value; save(); render(); toast('Lead marked '+e.target.value); }
+    if(l){ l.status = e.target.value; if(l.status==='Won'||l.status==='Lost') l.closedAt=todayISO(); save(); render(); toast('Lead marked '+e.target.value); }
     return;
   }
+  if(role==='leadSort'){ state.leadSort = e.target.value; render(); return; }
+  if(role==='leadMsgPick'){ state.leadMsgCid = e.target.value; render(); return; }
   if(role==='countrySel'){
     const wrap = $('#stateWrap');
     if(wrap) wrap.innerHTML = stateControl(e.target.value, '');
@@ -3503,7 +3521,9 @@ function leadAddressLine(lead){
 }
 function leadMessage(lead, c, p){
   const bits = [];
-  bits.push('NEW LEAD — '+lead.name);
+  bits.push('Hi '+((p && p.name) || (c && c.company) || 'there')+',');
+  bits.push('');
+  bits.push('I have a new lead for you, please see below details.');
   bits.push('');
   bits.push('Customer');
   bits.push('Name: '+lead.name);
@@ -3515,8 +3535,8 @@ function leadMessage(lead, c, p){
   if(lead.value) bits.push('Estimated value: '+money(lead.value));
   if(lead.notes) bits.push('Notes: '+lead.notes);
   bits.push('');
-  bits.push('Assigned to: '+c.company+(p? ' — '+p.name+(p.title? ', '+p.title:'') : ''));
-  bits.push('From: Eldar Nasrutdinov, Solarwatt');
+  bits.push('Kind Regards');
+  bits.push('Solarwatt Australia Team');
   return bits.join('\n');
 }
 function copyPlain(t){
@@ -3538,39 +3558,132 @@ function fallbackCopy(t, done){
     done();
   }catch(e){ toast('Copy failed — select the text and copy it manually'); }
 }
+/* ---------- lead assignments (a lead can go to several installers) ---------- */
+const LEAD_SLA_UNASSIGNED = 3;   /* days a new lead may sit unassigned */
+const LEAD_SLA_ASSIGNED = 7;     /* days an assigned lead may sit without movement */
+function leadAssignments(l){
+  if(!Array.isArray(l.assignments)){
+    l.assignments = [];
+    if(l.assignedCid){
+      l.assignments.push({cid:l.assignedCid, pid:l.assignedPid||'', at:l.assignedAt||l.created||todayISO(),
+        km:(typeof l.assignedKm==='number'? l.assignedKm : null)});
+    }
+  }
+  return l.assignments;
+}
+function leadReceived(l){ return l.receivedAt || l.created || ''; }
+function assignmentOf(l, cid){ return leadAssignments(l).filter(a=>a.cid===cid)[0] || null; }
+function activeAssignments(l){ return leadAssignments(l).filter(a=>!a.rejected); }
+function leadAssignedClients(l){ return activeAssignments(l).map(a=>byId.c(a.cid)).filter(Boolean); }
+function assignmentsOfClient(c){ return DB.leads.filter(l=> activeAssignments(l).some(a=>a.cid===c.id)); }
+function syncLead(l){
+  const as = leadAssignments(l);
+  if(as.length){
+    const last = as[as.length-1];
+    l.assignedCid = last.cid; l.assignedPid = last.pid||''; l.assignedAt = last.at; l.assignedKm = last.km;
+  } else {
+    delete l.assignedCid; delete l.assignedPid; delete l.assignedAt; delete l.assignedKm;
+  }
+  if(!l.receivedAt) l.receivedAt = l.created || todayISO();
+}
+function leadOverdue(l){
+  const st = l.status || 'New';
+  if(LEAD_OPEN.indexOf(st) === -1) return null;
+  const act = activeAssignments(l);
+  if(!act.length){
+    const d = daysSince(leadReceived(l));
+    return d >= LEAD_SLA_UNASSIGNED? d : null;
+  }
+  if(st==='New' || st==='Assigned'){
+    const at = act.map(a=>a.at||'').sort().slice(-1)[0];
+    const d = daysSince(at || leadReceived(l));
+    return d >= LEAD_SLA_ASSIGNED? d : null;
+  }
+  return null;
+}
 function assignLead(leadId, cid){
   const lead = byId.l(leadId); const c = byId.c(cid);
   if(!lead || !c){ toast('Could not assign'); return; }
-  lead.assignedCid = c.id;
-  lead.assignedPid = (leadReceiver(c)||{}).id || '';
-  lead.assignedAt = todayISO();
-  lead.assignedKm = kmLeadToClient(lead, c);
+  const as = leadAssignments(lead);
+  if(as.some(a=>a.cid===cid)){ toast(c.company+' already has this lead'); return; }
+  const p = leadReceiver(c);
+  as.push({cid:c.id, pid:(p||{}).id||'', at:todayISO(), km:kmLeadToClient(lead, c)});
   if(lead.status==='New' || !lead.status) lead.status = 'Assigned';
-  save(); render();
-  toast('Assigned to '+c.company+(leadReceiver(c)? ' — '+leadReceiver(c).name : ''));
+  syncLead(lead); save(); render();
+  toast('Assigned to '+c.company+(p? ' — '+p.name : ''));
 }
+function unassignLead(leadId, cid){
+  const lead = byId.l(leadId); const c = byId.c(cid);
+  if(!lead) return;
+  if(!confirm('Remove '+(c? c.company : 'this installer')+' from this lead?')) return;
+  lead.assignments = leadAssignments(lead).filter(a=>a.cid!==cid);
+  if(!activeAssignments(lead).length && (lead.status||'')==='Assigned') lead.status = 'New';
+  syncLead(lead); save(); render();
+  toast('Removed — '+(c? c.company : 'installer')+' no longer sees this lead');
+}
+function rejectAssignment(leadId, cid){
+  const lead = byId.l(leadId); const a = lead? assignmentOf(lead, cid) : null;
+  if(!lead || !a) return;
+  if(a.rejected){ delete a.rejected; delete a.rejectedAt; toast('Reopened for that installer'); }
+  else { a.rejected = true; a.rejectedAt = todayISO(); toast('Marked passed back — pick another installer below'); }
+  syncLead(lead); save(); render();
+}
+function leadMsgTarget(lead){
+  const as = leadAssignments(lead);
+  if(!as.length) return null;
+  return as.filter(a=>a.cid===state.leadMsgCid)[0] || as[as.length-1];
+}
+function leadContactFor(l, cid){
+  const c = byId.c(cid);
+  if(!c) return {c:null, p:null};
+  const a = assignmentOf(l, cid);
+  const p = (a && a.pid)? byId.p(a.pid) : leadReceiver(c);
+  return {c:c, p:p||null};
+}
+function leadSortFn(mode){
+  const recv = l=> leadReceived(l) || '';
+  const asg = l=>{ const as=activeAssignments(l); return as.length? as.map(a=>a.at||'').sort().slice(-1)[0] : ''; };
+  switch(mode){
+    case 'received-asc': return (a,b)=> recv(a)===recv(b)? 0 : (recv(a)<recv(b)? -1:1);
+    case 'assigned-desc': return (a,b)=> ((asg(a)==='')-(asg(b)==='')) || (asg(a)<asg(b)? 1:-1);
+    case 'assigned-asc': return (a,b)=> ((asg(a)==='')-(asg(b)==='')) || (asg(a)>asg(b)? 1:-1);
+    case 'created-asc': return (a,b)=> (a.created||'')>(b.created||'')? 1:-1;
+    case 'created-desc': return (a,b)=> (a.created||'')<(b.created||'')? 1:-1;
+    case 'name': return (a,b)=> String(a.name||'').localeCompare(String(b.name||''));
+    case 'status': return (a,b)=> LEAD_STAGES.indexOf(a.status||'New') - LEAD_STAGES.indexOf(b.status||'New');
+    case 'overdue': return (a,b)=> (leadOverdue(b)||0) - (leadOverdue(a)||0);
+    default: return (a,b)=> recv(a)<recv(b)? 1:-1;
+  }
+}
+const LEAD_SORTS = [['received-desc','Received — newest'],['received-asc','Received — oldest'],['assigned-desc','Assigned — newest'],
+  ['assigned-asc','Assigned — oldest'],['created-desc','Created — newest'],['created-asc','Created — oldest'],
+  ['overdue','Most overdue'],['name','Name'],['status','Status']];
 function viewLeads(){
   const q = (state.leadSearch||'').toLowerCase().trim();
   const f = state.leadFilter || 'All';
-  let list = DB.leads.slice().sort((a,b)=> (a.created||'')<(b.created||'')?1:-1);
-  if(f!=='All') list = list.filter(l=> (l.status||'New')===f);
+  const sort = state.leadSort || 'received-desc';
+  let list = DB.leads.slice().sort(leadSortFn(sort));
+  if(f==='Overdue') list = list.filter(l=> leadOverdue(l));
+  else if(f!=='All') list = list.filter(l=> (l.status||'New')===f);
   if(q) list = list.filter(l=> [l.name,l.company,l.phone,l.email,l.postcode,l.state,l.address,l.product,l.notes,
-      (byId.c(l.assignedCid)||{}).company||''].join(' ').toLowerCase().indexOf(q)>-1);
+      leadAssignedClients(l).map(c=>c.company).join(' ')].join(' ').toLowerCase().indexOf(q)>-1);
   const open = DB.leads.filter(l=> LEAD_OPEN.indexOf(l.status||'New')>-1).length;
-  const assigned = DB.leads.filter(l=> l.assignedCid).length;
+  const assigned = DB.leads.filter(l=> activeAssignments(l).length).length;
+  const overdue = DB.leads.filter(l=> leadOverdue(l)).length;
   const won = DB.leads.filter(l=> l.status==='Won').length;
   const lost = DB.leads.filter(l=> l.status==='Lost').length;
   const conv = (won+lost)? Math.round(won/(won+lost)*100) : 0;
 
   return ''+
-  '<div class="pg-head"><div><h1>Leads</h1><p class="sub">'+open+' open · '+assigned+' assigned · '+won+' won · '+conv+'% win rate</p></div>'+
+  '<div class="pg-head"><div><h1>Leads</h1><p class="sub">'+open+' open · '+assigned+' assigned · '+won+' won · '+conv+'% win rate'+
+    (overdue? ' · <span style="color:var(--rust);font-weight:600">'+overdue+' overdue</span>':'')+'</p></div>'+
     '<div class="pg-actions"><button class="btn" data-act="exportLeadsCSV">Export CSV</button><button class="btn btn-p" data-act="newLead">New lead</button></div></div>'+
 
   '<div class="kpis">'+
     kpi('Open leads', String(open), assigned+' assigned to installers')+
+    kpi('Overdue', String(overdue), 'unassigned '+LEAD_SLA_UNASSIGNED+'d · idle '+LEAD_SLA_ASSIGNED+'d')+
     kpi('Won', String(won), lost+' lost')+
     kpi('Win rate', conv+'%', (won+lost)+' decided')+
-    kpi('Installers', String(DB.customers.filter(c=>c.segment==='Installer').length), DB.customers.filter(c=> (c.servicePC||[]).length || (c.addrs||[]).some(a=>(a.servicePC||[]).length)).length+' have a postcode patch')+
   '</div>'+
 
   '<div class="card"><div class="card-h"><h2>Check coverage</h2><span class="hint">paste a postcode or the customer\'s address</span></div>'+
@@ -3580,32 +3693,40 @@ function viewLeads(){
     '</div></div>'+
 
   '<div class="filterbar">'+
-    ['All'].concat(LEAD_STAGES).map(s=>'<button class="fbtn" data-act="leadFilter" data-v="'+s+'"'+(f===s?' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+s+'</button>').join('')+
-    '<label class="gsearch" style="display:flex;width:100%;max-width:280px;height:32px">'+
+    ['All'].concat(LEAD_STAGES).concat(['Overdue']).map(s=>'<button class="fbtn" data-act="leadFilter" data-v="'+s+'"'+(f===s?' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+s+'</button>').join('')+
+    '<label class="gsearch" style="display:flex;width:100%;max-width:250px;height:32px">'+
       '<input id="leadSearch" data-role="leadSearch" type="search" placeholder="Search name, postcode, phone" value="'+esc(state.leadSearch||'')+'" autocomplete="off">'+
     '</label>'+
+    '<select class="sel" data-role="leadSort" aria-label="Sort leads" style="height:32px">'+
+      LEAD_SORTS.map(s=>'<option value="'+s[0]+'"'+(sort===s[0]?' selected':'')+'>'+s[1]+'</option>').join('')+
+    '</select>'+
   '</div>'+
 
-  (list.length? '<div class="stack">'+ list.map(leadRow).join('') +'</div>' : emptyBox('No leads yet','Add a lead with a postcode — the installers who cover it come up automatically.'))+
+  (list.length? '<div class="stack">'+ list.map(leadRow).join('') +'</div>' : emptyBox(f==='Overdue'? 'Nothing overdue' : 'No leads yet', f==='Overdue'? 'Every open lead is inside its window.' : 'Add a lead with a postcode — the installers who cover it come up automatically.'))+
 
   installerLeadStats();
 }
 function leadRow(l){
-  const c = byId.c(l.assignedCid);
-  const age = l.created? daysSince(l.created) : 0;
+  const as = leadAssignments(l);
+  const cs = as.map(a=>byId.c(a.cid)).filter(Boolean);
+  const od = leadOverdue(l);
+  const recv = leadReceived(l);
+  const age = recv? daysSince(recv) : 0;
   const L = leadPoint(l);
   const near = (function(){
     const m = matchInstallers(l, 3, 3);
     return m.rows.length? m.rows[0].km : null;
   })();
+  const asgLine = cs.length? cs.map(c=>c.company).join(' / ') : 'unassigned';
+  const lastAt = as.length? as.map(a=>a.at||'').sort().slice(-1)[0] : '';
   return '<a class="row" href="#/lead/'+l.id+'" style="text-decoration:none;color:inherit">'+
     '<span class="avatar">'+initials(l.name)+'</span>'+
     '<span class="grow"><b>'+esc(l.name)+'</b>'+
-      '<span class="meta">'+esc([l.postcode, L.state, l.source].filter(Boolean).join(' · '))+
-        (c? ' · '+esc(c.company): ' · unassigned')+
+      '<span class="meta">'+esc([l.postcode, L.state].filter(Boolean).join(' · '))+' · '+esc(asgLine)+'</span>'+
+      '<span class="meta">received '+esc(fmtShort(recv)||'—')+' ('+age+'d)'+(lastAt? ' · assigned '+esc(fmtShort(lastAt)):'')+
         (near!=null? ' · nearest '+Math.round(near)+' km':'')+'</span></span>'+
     (l.value? '<span class="chipx">'+moneyShort(l.value)+'</span>':'')+
-    '<span class="chipx">'+age+'d</span>'+
+    (od? '<span class="badge b-risk">Overdue '+od+'d</span>':'')+
     leadBadge(l.status||'New')+
   '</a>';
 }
@@ -3638,7 +3759,11 @@ function quickCoverageHTML(txt){
   '</div>';
 }
 function installerLeadStats(){  const counts = {};
-  DB.leads.forEach(l=>{ if(l.assignedCid){ (counts[l.assignedCid] = counts[l.assignedCid]||{n:0,w:0,l:0}).n++; if(l.status==='Won') counts[l.assignedCid].w++; if(l.status==='Lost') counts[l.assignedCid].l++; } });
+  DB.leads.forEach(l=> leadAssignments(l).forEach(a=>{
+    const s = counts[a.cid] = counts[a.cid]||{n:0,w:0,l:0,r:0};
+    if(a.rejected){ s.r++; return; }
+    s.n++; if(l.status==='Won') s.w++; if(l.status==='Lost') s.l++;
+  }));
   const rows = Object.keys(counts).map(cid=>({c:byId.c(cid), s:counts[cid]})).filter(r=>r.c).sort((a,b)=> b.s.n-a.s.n);
   if(!rows.length) return '';
   return '<div class="card"><div class="card-h"><h2>Leads by installer</h2><span class="hint">performance</span></div>'+
@@ -3646,7 +3771,7 @@ function installerLeadStats(){  const counts = {};
       const dec = r.s.w + r.s.l;
       const rate = dec? Math.round(r.s.w/dec*100)+'%' : '—';
       return '<div class="row"><span class="avatar">'+initials(r.c.company)+'</span>'+
-        '<span class="grow"><b>'+esc(r.c.company)+'</b><span class="meta">'+r.s.n+' lead'+(r.s.n===1?'':'s')+' · '+r.s.w+' won · '+r.s.l+' lost</span></span>'+
+        '<span class="grow"><b>'+esc(r.c.company)+'</b><span class="meta">'+r.s.n+' lead'+(r.s.n===1?'':'s')+' · '+r.s.w+' won · '+r.s.l+' lost'+(r.s.r? ' · '+r.s.r+' passed back':'')+'</span></span>'+
         '<span class="chipx">'+rate+'</span>'+
         '<a class="btn btn-sm" href="#/client/'+r.c.id+'">Open</a></div>';
     }).join('')+'</div></div>';
@@ -3654,12 +3779,17 @@ function installerLeadStats(){  const counts = {};
 function viewLead(id){
   const l = byId.l(id);
   if(!l) return '<div class="empty"><b>Lead not found</b>It may have been deleted. <a href="#/leads" style="color:var(--teal)">Back to leads</a></div>';
-  const c = byId.c(l.assignedCid);
   const m = matchInstallers(l, 5, 3);
   const L = m.point;
   const nearest = m.rows.filter(r=>r.km!=null).sort((a,b)=>a.km-b.km)[0];
-  const rec = c? leadReceiver(c) : null;
-  const age = l.created? daysSince(l.created) : 0;
+  const as = leadAssignments(l);
+  const cs = as.map(a=>byId.c(a.cid)).filter(Boolean);
+  const recv = leadReceived(l);
+  const recvAge = recv? daysSince(recv) : 0;
+  const od = leadOverdue(l);
+  const target = leadMsgTarget(l);
+  const tc = target? byId.c(target.cid) : null;
+  const tp = (target && target.pid)? byId.p(target.pid) : (tc? leadReceiver(tc) : null);
 
   return ''+
   '<a class="crumb" href="#/leads"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2"></path></svg>All leads</a>'+
@@ -3668,17 +3798,18 @@ function viewLead(id){
     '<div class="grow"><h1>'+esc(l.name)+'</h1>'+
       '<div class="hmeta">'+leadBadge(l.status||'New')+
         (l.postcode? '<span>'+esc(l.postcode)+(L.state? ' · '+esc(L.state):'')+'</span>':'')+
-        (c? '<span>'+esc(c.company)+'</span>':'<span style="color:var(--ink3)">not assigned</span>')+
-        '<span>added '+age+'d ago</span></div></div>'+
+        (cs.length? '<span>'+esc(cs.map(c=>c.company).join(' / '))+'</span>':'<span style="color:var(--ink3)">not assigned</span>')+
+        '<span>received '+esc(fmtShort(recv)||'—')+' ('+recvAge+'d)</span>'+
+        (od? '<span class="badge b-risk">Overdue '+od+'d</span>':'')+'</div></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="editLead" data-id="'+l.id+'">Edit</button>'+
-      '<button class="btn" data-act="quicklog" data-cid="'+esc(l.assignedCid||'')+'">Log activity</button></div>'+
+      '<button class="btn" data-act="quicklog" data-cid="'+esc((target||{}).cid||'')+'">Log activity</button></div>'+
   '</div>'+
 
   '<div class="kpis">'+
     kpi('Postcode', l.postcode||pcOfText(l.address)||'—', L.state? L.state+' · AU':'no postcode yet')+
     kpi('Installers found', String(m.rows.length), m.covered+' cover this postcode')+
     kpi('Nearest', nearest && nearest.km!=null? Math.round(nearest.km)+' km' : '—', nearest? nearest.c.company : 'none with a pin')+
-    kpi('Est. value', l.value? moneyShort(l.value) : '—', (l.source||'no source'))+
+    kpi('Received', fmtShort(recv)||'—', recvAge+' days ago'+(od? ' · overdue':'')+', '+as.length+' assigned')+
   '</div>'+
 
   '<div class="stack">'+
@@ -3697,10 +3828,34 @@ function viewLead(id){
         kv('Address', leadAddressLine(l))+
         kv('Interested in', l.product)+
         kv('Source', l.source)+
-        kv('Added', fmtDate(l.created)+(age? ' · '+age+' days ago':''))+
-        kv('Assigned', c? '<a class="lnk" href="#/client/'+c.id+'">'+esc(c.company)+'</a>'+(l.assignedAt? ' · '+fmtDate(l.assignedAt):'') : 'not yet')+
+        kv('Value', l.value? money(l.value) : '')+
+        kv('Received', fmtDate(recv)+(recvAge? ' · '+recvAge+' days ago':''))+
+        kv('Created', fmtDate(l.created))+
+        kv('Assigned', cs.length? cs.map(c=>'<a class="lnk" href="#/client/'+c.id+'">'+esc(c.company)+'</a>').join(', ') : 'not yet')+
         (l.notes? kv('Notes', l.notes):'')+
       '</div></div></div>'+
+
+    /* who has it */
+    '<div class="card"><div class="card-h"><h2>Assigned installers</h2><span class="hint">'+
+      (as.length? as.length+' on this lead'+(as.length>activeAssignments(l).length? ' · '+(as.length-activeAssignments(l).length)+' passed back':'') : 'nobody yet')+
+      '</span></div>'+
+      '<div class="card-b tight">'+
+        (as.length? as.map(a=>{
+          const cc = byId.c(a.cid);
+          if(!cc) return '';
+          const p = a.pid? byId.p(a.pid) : leadReceiver(cc);
+          return '<div class="row">'+
+            '<span class="avatar">'+initials(cc.company)+'</span>'+
+            '<span class="grow"><b><a href="#/client/'+cc.id+'" style="color:inherit;text-decoration:none">'+esc(cc.company)+'</a></b>'+
+              '<span class="meta">'+esc(p? p.name : 'no lead receiver')+' · assigned '+esc(fmtShort(a.at)||'—')+
+                (a.km!=null? ' · '+Math.round(a.km)+' km from the lead':'')+
+                (a.rejected? ' · passed back '+esc(fmtShort(a.rejectedAt||'')):'')+'</span></span>'+
+            (a.rejected? '<span class="badge b-risk">Passed back</span>' : '<span class="badge b-teal">Live</span>')+
+            '<button class="btn btn-sm btn-g" data-act="rejectAssign" data-id="'+l.id+'" data-cid="'+a.cid+'">'+(a.rejected? 'Undo':'Passed back')+'</button>'+
+            '<button class="btn btn-sm btn-g" data-act="unassignLead" data-id="'+l.id+'" data-cid="'+a.cid+'">Remove</button>'+
+          '</div>';
+        }).join('') : emptyBox('Nobody assigned yet','Pick an installer from the list below — a lead can go to more than one.'))+
+      '</div></div>'+
 
     /* who can take it */
     (function(){
@@ -3716,8 +3871,13 @@ function viewLead(id){
               '<span class="meta">'+esc([cc.city, stateShort(cc.state)].filter(Boolean).join(', '))+' · '+esc(km)+' from the lead'+
                 (r.covered? ' · via '+esc(r.via) : '')+'</span></span>'+
             badge+
-            (l.assignedCid===cc.id? '<span class="badge b-teal">Assigned</span>':
-              '<button class="btn btn-p btn-sm" data-act="assignLead" data-id="'+l.id+'" data-cid="'+cc.id+'">Assign</button>')+
+            (function(){
+              const a = assignmentOf(l, cc.id);
+              if(!a) return '<button class="btn btn-p btn-sm" data-act="assignLead" data-id="'+l.id+'" data-cid="'+cc.id+'">Assign</button>';
+              if(a.rejected) return '<button class="btn btn-sm" data-act="assignLead" data-id="'+l.id+'" data-cid="'+cc.id+'">Assign again</button>';
+              return '<span class="badge b-teal">Assigned '+esc(fmtShort(a.at))+'</span>'+
+                '<button class="btn btn-sm btn-g" data-act="unassignLead" data-id="'+l.id+'" data-cid="'+cc.id+'">Remove</button>';
+            })()+
           '</div>';
         }).join('')+'</div>'+
         (m.covered===0? '<div style="padding:0 15px 12px;font-size:11.5px;color:var(--ink3)">Nobody has '+esc(L.pc)+' in their patch. Add the postcode to a nearby installer\'s Service postcodes and they will appear here.</div>':'')+
@@ -3725,17 +3885,21 @@ function viewLead(id){
     })()+
 
     /* the message to send */
-    (c? (function(){
-      const p = l.assignedPid? byId.p(l.assignedPid) : rec;
-      return '<div class="card"><div class="card-h"><h2>Send to '+esc(c.company)+'</h2><span class="hint">'+esc(p? p.name : 'no lead receiver')+'</span></div>'+
+    (tc? (function(){
+      const act = activeAssignments(l);
+      return '<div class="card"><div class="card-h"><h2>Message for '+esc(tc.company)+'</h2><span class="hint">'+esc(tp? tp.name : 'no lead receiver')+'</span></div>'+
         '<div class="card-b">'+
-          (p? '': '<div style="font-size:12px;color:var(--rust);margin-bottom:9px">No contact is ticked as a lead receiver at this company. Open the installer, edit a contact and tick "Receives new leads" so their name goes into the message.</div>')+
+          (act.length>1? '<div class="field"><label for="leadMsgPick">Installer</label><select class="sel" id="leadMsgPick" data-role="leadMsgPick" data-id="'+l.id+'">'+
+            act.map(a=>{ const cc=byId.c(a.cid); return '<option value="'+a.cid+'"'+(target&&target.cid===a.cid?' selected':'')+'>'+esc(cc? cc.company : a.cid)+'</option>'; }).join('')+
+          '</select></div>':'')+
+          (target.rejected? '<div style="font-size:12px;color:var(--rust);margin-bottom:9px">This installer has passed the lead back. Remove them above, or send it again if they changed their mind.</div>':'')+
+          (tp? '': '<div style="font-size:12px;color:var(--rust);margin-bottom:9px">No contact is ticked as a lead receiver at this company. Open the installer, edit a contact and tick "Receives new leads" so their name goes into the message.</div>')+
           '<div class="field"><label for="leadMsg">Message — copy and paste, or send it by email</label>'+
-            '<textarea class="inp" id="leadMsg" readonly style="min-height:210px;font-size:12.5px;line-height:1.55;font-family:var(--m)">'+esc(leadMessage(l, c, p))+'</textarea></div>'+
+            '<textarea class="inp" id="leadMsg" readonly style="min-height:210px;font-size:12.5px;line-height:1.55;font-family:var(--m)">'+esc(leadMessage(l, tc, tp))+'</textarea></div>'+
           '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
-            '<button class="btn btn-p" data-act="copyLead" data-id="'+l.id+'">Copy message</button>'+
-            '<button class="btn" data-act="emailLead" data-id="'+l.id+'">Email · NEW LEAD</button>'+
-            '<a class="btn" href="#/client/'+c.id+'">Open installer</a>'+
+            '<button class="btn btn-p" data-act="copyLead" data-id="'+l.id+'" data-cid="'+tc.id+'">Copy message</button>'+
+            '<button class="btn" data-act="emailLead" data-id="'+l.id+'" data-cid="'+tc.id+'">Email · NEW LEAD</button>'+
+            '<a class="btn" href="#/client/'+tc.id+'">Open installer</a>'+
           '</div>'+
         '</div></div>';
     })() : '')+
@@ -3755,6 +3919,8 @@ function formLead(l){
       '<div class="field"><label for="lf_em">Email</label><input class="inp" id="lf_em" type="email" name="email" value="'+esc(l.email||'')+'"></div>'+
     '</div>'+
     '<div class="field"><label for="lf_ad">Address</label><input class="inp" id="lf_ad" name="address" value="'+esc(l.address||'')+'" placeholder="12 Example St, Brisbane"></div>'+
+    '<div class="field"><label for="lf_recv">Lead received</label><input class="inp" id="lf_recv" type="date" name="received" value="'+esc(l.receivedAt||l.created||todayISO())+'">'+
+      '<div style="font-size:11px;color:var(--ink3);margin-top:3px">When the lead came in — drives ageing and the overdue flag.</div></div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="lf_pc">Postcode</label><input class="inp" id="lf_pc" name="postcode" value="'+esc(l.postcode||'')+'" placeholder="4000" autocomplete="off" maxlength="4">'+
         '<div style="font-size:11px;color:var(--ink3);margin-top:3px">AU postcode — the match and the distance are built on it.</div></div>'+
@@ -3772,32 +3938,44 @@ function formLead(l){
   '</form>';
 }
 function exportLeadsCSV(){
-  const head = ['Lead','Company','Phone','Email','Address','Postcode','State','Source','Interested in','Value ('+DB.settings.currency+')','Status','Matched installers','Assigned to','Assigned on','Distance km','Created','Age days','Notes'];
+  const head = ['Lead','Company','Phone','Email','Address','Postcode','State','Source','Interested in','Value ('+DB.settings.currency+')','Status','Matched installers','Assigned to','Assigned on','Rejected by','Distance km','Received','Created','Age days','Overdue','Notes'];
   const rows = [head.map(csvCell).join(',')];
-  DB.leads.slice().sort((a,b)=> (a.created||'')<(b.created||'')?1:-1).forEach(l=>{
-    const c = byId.c(l.assignedCid);
+  DB.leads.slice().sort((a,b)=> leadReceived(a)<leadReceived(b)? 1:-1).forEach(l=>{
+    const as = leadAssignments(l);
+    const live = as.filter(a=>!a.rejected);
+    const rej = as.filter(a=>a.rejected);
     const m = matchInstallers(l, 5, 3);
-    const km = c? kmLeadToClient(l, c) : null;
+    const km = live.length? (live[0].km==null? '' : Math.round(live[0].km)) : '';
+    const od = leadOverdue(l);
     rows.push([l.name,l.company||'',l.phone||'',l.email||'',l.address||'',l.postcode||'',l.state||pcState(l.postcode),l.source||'',
-      l.product||'',l.value||0,l.status||'New',m.rows.length, c? c.company:'', l.assignedAt||'',
-      km==null? '' : Math.round(km), l.created||'', l.created? daysSince(l.created):'', l.notes||''].map(csvCell).join(','));
+      l.product||'',l.value||0,l.status||'New',m.rows.length,
+      live.map(a=>(byId.c(a.cid)||{}).company||'').filter(Boolean).join('; '),
+      live.map(a=>a.at||'').join('; '),
+      rej.map(a=>(byId.c(a.cid)||{}).company||'').filter(Boolean).join('; '),
+      km, l.receivedAt||'', l.created||'', l.created? daysSince(l.created):'', od? 'Yes '+od+'d':'', l.notes||''].map(csvCell).join(','));
   });
   download('solarwatt-leads-'+todayISO()+'.csv', '\ufeff'+rows.join('\r\n'), 'text/csv;charset=utf-8');
   toast('Leads exported');
 }
 function clientLeadsCard(c){
-  const ls = DB.leads.filter(l=> l.assignedCid===c.id).sort((a,b)=> (a.created||'')<(b.created||'')?1:-1);
+  const ls = assignmentsOfClient(c).sort((a,b)=>{
+    const at = l=>{ const x = assignmentOf(l,c.id)||{}; return x.at||''; };
+    return at(a) < at(b)? 1:-1;
+  });
   const openN = ls.filter(l=> LEAD_OPEN.indexOf(l.status||'New')>-1).length;
   return '<div class="card"><div class="card-h"><h2>Leads</h2><span class="hint">'+(ls.length? openN+' open · '+ls.length+' total':'none yet')+'</span></div>'+
     '<div class="card-b tight">'+
-      (ls.length? ls.map(l=>
-        '<a class="row" href="#/lead/'+l.id+'" style="text-decoration:none;color:inherit">'+
+      (ls.length? ls.map(l=>{
+        const a = assignmentOf(l, c.id)||{};
+        return '<a class="row" href="#/lead/'+l.id+'" style="text-decoration:none;color:inherit">'+
           '<span class="avatar">'+initials(l.name)+'</span>'+
           '<span class="grow"><b>'+esc(l.name)+'</b>'+
-            '<span class="meta">'+esc([l.postcode, l.product].filter(Boolean).join(' · '))+(l.assignedAt? ' · since '+fmtShort(l.assignedAt):'')+'</span></span>'+
+            '<span class="meta">'+esc([l.postcode, l.product].filter(Boolean).join(' · '))+
+              (a.at? ' · since '+fmtShort(a.at):'')+(a.rejected? ' · passed back':'')+'</span></span>'+
           (l.value? '<span class="chipx">'+moneyShort(l.value)+'</span>':'')+
-          leadBadge(l.status||'New')+
-        '</a>').join('')
+          (a.rejected? '<span class="badge b-risk">Passed back</span>' : leadBadge(l.status||'New'))+
+        '</a>';
+      }).join('')
         : emptyBox('No leads assigned','Leads you assign to this installer appear here.'))+
     '</div></div>';
 }
