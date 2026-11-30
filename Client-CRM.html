@@ -3788,7 +3788,7 @@ function viewLeads(){
 }
 function leadRow(l){
   const as = leadAssignments(l);
-  const cs = as.map(a=>byId.c(a.cid)).filter(Boolean);
+  const live = as.filter(a=>!a.rejected);
   const od = leadOverdue(l);
   const recv = leadReceived(l);
   const age = recv? daysSince(recv) : 0;
@@ -3797,17 +3797,23 @@ function leadRow(l){
     const m = matchInstallers(l, 3, 3);
     return m.rows.length? m.rows[0].km : null;
   })();
-  const asgLine = cs.length? cs.map(c=>c.company).join(' / ') : 'unassigned';
-  const lastAt = as.length? as.map(a=>a.at||'').sort().slice(-1)[0] : '';
-  return '<div class="row" data-act="openLead" data-id="'+l.id+'" style="cursor:pointer">'+
-    '<span class="avatar">'+initials(l.name)+'</span>'+
-    '<span class="grow"><b style="font-size:13px">'+esc(l.name)+'</b>'+
-      '<span class="meta">'+esc([l.postcode, L.state].filter(Boolean).join(' · '))+' · '+esc(asgLine)+
-        (near!=null? ' · nearest '+Math.round(near)+' km':'')+'</span>'+
-      '<span class="meta">received '+esc(fmtShort(recv)||'—')+' ('+age+'d)'+(lastAt? ' · assigned '+esc(fmtShort(lastAt)):'')+'</span></span>'+
+  const place = [l.postcode, L.state].filter(Boolean).join(' ')+(near!=null? ' · '+Math.round(near)+' km':'');
+  const asgLines = live.length? live.map(a=>{
+    const c = byId.c(a.cid);
+    return '<span class="meta" style="font-size:10.5px;line-height:1.5">'+esc(c? c.company : 'installer')+
+      ' · assigned '+esc(fmtShort(a.at)||'—')+'</span>';
+  }).join('') : '<span class="meta" style="font-size:10.5px;line-height:1.5">Unassigned · received '+esc(fmtShort(recv)||'—')+' ('+age+'d)</span>';
+  return '<div class="row" data-act="openLead" data-id="'+l.id+'" style="cursor:pointer;padding:6px 13px;gap:12px">'+
+    '<span class="grow">'+
+      '<span style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">'+
+        '<b style="font-size:13px">'+esc(l.name)+'</b>'+
+        '<span style="font-size:10.5px;color:var(--ink3)">'+esc(place)+'</span>'+
+      '</span>'+
+      asgLines+
+    '</span>'+
     '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto">'+
       '<select class="sel" data-role="leadStatus" data-id="'+l.id+'" aria-label="Change status for '+esc(l.name)+'"'+
-        ' style="height:28px;font-size:11.5px;padding:0 4px;width:auto;flex:0 0 auto">'+
+        ' style="height:26px;font-size:11px;padding:0 3px;width:auto;flex:0 0 auto">'+
         LEAD_STAGES.map(s=>'<option value="'+s+'"'+((l.status||'New')===s?' selected':'')+'>'+s+'</option>').join('')+
       '</select>'+
       (l.value? '<span class="chipx">'+moneyShort(l.value)+'</span>':'')+
