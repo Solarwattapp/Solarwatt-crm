@@ -2758,7 +2758,7 @@ function formContact(cid, p){
     '<div class="field"><label for="cp_nt">Notes</label><textarea class="inp" id="cp_nt" name="notes" placeholder="How they like to be contacted, what they care about.">'+esc(p.notes||'')+'</textarea></div>'+
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;font-size:12.5px;font-weight:500;color:var(--ink2)"><input type="checkbox" name="primary" value="1"'+(p.primary?' checked':'')+'> Main contact for this account</label></div>'+
     '<div class="field"><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-size:12.5px;font-weight:500;color:var(--ink2)"><input type="checkbox" name="leadrecv" value="1"'+(p.leadRecv?' checked':'')+'>'+
-      '<span>Receives new leads<span style="display:block;font-weight:400;font-size:11px;color:var(--ink3);line-height:1.45;margin-top:2px">Their name goes into the NEW LEAD message, and the email button writes to them.</span></span></label></div>'+
+      '<span>Receives new leads<span style="display:block;font-weight:400;font-size:11px;color:var(--ink3);line-height:1.45;margin-top:2px">Their name goes into the new-lead message, and the email button writes to them.</span></span></label></div>'+
     '<div id="roleExtra">'+roleExtras(p)+'</div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (p.id? '<button type="button" class="btn btn-d" data-act="delRecord" data-kind="contact" data-id="'+p.id+'" style="margin-right:auto">Delete</button>':'')+
@@ -2956,7 +2956,7 @@ function onClick(e){
       const t = leadContactFor(l, el.dataset.cid || l.assignedCid);
       if(!t.c) break;
       const to = (t.p && t.p.email)? t.p.email : (t.c.email||'');
-      const subj = 'NEW LEAD — '+l.name;
+      const subj = 'NEW Solarwatt Lead';
       location.href = 'mailto:'+encodeURIComponent(to)+'?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(leadMessage(l, t.c, t.p));
       break;
     }
@@ -3917,7 +3917,7 @@ function viewLead(id){
             '<textarea class="inp" id="leadMsg" readonly style="min-height:210px;font-size:12.5px;line-height:1.55;font-family:var(--m)">'+esc(leadMessage(l, tc, tp))+'</textarea></div>'+
           '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
             '<button class="btn btn-p" data-act="copyLead" data-id="'+l.id+'" data-cid="'+tc.id+'">Copy message</button>'+
-            '<button class="btn" data-act="emailLead" data-id="'+l.id+'" data-cid="'+tc.id+'">Email · NEW LEAD</button>'+
+            '<button class="btn" data-act="emailLead" data-id="'+l.id+'" data-cid="'+tc.id+'">Email · NEW Solarwatt Lead</button>'+
             '<a class="btn" href="#/client/'+tc.id+'">Open installer</a>'+
           '</div>'+
         '</div></div>';
