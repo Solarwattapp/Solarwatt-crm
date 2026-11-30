@@ -1431,22 +1431,52 @@ function showroomCard(){
         '<span class="badge b-idle">'+esc(stateShort(r.a.state))+'</span>'+
       '</div>').join('')+'</div></div>';
 }
+function distributorCard(dists){
+  const contactsN = c=>DB.contacts.filter(p=>p.cid===c.id).length;
+  return '<div class="card"><div class="card-h"><h2>Distributors</h2><span class="hint">'+
+      (dists.length? dists.length+' · kept apart from the installer list' : 'none match the filters')+'</span></div>'+
+    '<div class="card-b tight">'+
+      (dists.length? dists.map(c=>{
+        const leads = assignmentsOfClient(c).length; const lt = lastTouch(c.id);
+        return '<div class="row" data-act="openClient" data-id="'+c.id+'" style="cursor:pointer">'+
+          '<span class="avatar">'+initials(c.company)+'</span>'+
+          '<span class="grow"><b>'+esc(c.company)+'</b>'+
+            '<span class="meta">'+esc([c.city, stateShort(c.state)].filter(Boolean).join(', '))+' · '+contactsN(c)+' contacts'+
+              (leads? ' · '+leads+' lead'+(leads===1?'':'s'):'')+'</span></span>'+
+          (c.partner? partnerBadge(c.partner):'')+
+          statusBadge(c.status)+
+          '<span class="chipx">'+(lt? relDate(lt):'no contact')+'</span>'+
+        '</div>';
+      }).join('') : emptyBox('No distributors match','Clear the status, state or search filters to see them.'))+
+    '</div></div>';
+}
 function viewClients(){
   if(state.clientStatus===undefined) state.clientStatus='All';
   if(state.clientSeg===undefined) state.clientSeg='all';
   if(state.clientState===undefined) state.clientState='all';
+  if(state.clientSeg==='Distributor') state.clientSeg='all';
   const st=state.clientStatus, seg=state.clientSeg, stt=state.clientState, disp=!!state.clientDisp, q=(state.search||'').trim().toLowerCase();
+  const isDist = c=> c.segment==='Distributor';
+  const hay = c=> (c.company+' '+c.city+' '+c.country+' '+c.segment+' '+(c.partner||'')+' '+(c.tags||[]).join(' ')+' '+brandList(c).join(' ')+' '+(c.website||'')+' '+((c.servicePC||[]).join(' '))+' '+(c.linkedin||'')+' '+(c.facebook||'')+' '+(c.instagram||'')+' '+(c.youtube||'')+' '+allAddrsOf(c).map(a=>addrCats(a).concat([a.label,a.addr,a.city,a.state,a.postcode,a.phone]).filter(Boolean).join(' ')).join(' ')+' '+(DB.contacts.filter(p=>p.cid===c.id).map(p=>p.name).join(' '))).toLowerCase();
 
-  let list = DB.customers.slice();
+  let list = DB.customers.slice().filter(c=> !isDist(c));
   if(st!=='All') list = list.filter(c=>c.status===st);
   if(seg!=='all') list = list.filter(c=>c.segment===seg);
   if(stt==='__none') list = list.filter(c=>!c.state);
   else if(stt!=='all') list = list.filter(c=>c.state===stt);
   if(disp) list = list.filter(hasShowroomDisplay);
-  if(q) list = list.filter(c=> (c.company+' '+c.city+' '+c.country+' '+c.segment+' '+(c.partner||'')+' '+(c.tags||[]).join(' ')+' '+brandList(c).join(' ')+' '+(c.website||'')+' '+((c.servicePC||[]).join(' '))+' '+(c.linkedin||'')+' '+(c.facebook||'')+' '+(c.instagram||'')+' '+(c.youtube||'')+' '+allAddrsOf(c).map(a=>addrCats(a).concat([a.label,a.addr,a.city,a.state,a.postcode,a.phone]).filter(Boolean).join(' ')).join(' ')+' '+(DB.contacts.filter(p=>p.cid===c.id).map(p=>p.name).join(' '))).toLowerCase().includes(q));
+  if(q) list = list.filter(c=> hay(c).includes(q));
   list = sortClients(list);
 
-  const segs = Array.from(new Set(DB.customers.map(c=>c.segment)));
+  /* distributors get their own block, always on screen, never mixed into the installer table */
+  let dists = DB.customers.filter(isDist);
+  if(st!=='All') dists = dists.filter(c=>c.status===st);
+  if(stt==='__none') dists = dists.filter(c=>!c.state);
+  else if(stt!=='all') dists = dists.filter(c=>c.state===stt);
+  if(q) dists = dists.filter(c=> hay(c).includes(q));
+  dists = sortClients(dists);
+
+  const segs = Array.from(new Set(DB.customers.map(c=>c.segment))).filter(s=> s!=='Distributor');
   const statuses = ['All','Active','Prospect'];
 
   return ''+
@@ -1464,7 +1494,9 @@ function viewClients(){
     '</label>'+
   '</div>'+
 
-  '<div class="card only-wide"><div class="tbl-wrap"><table class="tbl">'+
+  (DB.customers.some(isDist)? distributorCard(dists) : '')+
+
+  '<div class="card only-wide"><div class="card-h"><h2>Installers &amp; accounts</h2><span class="hint">'+list.length+' shown</span></div><div class="tbl-wrap"><table class="tbl">'+
     '<colgroup><col style="width:28%"><col style="width:7%"><col style="width:10%"><col style="width:14%"><col style="width:8%"><col style="width:10%"><col style="width:11%"><col style="width:12%"></colgroup>'+
     '<thead><tr>'+th('company','Client')+th('state','State')+th('status','Status')+th('partner','Partner')+th('size','Size')+th('leads','Leads assigned')+th('touch','Last touch')+th('next','Next follow-up')+'</tr></thead>'+
     '<tbody>'+(list.length? list.map(c=>{
