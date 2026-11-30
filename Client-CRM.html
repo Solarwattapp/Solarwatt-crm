@@ -349,7 +349,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 
 /* ---------- storage ---------- */
 const LS = 'fieldbook.crm.v1';
-const DB = { settings:{currency:'USD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[] };
+const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[] };
 
 function save(){
   takeSnapshot();
@@ -364,6 +364,8 @@ function load(){
     const p = JSON.parse(raw);
     if(p && Array.isArray(p.customers)){
       DB.settings = Object.assign(DB.settings, p.settings||{});
+      /* AUD is the house currency now — a library still on the old USD default moves across once */
+      if(!DB.settings.curMig){ if(!DB.settings.currency || DB.settings.currency==='USD') DB.settings.currency='AUD'; DB.settings.curMig=true; }
       DB.customers = (p.customers||[]).map(c=>{
         /* the old four statuses are down to two — anything parked on Dormant/Churned becomes a Prospect */
         if(c.status==='Dormant' || c.status==='Churned') c.status='Prospect';
@@ -631,7 +633,7 @@ function relDate(s){
   return Math.abs(n)+' days ahead';
 }
 const CUR = { USD:'$', EUR:'\u20ac', GBP:'\u00a3', AUD:'A$', CNY:'\u00a5', JPY:'\u00a5', CAD:'C$', SEK:'kr ', NOK:'kr ', DKK:'kr ' };
-function sym(){ const c=DB.settings.currency||'USD'; return CUR[c]!==undefined? CUR[c] : c+' '; }
+function sym(){ const c=DB.settings.currency||'AUD'; return CUR[c]!==undefined? CUR[c] : c+' '; }
 function money(n){
   const v = Math.round(Number(n)||0);
   const neg = v<0; const a = Math.abs(v);
@@ -745,11 +747,16 @@ function socialHref(net, u){
     if(net==='linkedin') return 'https://www.linkedin.com/'+clean;
     if(net==='facebook') return 'https://www.facebook.com/'+clean;
     if(net==='instagram') return 'https://www.instagram.com/'+clean;
+    if(net==='youtube'){
+      if(/^(channel|user|c|embed)\//i.test(clean) || clean.indexOf('.')>-1) return 'https://www.youtube.com/'+clean;
+      return 'https://www.youtube.com/@'+clean;
+    }
     return 'https://'+clean;
   }
   if(net==='linkedin') return 'https://www.linkedin.com/company/'+clean;
   if(net==='facebook') return 'https://www.facebook.com/'+clean;
   if(net==='instagram') return 'https://www.instagram.com/'+clean;
+  if(net==='youtube') return 'https://www.youtube.com/@'+clean;
   return 'https://'+clean;
 }
 function linkLabel(u){
@@ -1001,7 +1008,7 @@ function buildSeed(){
     ['c1','p2',9,'Check certificate pack from engineering','Normal']
   ].map(r=>({id:uid('r'),cid:r[0],pid:r[1],due:offISO(r[2]),note:r[3],priority:r[4],done:false}));
 
-  return { settings:{currency:'USD',lastType:'Call',lastMins:30},
+  return { settings:{currency:'AUD',lastType:'Call',lastMins:30},
     customers:C, contacts:P,    activities:A.sort((x,y)=>x.date<y.date?1:-1),
     deals:D, reminders:R };
 }
@@ -1390,7 +1397,7 @@ function viewClients(){
   if(stt==='__none') list = list.filter(c=>!c.state);
   else if(stt!=='all') list = list.filter(c=>c.state===stt);
   if(disp) list = list.filter(hasShowroomDisplay);
-  if(q) list = list.filter(c=> (c.company+' '+c.city+' '+c.country+' '+c.segment+' '+(c.partner||'')+' '+(c.tags||[]).join(' ')+' '+brandList(c).join(' ')+' '+(c.website||'')+' '+(c.linkedin||'')+' '+(c.facebook||'')+' '+(c.instagram||'')+' '+addrsOf(c).map(a=>addrCats(a).concat([a.label,a.addr,a.city,a.state,a.postcode,a.phone]).filter(Boolean).join(' ')).join(' ')+' '+(DB.contacts.filter(p=>p.cid===c.id).map(p=>p.name).join(' '))).toLowerCase().includes(q));
+  if(q) list = list.filter(c=> (c.company+' '+c.city+' '+c.country+' '+c.segment+' '+(c.partner||'')+' '+(c.tags||[]).join(' ')+' '+brandList(c).join(' ')+' '+(c.website||'')+' '+(c.linkedin||'')+' '+(c.facebook||'')+' '+(c.instagram||'')+' '+(c.youtube||'')+' '+addrsOf(c).map(a=>addrCats(a).concat([a.label,a.addr,a.city,a.state,a.postcode,a.phone]).filter(Boolean).join(' ')).join(' ')+' '+(DB.contacts.filter(p=>p.cid===c.id).map(p=>p.name).join(' '))).toLowerCase().includes(q));
   list = sortClients(list);
 
   const segs = Array.from(new Set(DB.customers.map(c=>c.segment)));
@@ -1505,6 +1512,7 @@ function viewProfile(id){
           (c.linkedin? kv('LinkedIn', extLink(socialHref('linkedin', c.linkedin), c.linkedin)) : '')+
           (c.facebook? kv('Facebook', extLink(socialHref('facebook', c.facebook), c.facebook)) : '')+
           (c.instagram? kv('Instagram', extLink(socialHref('instagram', c.instagram), c.instagram)) : '')+
+          (c.youtube? kv('YouTube', extLink(socialHref('youtube', c.youtube), c.youtube)) : '')+
           kv('Payment terms', c.terms)+
           kv('Client since', fmtDate(c.created))+
           kv('Tags', (c.tags&&c.tags.length)? c.tags.map(t=>'<span class="chipx">'+esc(t)+'</span>').join(' ') : '—')+
@@ -2254,7 +2262,7 @@ function viewData(){
       '<button class="btn" data-act="exportClientsCSV">Export client list</button></div></div>'+
     '<div class="card"><div class="card-h"><h2>Reporting currency</h2></div><div class="card-b">'+
       '<div class="field" style="max-width:220px;margin:0"><label for="curSel">Currency used on all totals</label>'+
-      '<select class="inp" id="curSel" data-role="currency">'+['USD','EUR','GBP','AUD','CNY','SEK'].map(c=>'<option value="'+c+'"'+(DB.settings.currency===c?' selected':'')+'>'+c+'</option>').join('')+'</select></div>'+
+      '<select class="inp" id="curSel" data-role="currency">'+['AUD','USD','EUR','GBP','CNY','SEK'].map(c=>'<option value="'+c+'"'+(DB.settings.currency===c?' selected':'')+'>'+c+'</option>').join('')+'</select></div>'+
       '<p style="margin:9px 0 0;font-size:11.5px;color:var(--ink3)">Only changes the symbol and formatting. Amounts are not converted.</p></div></div>'+
     '<div class="card"><div class="card-h"><h2>Danger zone</h2></div><div class="card-b">'+
       '<p style="margin:0 0 11px;font-size:12.5px;color:var(--ink2)">Delete everything and start from an empty database. Export a backup first.</p>'+
@@ -2572,10 +2580,13 @@ function formClient(c){
       '<div class="field"><label for="cf_ph">Phone</label><input class="inp" id="cf_ph" name="phone" value="'+esc(c.phone||'')+'"></div>'+
     '</div>'+
     '<div class="field"><label for="cf_web">Website</label><input class="inp" id="cf_web" name="website" value="'+esc(c.website||'')+'" placeholder="company.com"></div>'+
-    '<div class="frow three">'+
+    '<div class="frow two">'+
       '<div class="field"><label for="cf_li">LinkedIn</label><input class="inp" id="cf_li" name="linkedin" value="'+esc(c.linkedin||'')+'" placeholder="company/solarbright"></div>'+
       '<div class="field"><label for="cf_fb">Facebook</label><input class="inp" id="cf_fb" name="facebook" value="'+esc(c.facebook||'')+'" placeholder="solarbright"></div>'+
+    '</div>'+
+    '<div class="frow two">'+
       '<div class="field"><label for="cf_ig">Instagram</label><input class="inp" id="cf_ig" name="instagram" value="'+esc(c.instagram||'')+'" placeholder="@solarbright"></div>'+
+      '<div class="field"><label for="cf_yt">YouTube</label><input class="inp" id="cf_yt" name="youtube" value="'+esc(c.youtube||'')+'" placeholder="@solarbright or channel/UC..."></div>'+
     '</div>'+
     '<div class="field"><label for="cf_bill">Billing address</label><input class="inp" id="cf_bill" name="billing" value="'+esc(c.billing||'')+'"></div>'+
     '<div class="field"><label for="cf_ship">Shipping address</label><input class="inp" id="cf_ship" name="shipping" value="'+esc(c.shipping||'')+'"><div style="font-size:11px;color:var(--ink3);margin-top:3px">Warehouse, yard or dock — the place freight actually goes.</div></div>'+
@@ -2587,7 +2598,7 @@ function formClient(c){
       '<div class="field"><label for="cf_ter">Payment terms</label><input class="inp" id="cf_ter" name="terms" value="'+esc(c.terms||'')+'" placeholder="Net 30"></div>'+
     '</div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="cf_cur">Client currency</label><select class="inp" id="cf_cur" name="currency">'+['EUR','USD','GBP','AUD','CNY','SEK','Other'].map(s=>'<option value="'+s+'"'+((c.currency||'EUR')===s?' selected':'')+'>'+s+'</option>').join('')+'</select></div>'+
+      '<div class="field"><label for="cf_cur">Client currency</label><select class="inp" id="cf_cur" name="currency">'+['AUD','USD','EUR','GBP','CNY','SEK','Other'].map(s=>'<option value="'+s+'"'+((c.currency||'AUD')===s?' selected':'')+'>'+s+'</option>').join('')+'</select></div>'+
       '<div class="field"><label for="cf_tags">Tags</label><input class="inp" id="cf_tags" name="tags" value="'+esc((c.tags||[]).join(', '))+'" placeholder="Key account, Frame agreement"></div>'+
     '</div>'+
     '<div class="field"><label for="cf_notes">Notes</label><textarea class="inp" id="cf_notes" name="notes" placeholder="Delivery constraints, quirks, who really decides.">'+esc(c.notes||'')+'</textarea></div>'+
@@ -2948,7 +2959,7 @@ function onSubmit(e){
     c.prefDist = (v.segment==='Installer') ? fd.getAll('prefDist').filter(Boolean) : [];
     c.bdmId = (v.segment==='Installer') ? (v.bdmId||'') : '';
     c.email=v.email||''; c.phone=v.phone||''; c.website=(v.website||'').trim();
-    c.linkedin=(v.linkedin||'').trim(); c.facebook=(v.facebook||'').trim(); c.instagram=(v.instagram||'').trim();
+    c.linkedin=(v.linkedin||'').trim(); c.facebook=(v.facebook||'').trim(); c.instagram=(v.instagram||'').trim(); c.youtube=(v.youtube||'').trim();
     c.billing=v.billing||''; c.shipping=v.shipping||''; c.industry=v.industry||'';
     const raw = String(v.coords==null? '':v.coords).trim();
     if(raw){
@@ -2958,7 +2969,7 @@ function onSubmit(e){
     } else {
       delete c.lat; delete c.lng; delete c.geoAt;
     }
-    c.terms=v.terms||''; c.currency=v.currency||'EUR'; c.notes=v.notes||'';
+    c.terms=v.terms||''; c.currency=v.currency||'AUD'; c.notes=v.notes||'';
     c.tags=(v.tags||'').split(',').map(s=>s.trim()).filter(Boolean);
     save(); clearDraft(); closeModal(); render();
     toast(editing? 'Client updated':'Client created');
@@ -3198,13 +3209,13 @@ function importJSONFile(file){
   reader.readAsText(file);
 }
 function exportClientsCSV(){
-  const head = ['Client','Country','City','State','Segment','Status','Partner level','Company size','Billing address','Shipping address','Locations','Dummy units','Brands','Main brands','Email','Phone','Website','LinkedIn','Facebook','Instagram','Industry','Payment terms','Client currency','Tags','Notes','Contact','Title','Role','Contact email','Contact phone','Contact mobile','Primary'];
+  const head = ['Client','Country','City','State','Segment','Status','Partner level','Company size','Billing address','Shipping address','Locations','Dummy units','Brands','Main brands','Email','Phone','Website','LinkedIn','Facebook','Instagram','YouTube','Industry','Payment terms','Client currency','Tags','Notes','Contact','Title','Role','Contact email','Contact phone','Contact mobile','Primary'];
   const rows = [head.map(csvCell).join(',')];
   DB.customers.slice().sort((a,b)=>a.company.localeCompare(b.company)).forEach(c=>{
     const ps = DB.contacts.filter(p=>p.cid===c.id);
     const locs = addrsOf(c).map(a=>[addrCats(a).join(' / '), a.label, addrOneLine(a), a.phone, hasDummy(a)? dummyText(a):''].filter(Boolean).join(' — ')).join(' | ');
     const units = addrsOf(c).filter(hasDummy).map(a=>dummyText(a)+' @ '+[a.label,a.city].filter(Boolean).join(' ')).join(' | ');
-    const base = [c.company,c.country,c.city,c.state||'',c.segment,c.status,c.partner||'',SIZE_LABEL[c.size]||'',c.billing,c.shipping,locs,units,brandList(c).join('; '),mainBrands(c).join('; '),c.email,c.phone,c.website,c.linkedin||'',c.facebook||'',c.instagram||'',c.industry,c.terms,c.currency,(c.tags||[]).join('; '),c.notes];
+    const base = [c.company,c.country,c.city,c.state||'',c.segment,c.status,c.partner||'',SIZE_LABEL[c.size]||'',c.billing,c.shipping,locs,units,brandList(c).join('; '),mainBrands(c).join('; '),c.email,c.phone,c.website,c.linkedin||'',c.facebook||'',c.instagram||'',c.youtube||'',c.industry,c.terms,c.currency,(c.tags||[]).join('; '),c.notes];
     if(!ps.length){
       rows.push(base.concat(['','','','','','','']).map(csvCell).join(','));
     } else {
