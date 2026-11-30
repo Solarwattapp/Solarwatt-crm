@@ -1529,7 +1529,7 @@ function viewProfile(id){
   '</div>'+
 
   '<div class="kpis">'+
-    kpi('Won to date', moneyShort(won), deals.filter(d=>d.stage==='Won').length+' closed deals')+
+    kpi('Won to date', moneyShort(won), deals.filter(d=>d.stage==='Won').length+' closed opportunities')+
     kpi('Weighted pipeline', moneyShort(pipe), deals.filter(d=>OPEN_STAGES.includes(d.stage)).length+' open')+
     kpi('Activities (90d)', String(last90), acts.length+' total logged')+
     kpi('Last touch', lt? relDate(lt):'never', lt? fmtDate(lt):'no contact yet')+
@@ -1590,12 +1590,12 @@ function viewProfile(id){
 
     '<div class="stack">'+
       /* deals */
-      '<div class="card"><div class="card-h"><h2>Deals</h2><button class="btn btn-sm" data-act="newDeal" data-cid="'+c.id+'">Add deal</button></div>'+
+      '<div class="card"><div class="card-h"><h2>Opportunities</h2><button class="btn btn-sm" data-act="newDeal" data-cid="'+c.id+'">Add opportunity</button></div>'+
         '<div class="card-b tight">'+ (deals.length? deals.map(d=>
           '<div class="deal-row"><div class="dn">'+esc(d.name)+'</div><div class="dv">'+money(d.value)+'</div>'+
           '<div class="dmeta">'+stageBadge(d.stage)+'<span>'+esc(d.prob)+'% · closes '+fmtShort(d.close)+'</span>'+
           '<button class="btn btn-g btn-sm" style="margin-left:auto" data-act="editDeal" data-id="'+d.id+'">Edit</button></div></div>').join('')
-          : emptyBox('No deals yet','Add the opportunity you are working on.'))+'</div></div>'+
+          : emptyBox('No opportunities yet','Add the opportunity you are working on.'))+'</div></div>'+
 
       /* leads handed to this installer */
       clientLeadsCard(c)+
@@ -2773,7 +2773,7 @@ function formContact(cid, p){
 function formDeal(cid, d){
   d = d || {};
   return '<form data-form="deal"'+(d.id?' data-id="'+d.id+'"':'')+' data-cid="'+esc(d.cid||cid)+'">'+
-    '<div class="field"><label for="dd_nm">Deal</label><input class="inp" id="dd_nm" name="name" required value="'+esc(d.name||'')+'" placeholder="Q1 launch stock"></div>'+
+    '<div class="field"><label for="dd_nm">Opportunity</label><input class="inp" id="dd_nm" name="name" required value="'+esc(d.name||'')+'" placeholder="Q1 launch stock"></div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="dd_val">Value ('+esc(DB.settings.currency)+')</label><input class="inp" id="dd_val" type="number" name="value" min="0" step="100" value="'+esc(d.value||'')+'"></div>'+
       '<div class="field"><label for="dd_pr">Probability %</label><input class="inp" id="dd_pr" type="number" name="prob" min="0" max="100" value="'+esc(d.prob==null?30:d.prob)+'"></div>'+
@@ -2787,7 +2787,7 @@ function formDeal(cid, d){
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (d.id? '<button type="button" class="btn btn-d" data-act="delRecord" data-kind="deal" data-id="'+d.id+'" style="margin-right:auto">Delete</button>':'')+
       '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
-      '<button type="submit" class="btn btn-p">'+(d.id?'Save':'Add deal')+'</button>'+
+      '<button type="submit" class="btn btn-p">'+(d.id?'Save':'Add opportunity')+'</button>'+
     '</div>'+
   '</form>';
 }
@@ -2932,8 +2932,8 @@ function onClick(e){
     case 'editClient': { const c=byId.c(id); if(c) modal('Edit client', formClient(c)); break; }
     case 'newContact': modal('Add contact', formContact(el.dataset.cid, null)); break;
     case 'editContact': { const p=byId.p(id); if(p) modal('Edit contact', formContact(p.cid, p)); break; }
-    case 'newDeal': modal('Add deal', formDeal(el.dataset.cid, null)); break;
-    case 'editDeal': { const d=byId.d(id); if(d) modal('Edit deal', formDeal(d.cid, d)); break; }
+    case 'newDeal': modal('Add opportunity', formDeal(el.dataset.cid, null)); break;
+    case 'editDeal': { const d=byId.d(id); if(d) modal('Edit opportunity', formDeal(d.cid, d)); break; }
     /* ---- leads ---- */
     case 'newLead': {
       const pc = el.dataset.pc || '';
@@ -3014,7 +3014,7 @@ function onClick(e){
 
 function delRecord(kind, id){
   if(!id) return;
-  const labels={client:'client and everything attached to it',contact:'contact',deal:'deal',activity:'activity',reminder:'reminder',lead:'lead'};
+  const labels={client:'client and everything attached to it',contact:'contact',deal:'opportunity',activity:'activity',reminder:'reminder',lead:'lead'};
   if(!confirm('Delete this '+ (labels[kind]||'record') +'? This cannot be undone.')) return;
   if(kind==='client'){
     DB.customers = DB.customers.filter(x=>x.id!==id);
@@ -3229,13 +3229,13 @@ function onSubmit(e){
   }
 
   if(kind==='deal'){
-    if(!(v.name||'').trim()){ toast('Deal name is required'); return; }
+    if(!(v.name||'').trim()){ toast('Opportunity name is required'); return; }
     let d = editing? byId.d(editing) : null;
     if(!d){ d = {id:uid('d'), cid:f.dataset.cid}; DB.deals.push(d); }
     d.name=(v.name||'').trim(); d.value=Number(v.value)||0; d.prob=Number(v.prob)||0;
     d.stage=v.stage||'Qualified'; d.close=v.close||offISO(30); d.notes=v.notes||'';
     if(d.stage==='Won') d.prob=100; if(d.stage==='Lost') d.prob=0;
-    save(); clearDraft(); closeModal(); render(); toast(editing?'Deal updated':'Deal added');
+    save(); clearDraft(); closeModal(); render(); toast(editing?'Opportunity updated':'Opportunity added');
     return;
   }
 
