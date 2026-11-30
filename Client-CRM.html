@@ -3748,7 +3748,7 @@ function leadRow(l){
   })();
   const asgLine = cs.length? cs.map(c=>c.company).join(' / ') : 'unassigned';
   const lastAt = as.length? as.map(a=>a.at||'').sort().slice(-1)[0] : '';
-  return '<div class="row">'+
+  return '<a class="row" href="#/lead/'+l.id+'" style="text-decoration:none;color:inherit">'+
     '<span class="avatar">'+initials(l.name)+'</span>'+
     '<span class="grow"><b style="font-size:13px">'+esc(l.name)+'</b>'+
       '<span class="meta">'+esc([l.postcode, L.state].filter(Boolean).join(' · '))+' · '+esc(asgLine)+
@@ -3758,9 +3758,8 @@ function leadRow(l){
       (l.value? '<span class="chipx">'+moneyShort(l.value)+'</span>':'')+
       (od? '<span class="badge b-risk">Overdue '+od+'d</span>':'')+
       leadBadge(l.status||'New')+
-      '<a class="btn btn-sm" href="#/lead/'+l.id+'">Open</a>'+
     '</span>'+
-  '</div>';
+  '</a>';
 }
 /* live coverage check from text pasted into the Leads page */
 function quickCoverageHTML(txt){
