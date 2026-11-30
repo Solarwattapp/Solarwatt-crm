@@ -3519,9 +3519,17 @@ function leadAddressLine(lead){
   const bit = [lead.address, lead.postcode, st].filter(Boolean).join(' ');
   return bit || '—';
 }
+/* the greeting uses the contact's first name only — "Robert Ford" becomes Robert */
+function firstNameOf(n){
+  const s = String(n||'').trim().replace(/\s+/g,' ');
+  if(!s) return '';
+  const parts = s.split(' ');
+  if(parts.length>1 && /^(mr|mrs|ms|miss|dr|sir|prof)\.?$/i.test(parts[0])) return parts[1];
+  return parts[0];
+}
 function leadMessage(lead, c, p){
   const bits = [];
-  bits.push('Hi '+((p && p.name) || (c && c.company) || 'there')+',');
+  bits.push('Hi '+(firstNameOf((p && p.name) || '') || (c && c.company) || 'there')+',');
   bits.push('');
   bits.push('I have a new lead for you, please see below details.');
   bits.push('');
