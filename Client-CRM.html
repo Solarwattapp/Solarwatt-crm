@@ -3259,6 +3259,15 @@ function onChange(e){
   }
   if(role==='leadSort'){ state.leadSort = e.target.value; render(); return; }
   if(role==='leadInstaller'){ state.leadInstaller = e.target.value; render(); return; }
+  if(role==='goldWindow'){
+    const v = Math.max(0, Math.min(500, Math.round(Number(e.target.value)||0)));
+    DB.settings.leadRank = Object.assign({}, DB.settings.leadRank||{}, {goldWindow:v});
+    save(); render(); toast('Gold window: '+v+' km'); return;
+  }
+  if(role==='partnerPriority'){
+    DB.settings.leadRank = Object.assign({}, DB.settings.leadRank||{}, {usePartner: !!e.target.checked});
+    save(); render(); toast(e.target.checked? 'Partner level counts in the ranking':'Ranking by distance only'); return;
+  }
   if(role==='leadMsgPick'){ state.leadMsgCid = e.target.value; render(); return; }
   if(role==='countrySel'){
     const wrap = $('#stateWrap');
@@ -3486,8 +3495,24 @@ function kmLeadToClient(lead, c){
   const L = leadPoint(lead), A = clientAnchor(c);
   return (L.lat!=null && A)? haversineKm(L, A) : null;
 }
+/* ---------- matching rules: partner level outranks distance ---------- */
+function leadRankCfg(){
+  const s = DB.settings.leadRank || {};
+  return {
+    goldWindow: (typeof s.goldWindow==='number' && s.goldWindow >= 0)? s.goldWindow : 25,
+    usePartner: s.usePartner !== false
+  };
+}
+function partnerTier(c, cfg){
+  if(!cfg.usePartner) return 3;
+  if(c.partner === 'Diamond partner') return 0;
+  if(c.partner === 'Platinum partner') return 1;
+  if(c.partner === 'Gold partner') return 2;
+  return 3;
+}
 function matchInstallers(lead, max, min){
   max = max || 5; min = min || 3;
+  const cfg = leadRankCfg();
   const L = leadPoint(lead);
   const rows = DB.customers.filter(c=> c.segment==='Installer').map(c=>{
     const hit = coversPC(c, L.pc);
@@ -3496,8 +3521,20 @@ function matchInstallers(lead, max, min){
     return {c:c, km:km, covered:!!hit, via: hit? hit.via : '', anchor:anchor};
   });
   const byKm = (a,b)=> (a.km==null? 1e9:a.km) - (b.km==null? 1e9:b.km);
-  const covered = rows.filter(r=>r.covered).sort(byKm);
-  const pick = covered.slice(0, max);
+  const covered = rows.filter(r=>r.covered);
+  /* Gold jumps ahead only when it is within the window of the closest non-Gold installer */
+  const rest = covered.filter(r=> partnerTier(r.c, cfg)!==2);
+  const restKm = rest.length? rest.reduce((m,r)=> Math.min(m, r.km==null? 1e9 : r.km), 1e9) : null;
+  covered.forEach(r=>{
+    const t = partnerTier(r.c, cfg);
+    if(t===2){
+      const within = (restKm==null || restKm===1e9) || ((r.km==null? 1e9 : r.km) <= restKm + cfg.goldWindow);
+      r.tier = within? 2 : 3;
+      r.goldHeld = !within;
+    } else r.tier = t;
+  });
+  const ranked = covered.sort((a,b)=> a.tier - b.tier || byKm(a,b));
+  const pick = ranked.slice(0, max);
   if(pick.length < min && L.state){
     rows.filter(r=>!r.covered).filter(r=> r.c.state===L.state).sort(byKm).forEach(r=>{
       if(pick.length < min){ r.filler = true; pick.push(r); }
@@ -3695,6 +3732,7 @@ function viewLeads(){
   const won = DB.leads.filter(l=> l.status==='Won').length;
   const lost = DB.leads.filter(l=> l.status==='Lost').length;
   const conv = (won+lost)? Math.round(won/(won+lost)*100) : 0;
+  const cfg = leadRankCfg();
 
   return ''+
   '<div class="pg-head"><div><h1>Leads</h1><p class="sub">'+open+' open · '+assigned+' assigned · '+won+' won · '+conv+'% win rate'+
@@ -3713,6 +3751,16 @@ function viewLeads(){
       '<input class="inp" id="leadPaste" data-role="leadPaste" type="text" value="'+esc(state.leadPaste||'')+'" placeholder="4000 — or paste: 12 Queen St, Brisbane QLD 4000" autocomplete="off">'+
       quickCoverageHTML(state.leadPaste)+
     '</div></div>'+
+
+  '<div class="card"><div class="card-h"><h2>Matching priority</h2><span class="hint">how installer suggestions are ranked</span></div>'+
+    '<div class="card-b"><div class="frow two">'+
+      '<div class="field"><label for="rank_gold">Gold partner window (km)</label>'+
+        '<input class="inp" id="rank_gold" type="number" min="0" max="500" step="5" data-role="goldWindow" value="'+cfg.goldWindow+'">'+
+        '<div style="font-size:11px;color:var(--ink3);margin-top:3px">Diamond then Platinum installers that cover the postcode come first whatever the distance. A Gold partner joins them when it is no more than this many km further than the closest other installer; beyond that it ranks on distance like everyone else.</div></div>'+
+      '<div class="field"><label>Partner level in the ranking</label>'+
+        '<label class="dp" style="align-self:flex-start;margin-top:2px"><input type="checkbox" data-role="partnerPriority"'+(cfg.usePartner? ' checked':'')+'> Use partner level — Diamond, Platinum, Gold</label>'+
+        '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Untick to rank purely by distance.</div></div>'+
+    '</div></div></div>'+
 
   '<div class="card">'+
     '<div class="card-h"><h2>Lead list</h2><span class="hint">'+list.length+' shown'+
@@ -3789,6 +3837,7 @@ function quickCoverageHTML(txt){
         '<span class="grow"><b style="font-size:12.5px">'+esc(r.c.company)+'</b>'+
           '<span class="meta">'+esc(km)+' · '+esc([r.c.city, stateShort(r.c.state)].filter(Boolean).join(', '))+
             (r.covered? ' · covers '+esc(pc):' · nearest in state')+'</span></span>'+
+        (r.c.partner? partnerBadge(r.c.partner):'')+
         (r.covered? '<span class="badge b-teal">Patch</span>' : '<span class="badge b-idle">Nearest</span>')+
       '</div>';
     }).join('')+
@@ -3799,6 +3848,7 @@ function viewLead(id){
   const l = byId.l(id);
   if(!l) return '<div class="empty"><b>Lead not found</b>It may have been deleted. <a href="#/leads" style="color:var(--teal)">Back to leads</a></div>';
   const m = matchInstallers(l, 5, 3);
+  const cfg = leadRankCfg();
   const L = m.point;
   const nearest = m.rows.filter(r=>r.km!=null).sort((a,b)=>a.km-b.km)[0];
   const as = leadAssignments(l);
@@ -3879,7 +3929,8 @@ function viewLead(id){
     /* who can take it */
     (function(){
       if(!L.pc) return '<div class="card"><div class="card-b">'+emptyBox('No postcode on this lead','Add the customer\'s postcode — that is what the installer match runs on.')+'</div></div>';
-      return '<div class="card"><div class="card-h"><h2>Installers for '+esc(L.pc)+'</h2><span class="hint">'+(m.covered? m.covered+' cover it':'none cover it — nearest in state')+' · nearest first</span></div>'+
+      return '<div class="card"><div class="card-h"><h2>Installers for '+esc(L.pc)+'</h2><span class="hint">'+(m.covered? m.covered+' cover it':'none cover it — nearest in state')+
+        ' · '+(cfg.usePartner? 'Diamond → Platinum → Gold (+'+cfg.goldWindow+' km) → nearest' : 'nearest first')+'</span></div>'+
         '<div class="card-b tight">'+ m.rows.map(r=>{
           const cc = r.c;
           const km = (r.km==null)? 'distance unknown' : (r.km<1? 'under 1 km' : Math.round(r.km).toLocaleString()+' km');
@@ -3888,7 +3939,8 @@ function viewLead(id){
             '<span class="avatar">'+initials(cc.company)+'</span>'+
             '<span class="grow"><b>'+esc(cc.company)+'</b>'+
               '<span class="meta">'+esc([cc.city, stateShort(cc.state)].filter(Boolean).join(', '))+' · '+esc(km)+' from the lead'+
-                (r.covered? ' · via '+esc(r.via) : '')+'</span></span>'+
+                (r.covered? ' · via '+esc(r.via) : '')+(r.goldHeld? ' · Gold outside the window':'')+'</span></span>'+
+            (cc.partner? partnerBadge(cc.partner):'')+
             badge+
             (function(){
               const a = assignmentOf(l, cc.id);
