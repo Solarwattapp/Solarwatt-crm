@@ -947,6 +947,17 @@ function stateShort(s){
   if(s.length<=4) return s.toUpperCase();
   return s;
 }
+/* AU states an installer can tick as a coverage area, instead of typing postcodes */
+const AU_STATES = ['ACT','NSW','NT','QLD','SA','TAS','VIC','WA'];
+const AU_STATE_NAMES = {'ACT':'Australian Capital Territory','NSW':'New South Wales','NT':'Northern Territory','QLD':'Queensland','SA':'South Australia','TAS':'Tasmania','VIC':'Victoria','WA':'Western Australia'};
+/* "Queensland", "qld", "QLD" all compare equal */
+function stateKey(s){
+  const v = String(s||'').trim();
+  if(!v) return '';
+  if(STATE_ABBR[v]) return STATE_ABBR[v];
+  for(const k in AU_STATE_NAMES){ if(AU_STATE_NAMES[k].toLowerCase() === v.toLowerCase()) return k; }
+  return v.toUpperCase();
+}
 function sizeBadge(size){
   if(!size) return '<span class="badge b-idle">Not set</span>';
   const cls = { Small:'b-idle', Medium:'b-blue', Large:'b-teal', Pro:'b-good' }[size] || 'b-idle';
@@ -1594,7 +1605,7 @@ function viewProfile(id){
           kv('State / region', c.state)+
           kv('Billing address', c.billing)+
           kv('Shipping address', c.shipping)+
-          kv('Service postcodes', servicePCText(c))+
+          kv('Service area', serviceCoverageHTML(c))+
           kv('Email', c.email? '<a href="mailto:'+esc(c.email)+'" style="color:var(--teal)">'+esc(c.email)+'</a>' : '—')+
           kv('Phone', c.phone? '<a href="tel:'+esc(c.phone.replace(/\s/g,''))+'" style="color:var(--teal)">'+esc(c.phone)+'</a>' : '—')+
           kv('Website', c.website? extLink(webHref(c.website), linkLabel(c.website)) : '—')+
@@ -1670,6 +1681,7 @@ function locationsCardHTML(c){
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'+
               (cats.length? cats.map(k=>'<span class="badge '+(CAT_CLS[k]||'b-idle')+'">'+esc(k)+'</span>').join('') : '<span class="badge b-idle">Site</span>')+
               ((a.servicePC&&a.servicePC.length)? '<span class="badge b-blue">'+a.servicePC.length+' postcode'+(a.servicePC.length===1?'':'s')+'</span>':'')+
+              serviceStateChips(null, a, true)+
               (a.main? '<span class="badge b-idle" title="Taken from the company billing address">Main address</span>':'')+
               (a.label? '<b style="font-size:12.6px">'+esc(a.label)+'</b>':'')+
               '<span style="font-size:11px;color:var(--ink3)">'+esc(stateShort(a.state))+'</span>'+
@@ -1770,6 +1782,8 @@ function formAddress(cid, a){
     '<div class="field"><label for="ad_svc">Service postcodes <span style="font-weight:400;font-size:11px;color:var(--ink3)">AU postcodes this site will serve</span></label>'+
       '<input class="inp" id="ad_svc" name="servicepc" value="'+esc((a.servicePC||[]).join(', '))+'" placeholder="4000, 4001, 4101-4110" autocomplete="off">'+
       '<div style="font-size:11px;color:var(--ink3);margin-top:3px">Comma separated; ranges work too. Leads in these postcodes come to this site first.</div></div>'+
+    '<div class="field"><label>Coverage area <span style="font-weight:400;font-size:11px;color:var(--ink3)">states this site services</span></label>'+
+      serviceScopePicker('adsvcnat','adsvcst',a,'Tick the states this site serves — every postcode in them counts, just like a listed postcode.')+'</div>'+
     '<div id="dummyBlock">'+dummyFields(a)+'</div>'+
     '<div class="field"><label for="ad_ll">Coordinates <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional — paste from Google Maps</span></label>'+
       '<input class="inp" id="ad_ll" name="coords" value="'+esc(addrCoords(a))+'" placeholder="-33.93745416974822, 150.88122244555825" autocomplete="off">'+
@@ -2654,6 +2668,19 @@ function brandPicker(c){
     '<div style="font-size:11px;color:var(--ink3);margin-top:6px">Only the ticked brands show on the client overview. Two at most can be starred as their main brands.</div>'+
   '</div>';
 }
+/* tick boxes under a service-postcode box: whole states, or all of Australia */
+function serviceScopePicker(natName, stName, obj, hint){
+  const nat = !!obj.serviceNational;
+  const picked = (obj.serviceStates||[]).map(stateKey);
+  return '<div style="margin-top:9px;border-top:1px dashed var(--line);padding-top:9px">'+
+    '<label class="dp" style="padding-left:2px"><input type="checkbox" name="'+natName+'" value="1" data-role="svcNat"'+(nat?' checked':'')+'>'+
+      '<span class="dp-t"><b>All of Australia</b> — every state and territory</span></label>'+
+    '<div style="font-size:11px;color:var(--ink3);margin:7px 0 4px">'+hint+'</div>'+
+    '<div class="dist-pick" style="max-height:none">'+AU_STATES.map(k=>
+      '<label class="dp" title="'+esc(AU_STATE_NAMES[k])+'"><input type="checkbox" name="'+stName+'" value="'+k+'"'+(picked.indexOf(k)>-1?' checked':'')+'>'+
+      '<span class="dp-t">'+k+'</span></label>').join('')+'</div>'+
+  '</div>';
+}
 function formClient(c){
   c = c || {};
   return '<form data-form="client"'+(c.id?' data-id="'+c.id+'"':'')+'>'+
@@ -2716,7 +2743,11 @@ function formClient(c){
     })()+
     '<div class="field"><label for="cf_svc">Service postcodes <span style="font-weight:400;font-size:11px;color:var(--ink3)">AU postcodes this company will serve or sell for</span></label>'+
       '<input class="inp" id="cf_svc" name="servicepc" value="'+esc((c.servicePC||[]).join(', '))+'" placeholder="4000, 4001, 4101-4110" autocomplete="off">'+
-      '<div style="font-size:11px;color:var(--ink3);margin-top:3px">Comma separated; ranges work too. This is what leads are matched on — the installer whose patch includes the lead\'s postcode comes up first, nearest to furthest.</div></div>'+    '<div class="field"><label for="cf_ship">Shipping address</label><input class="inp" id="cf_ship" name="shipping" value="'+esc(c.shipping||'')+'"><div style="font-size:11px;color:var(--ink3);margin-top:3px">Warehouse, yard or dock — the place freight actually goes.</div></div>'+
+      '<div style="font-size:11px;color:var(--ink3);margin-top:3px">Comma separated; ranges work too. This is what leads are matched on — the installer whose patch includes the lead\'s postcode comes up first, nearest to furthest.</div></div>'+
+    '<div class="field"><label>Coverage area <span style="font-weight:400;font-size:11px;color:var(--ink3)">use this instead of listing hundreds of postcodes</span></label>'+
+      serviceScopePicker('svcnat','svcst',c,'Tick the states this company will serve — every postcode in them counts, exactly like a listed postcode. Leave everything unticked if the postcode list above is the whole patch.')+
+      '<div style="font-size:11px;color:var(--ink3);margin-top:4px">Leads inside a ticked state are matched the same way as leads in a listed postcode.</div></div>'+
+    '<div class="field"><label for="cf_ship">Shipping address</label><input class="inp" id="cf_ship" name="shipping" value="'+esc(c.shipping||'')+'"><div style="font-size:11px;color:var(--ink3);margin-top:3px">Warehouse, yard or dock — the place freight actually goes.</div></div>'+
     '<div class="field"><label for="cf_ll">Map coordinates <span style="font-weight:400;font-size:11px;color:var(--ink3)">one field — paste from Google Maps</span></label>'+
       '<input class="inp" id="cf_ll" name="coords" value="'+esc(coordsText(c))+'" placeholder="-33.93745416974822, 150.88122244555825" autocomplete="off">'+
       '<div style="font-size:11px;color:var(--ink3);margin-top:3px">In Google Maps right-click the exact spot, click the two numbers at the top of the menu, then paste here. Blank means the pin sits at the state centre.</div></div>'+
@@ -3135,6 +3166,11 @@ function onSubmit(e){
     c.linkedin=(v.linkedin||'').trim(); c.facebook=(v.facebook||'').trim(); c.instagram=(v.instagram||'').trim(); c.youtube=(v.youtube||'').trim();
     c.billing=v.billing||''; c.shipping=v.shipping||''; c.industry=v.industry||'';
     c.servicePC = parsePostcodes(v.servicepc);
+    const cSt = fd.getAll('svcst').filter(k=>AU_STATES.indexOf(k)>-1);
+    c.serviceStates = AU_STATES.filter(k=>cSt.indexOf(k)>-1);
+    c.serviceNational = v.svcnat? true : false;
+    if(!c.serviceStates.length) delete c.serviceStates;
+    if(!c.serviceNational) delete c.serviceNational;
     /* the main address carries its own categories, dummy unit and counts as a location */
     const mc = fd.getAll('mainCats').filter(k=>ADDR_CATS.indexOf(k)>-1);
     c.mainCats = mc.length? ADDR_CATS.filter(k=>mc.indexOf(k)>-1) : [];
@@ -3186,6 +3222,11 @@ function onSubmit(e){
     a.city=(v.city||'').trim(); a.state=(v.state||'').trim();
     a.postcode=(v.postcode||'').trim(); a.country=v.country||''; a.note=(v.note||'').trim(); a.phone=(v.phone||'').trim();
     a.servicePC = parsePostcodes(v.servicepc);
+    const aSt = fd.getAll('adsvcst').filter(k=>AU_STATES.indexOf(k)>-1);
+    a.serviceStates = AU_STATES.filter(k=>aSt.indexOf(k)>-1);
+    a.serviceNational = v.adsvcnat? true : false;
+    if(!a.serviceStates.length) delete a.serviceStates;
+    if(!a.serviceNational) delete a.serviceNational;
     if(v.dummyon){
       a.dummyOn = true;
       const since = parseSince(v.dsince);
@@ -3319,6 +3360,14 @@ function onChange(e){
   if(role==='partnerPriority'){
     DB.settings.leadRank = Object.assign({}, DB.settings.leadRank||{}, {usePartner: !!e.target.checked});
     save(); render(); toast(e.target.checked? 'Partner level counts in the ranking':'Ranking by distance only'); return;
+  }
+  if(role==='svcNat'){
+    /* national swallows the individual states — untick them so the saved patch stays clean */
+    if(e.target.checked){
+      const box = e.target.parentNode && e.target.parentNode.parentNode;
+      if(box && box.querySelectorAll) box.querySelectorAll('input[name="svcst"],input[name="adsvcst"]').forEach(b=>{ b.checked = false; });
+    }
+    return;
   }
   if(role==='leadMsgPick'){ state.leadMsgCid = e.target.value; render(); return; }
   if(role==='countrySel'){
@@ -3518,10 +3567,52 @@ function servicePCText(c){
   const head = uniq.slice(0,12).map(pc=>'<span class="chipx">'+esc(pc)+'</span>').join(' ');
   return head + (uniq.length>12? ' <span style="font-size:11px;color:var(--ink3)">+'+(uniq.length-12)+' more</span>' : '');
 }
+/* states / national picked instead of (or as well as) postcodes */
+function serviceStateChips(c, a, noTag){
+  const bits = [];
+  const nat = a? !!a.serviceNational : !!c.serviceNational;
+  const sts = ((a? a.serviceStates : c.serviceStates)||[]).map(stateKey).filter(Boolean);
+  const tag = (a && !noTag)? ('<span style="color:var(--ink3)">'+(a.label||addrCats(a)[0]||'Site')+': </span>') : '';
+  if(nat) bits.push('<span class="badge b-teal">'+tag+'All Australia</span>');
+  else if(sts.length) bits.push('<span class="badge b-blue">'+tag+esc(sts.sort().join(', '))+'</span>');
+  return bits.join(' ');
+}
+function serviceScopeText(c){
+  const parts = [];
+  const own = c.serviceNational? 'All Australia' : (c.serviceStates||[]).map(stateKey).filter(Boolean).sort().join(', ');
+  if(own) parts.push(own);
+  (c.addrs||[]).forEach(a=>{
+    const s = a.serviceNational? 'All Australia' : (a.serviceStates||[]).map(stateKey).filter(Boolean).sort().join(', ');
+    if(s) parts.push((a.label||addrCats(a)[0]||'Site')+': '+s);
+  });
+  return parts.join(' | ');
+}
+function serviceCoverageHTML(c){
+  const own = serviceStateChips(c);
+  const locs = (c.addrs||[]).map(a=>serviceStateChips(c, a)).filter(Boolean).join(' ');
+  const pc = servicePCText(c);
+  if(!own && !locs && !pc) return '';
+  return (own? own+' ':'') + (locs? locs+' ':'') + pc;
+}
+/* does this company cover the postcode? postcodes first, then state / national coverage */
 function coversPC(c, pc){
   if(!pc) return null;
   const hits = servicePCsOf(c).filter(x=>x.pc===pc);
-  return hits.length? hits[0] : null;
+  if(hits.length) return hits[0];
+  const st = stateKey(pcState(pc) || (pcInfo(pc)||{}).state);
+  if(!st) return null;
+  const sts = (c.serviceStates||[]).map(stateKey);
+  if(c.serviceNational) return {pc:pc, via:'Company · all of Australia', addr:null, scope:'national', state:st};
+  if(sts.indexOf(st)>-1) return {pc:pc, via:'Company · '+st+' coverage', addr:null, scope:'state', state:st};
+  const addrs = (c.addrs||[]);
+  for(let i=0;i<addrs.length;i++){
+    const a = addrs[i];
+    const nm = addrCats(a)[0] || 'Site';
+    const place = nm+(a.label? ' · '+a.label:'')+(a.city? ' · '+a.city:'');
+    if(a.serviceNational) return {pc:pc, via:place+' · all of Australia', addr:a, scope:'national', state:st};
+    if((a.serviceStates||[]).map(stateKey).indexOf(st)>-1) return {pc:pc, via:place+' · '+st+' coverage', addr:a, scope:'state', state:st};
+  }
+  return null;
 }
 function clientAnchor(c){
   if(hasPin(c)) return {lat:c.lat, lng:c.lng};
@@ -3588,12 +3679,12 @@ function matchInstallers(lead, max, min){
   const ranked = covered.sort((a,b)=> a.tier - b.tier || byKm(a,b));
   const pick = ranked.slice(0, max);
   if(pick.length < min && L.state){
-    rows.filter(r=>!r.covered).filter(r=> r.c.state===L.state).sort(byKm).forEach(r=>{
+    rows.filter(r=>!r.covered).filter(r=> stateKey(r.c.state)===stateKey(L.state)).sort(byKm).forEach(r=>{
       if(pick.length < min){ r.filler = true; pick.push(r); }
     });
   }
   if(pick.length < min){
-    rows.filter(r=>!r.covered).filter(r=> r.c.state!==L.state).sort(byKm).forEach(r=>{
+    rows.filter(r=>!r.covered).filter(r=> stateKey(r.c.state)!==stateKey(L.state)).sort(byKm).forEach(r=>{
       if(pick.length < min){ r.filler = true; pick.push(r); }
     });
   }
@@ -4145,14 +4236,15 @@ function importJSONFile(file){
   reader.readAsText(file);
 }
 function exportClientsCSV(){
-  const head = ['Client','Country','City','State','Segment','Status','Partner level','Company size','Billing address','Shipping address','Locations','Dummy units','Service postcodes','Brands','Main brands','Email','Phone','Website','LinkedIn','Facebook','Instagram','YouTube','Industry','Payment terms','Client currency','Tags','Notes','Contact','Title','Role','Contact email','Contact phone','Contact mobile','Contact LinkedIn','Primary'];
+  const head = ['Client','Country','City','State','Segment','Status','Partner level','Company size','Billing address','Shipping address','Locations','Dummy units','Service postcodes','State coverage','Brands','Main brands','Email','Phone','Website','LinkedIn','Facebook','Instagram','YouTube','Industry','Payment terms','Client currency','Tags','Notes','Contact','Title','Role','Contact email','Contact phone','Contact mobile','Contact LinkedIn','Primary'];
   const rows = [head.map(csvCell).join(',')];
   DB.customers.slice().sort((a,b)=>a.company.localeCompare(b.company)).forEach(c=>{
     const ps = DB.contacts.filter(p=>p.cid===c.id);
     const locs = allAddrsOf(c).map(a=>[addrCats(a).join(' / '), a.main? 'Main address' : a.label, addrOneLine(a), a.phone, hasDummy(a)? dummyText(a):''].filter(Boolean).join(' — ')).join(' | ');
     const units = allAddrsOf(c).filter(hasDummy).map(a=>dummyText(a)+' @ '+[a.main?'Main address':a.label,a.city].filter(Boolean).join(' ')).join(' | ');
     const svc = servicePCsOf(c).map(x=>x.pc).filter((v,i,a)=> a.indexOf(v)===i).join('; ');
-    const base = [c.company,c.country,c.city,c.state||'',c.segment,c.status,c.partner||'',SIZE_LABEL[c.size]||'',c.billing,c.shipping,locs,units,svc,brandList(c).join('; '),mainBrands(c).join('; '),c.email,c.phone,c.website,c.linkedin||'',c.facebook||'',c.instagram||'',c.youtube||'',c.industry,c.terms,c.currency,(c.tags||[]).join('; '),c.notes];
+    const svcScope = serviceScopeText(c);
+    const base = [c.company,c.country,c.city,c.state||'',c.segment,c.status,c.partner||'',SIZE_LABEL[c.size]||'',c.billing,c.shipping,locs,units,svc,svcScope,brandList(c).join('; '),mainBrands(c).join('; '),c.email,c.phone,c.website,c.linkedin||'',c.facebook||'',c.instagram||'',c.youtube||'',c.industry,c.terms,c.currency,(c.tags||[]).join('; '),c.notes];
     if(!ps.length){
       rows.push(base.concat(['','','','','','','']).map(csvCell).join(','));
     } else {
