@@ -295,6 +295,29 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .ml-chip button:hover{background:#F1F4F4;color:var(--ink)}
 .ml-batch{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);font-size:12.3px}
 .ml-batch:last-child{border-bottom:0}
+.ml-cohead{padding:6px 8px 3px;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);background:#F7FAFA;border-bottom:1px solid var(--line)}
+.ml-label{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px}
+.ml-prevbox{background:#F7FAFA;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
+.ml-job{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.ml-job:last-child{border-bottom:0}
+.ml-job:hover{background:#F7FAFA}
+.ml-job-main b{display:block;font-size:12.8px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ml-job-main .sub2{display:block;font-size:11.3px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ml-job-meta{font-size:11.3px;color:var(--ink3)}
+.ml-job-acts{display:flex;gap:5px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.ml-sec{margin-bottom:10px}
+.ml-sec:last-child{margin-bottom:0}
+.ml-sec-h{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink3);padding:4px 4px 5px;border-bottom:1px solid var(--line)}
+.ml-sec-h span{color:var(--ink3);opacity:.75}
+.ml-who{min-width:0}
+.ml-who b{display:block;font-size:12.4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ml-prev{font-size:11.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ml-prev.sent{color:var(--teal)}
+.ml-acts{display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap}
+@media(max-width:760px){
+  .ml-job{grid-template-columns:1fr;row-gap:4px}
+  .ml-job-acts{justify-content:flex-start}
+}
 @media(max-width:640px){
   .ml-row{grid-template-columns:17px minmax(0,1fr);row-gap:1px}
   .ml-em{grid-column:2;text-align:left}
@@ -463,7 +486,17 @@ function load(){
       DB.activities = p.activities||[]; DB.deals = p.deals||[];
       DB.reminders = p.reminders||[];
       DB.groups = Array.isArray(p.groups)? p.groups : [];
-      DB.mailouts = Array.isArray(p.mailouts)? p.mailouts : [];
+      DB.mailouts = (Array.isArray(p.mailouts)? p.mailouts : []).map(j=>{
+        /* early mail stores were one flat batch — give them the job shape */
+        if(!j.sel) j.sel = [];
+        if(!j.q) j.q = '';
+        if(!Array.isArray(j.rows)) j.rows = [];
+        if(!j.name) j.name = j.subject || 'Mailing job';
+        if(!j.createdAt) j.createdAt = String(j.at||'').slice(0,10) || todayISO();
+        if(j.greet==null) j.greet = 'Hi {{first}},';
+        if(j.sign==null) j.sign = true;
+        return j;
+      });
       DB.leads = (p.leads||[]).map(l=>{
         /* one assignment per lead is now a list, and received date is tracked separately from created */
         if(!l.receivedAt) l.receivedAt = l.created || '';
@@ -1190,7 +1223,7 @@ function render(){
   else if(parts[0]==='clients') html = viewClients();
   else if(parts[0]==='leads') html = viewLeads();
   else if(parts[0]==='lead') html = viewLead(parts[1]);
-  else if(parts[0]==='mail') html = viewMail();
+  else if(parts[0]==='mail') html = parts[1]? viewMailJob(mailJobById(parts[1])) : viewMailList();
   else if(parts[0]==='map') html = viewMap(parts[1]);
   else if(parts[0]==='activity') html = viewActivity();
   else if(parts[0]==='reminders') html = viewReminders();
@@ -3041,30 +3074,43 @@ function onClick(e){
   if(act==='clearLogo'){ setLogo(''); return; }
 
   /* ---- mail ---- */
-  if(act==='mailMake'){ createMailBatch(); return; }
+  if(act==='mailNew'){ createMailJob(); return; }
+  if(act==='mailJob'){ location.hash = '#/mail/'+id; render(); return; }
+  if(act==='mailDelJob'){ mailDeleteJob(id); return; }
+  if(act==='mailMake'){ createMailRows(); return; }
+  if(act==='mailSentAll'){ markAllMailSent(id); return; }
+  if(act==='mailSent'){ markMailSent(id, el.dataset.pid); return; }
+  if(act==='mailDrop'){ dropMailRow(id, el.dataset.pid); return; }
   if(act==='mailSelAll'){
+    const j0 = curMailJob();
+    if(!j0) return;
     const boxes = document.querySelectorAll('input[data-role="mailPick"]');
-    for(let i=0;i<boxes.length;i++){ mailToggle(boxes[i].dataset.pid, true); }
-    mailSaveDraft(); render(); toast('Added the contacts on screen'); return;
+    for(let i=0;i<boxes.length;i++){ mailToggle(j0, boxes[i].dataset.pid, true); }
+    save(); render(); toast('Added the contacts on screen'); return;
   }
-  if(act==='mailSelNone'){ mailState().sel = []; mailSaveDraft(); render(); return; }
+  if(act==='mailSelNone'){
+    const j1 = curMailJob();
+    if(!j1) return;
+    j1.sel = []; save(); render(); return;
+  }
   if(act==='mailGroupSave'){
-    const m = mailState();
-    const name = String((document.getElementById('mailGroupName')||{}).value || m.groupName || '').replace(/\s+/g,' ').trim();
+    const j2 = curMailJob();
+    if(!j2) return;
+    const name = String((document.getElementById('mailGroupName')||{}).value || j2.groupName || '').replace(/\s+/g,' ').trim();
     if(!name){ toast('Give the group a name'); return; }
-    if(!m.sel.length){ toast('Tick the contacts you want in the group first'); return; }
+    if(!(j2.sel||[]).length){ toast('Tick the contacts you want in the group first'); return; }
     DB.groups = DB.groups || [];
     const same = DB.groups.filter(g=> g.name.toLowerCase()===name.toLowerCase())[0];
-    if(same){ same.pids = m.sel.slice(); }
-    else DB.groups.push({id:uid('g'), name:name, pids:m.sel.slice(), createdAt:todayISO()});
-    m.groupName = '';
+    if(same){ same.pids = j2.sel.slice(); }
+    else DB.groups.push({id:uid('g'), name:name, pids:j2.sel.slice(), createdAt:todayISO()});
+    j2.groupName = '';
     save(); render(); toast('Group “'+name+'” saved'); return;
   }
   if(act==='mailGroupApply'){
-    const g = groupById(id);
-    if(!g) return;
-    groupMembers(g).forEach(p=> mailToggle(p.id, true));
-    mailSaveDraft(); render(); toast('Added '+groupMembers(g).length+' from “'+g.name+'”'); return;
+    const j3 = curMailJob(); const g = groupById(id);
+    if(!j3 || !g) return;
+    groupMembers(g).forEach(p=> mailToggle(j3, p.id, true));
+    save(); render(); toast('Added '+groupMembers(g).length+' from “'+g.name+'”'); return;
   }
   if(act==='mailGroupDel'){
     const g = groupById(id);
@@ -3073,24 +3119,14 @@ function onClick(e){
     DB.groups = (DB.groups||[]).filter(x=>x.id!==id);
     save(); render(); toast('Group deleted'); return;
   }
-  if(act==='mailOpen'){
-    const r = batchRow(id, el.dataset.pid);
-    if(r) mailOpenInClient(r);
+  if(act==='mailOpen' || act==='mailCopy'){
+    const j4 = mailJobById(id) || curMailJob();
+    const r = j4? (j4.rows||[]).filter(x=>x.pid===el.dataset.pid)[0] : null;
+    if(!r){ toast('That email is no longer in the job'); return; }
+    if(act==='mailOpen') mailOpenInClient(r);
+    else copyText('Subject: '+r.subject+'\n\n'+r.body);
     return;
   }
-  if(act==='mailCopy'){
-    const r = batchRow(id, el.dataset.pid);
-    if(r) copyText('Subject: '+r.subject+'\n\n'+r.body);
-    return;
-  }
-  if(act==='mailEml'){
-    const r = batchRow(id, el.dataset.pid);
-    if(!r) return;
-    const safe = String(r.name||r.email).replace(/[^A-Za-z0-9 _.-]/g,'').trim().replace(/\s+/g,'-');
-    download('email-'+safe+'.eml', emlText(r), 'message/rfc822');
-    toast('Saved — double-click it to open in Outlook'); return;
-  }
-  if(act==='mailSent'){ markMailSent(id, el.dataset.pid); return; }
   if(act==='openLead'){ go('#/lead/'+id); return; }
 
   switch(act){
@@ -3505,9 +3541,9 @@ function onChange(e){
   const role = e.target.dataset.role;
   if(!role) return;
   if(role==='appName'){ setAppName(e.target.value); return; }
-  if(role==='mailGreet'){ mailState().greet = e.target.value; mailSaveDraft(); render(); return; }
-  if(role==='mailSign'){ mailState().sign = !!e.target.checked; mailSaveDraft(); render(); return; }
-  if(role==='mailPick'){ mailToggle(e.target.dataset.pid, !!e.target.checked); mailSaveDraft(); render(); return; }
+  if(role==='mailGreet'){ const j=curMailJob(); if(j){ j.greet = e.target.value; save(); render(); } return; }
+  if(role==='mailSign'){ const j=curMailJob(); if(j){ j.sign = !!e.target.checked; save(); render(); } return; }
+  if(role==='mailPick'){ const j=curMailJob(); if(j){ mailToggle(j, e.target.dataset.pid, !!e.target.checked); save(); render(); } return; }
   if(role==='logoFile'){
     const f = e.target.files && e.target.files[0];
     if(f) shrinkLogo(f, setLogo);
@@ -3619,17 +3655,21 @@ let searchDebounce = null;
 function onInput(e){
   if(modalOpen) queueDraft();
   const role = e.target.dataset.role;
+  if(role==='mailJobName'){ const j=curMailJob(); if(j){ j.name = e.target.value; clearTimeout(searchDebounce); searchDebounce = setTimeout(()=>save(), 500); } return; }
   if(role==='mailSubject' || role==='mailBody' || role==='mailGroupName'){
-    const m = mailState();
-    if(role==='mailSubject') m.subject = e.target.value;
-    else if(role==='mailBody') m.body = e.target.value;
-    else m.groupName = e.target.value;
+    const j = curMailJob();
+    if(!j) return;
+    if(role==='mailSubject') j.subject = e.target.value;
+    else if(role==='mailBody') j.body = e.target.value;
+    else j.groupName = e.target.value;
     clearTimeout(searchDebounce);
-    searchDebounce = setTimeout(()=>{ mailSaveDraft(); }, 700);
+    searchDebounce = setTimeout(()=>{ save(); }, 700);
     return;
   }
   if(role==='mailSearch'){
-    mailState().q = e.target.value;
+    const j = curMailJob();
+    if(!j) return;
+    j.q = e.target.value;
     clearTimeout(searchDebounce);
     searchDebounce = setTimeout(()=>{
       const pos = e.target.selectionStart;
@@ -4392,6 +4432,9 @@ function clientLeadsCard(c){
 /* ============================================================
    MAIL — write once, get one individual email per recipient
    ============================================================ */
+/* ============================================================
+   MAIL — mailing jobs
+   ============================================================ */
 const MAIL_GREETS = [
   ['Hi {{first}},',            'Hi Robert,'],
   ['Hello {{first}},',         'Hello Robert,'],
@@ -4401,23 +4444,25 @@ const MAIL_GREETS = [
   ['',                         'No greeting — body starts as written']
 ];
 const MAIL_SIGNOFF = 'Kind Regards\nSolarwatt Australia Team';
-function mailState(){
-  if(!state.mail){
-    const d = DB.settings.mailDraft || {};
-    state.mail = {
-      subject: d.subject || '',
-      body: d.body || '',
-      greet: (d.greet==null? 'Hi {{first}},' : d.greet),
-      sign: (d.sign==null? true : !!d.sign),
-      q: '', sel: (d.sel||[]).slice(), groupName: ''
-    };
-  }
-  return state.mail;
+
+function mailJobs(){ if(!Array.isArray(DB.mailouts)) DB.mailouts = []; return DB.mailouts; }
+function mailJobById(id){ return mailJobs().filter(j=>j.id===id)[0] || null; }
+function curMailJob(){
+  const parts = String(location.hash||'').split('/');
+  return parts[1]==='mail' ? mailJobById(parts[2]) : null;
 }
-function mailSaveDraft(){
-  const m = mailState();
-  DB.settings.mailDraft = {subject:m.subject, body:m.body, greet:m.greet, sign:m.sign, sel:m.sel.slice()};
-  save();
+function mailJobLabel(j){ return String((j && j.name) || '').replace(/\s+/g,' ').trim() || 'Untitled mailing'; }
+function mailJobStats(j){
+  const rows = (j && j.rows) || [];
+  const sent = rows.filter(r=>!!r.sentAt).length;
+  return {total:rows.length, sent:sent, left:rows.length-sent};
+}
+function mailJobBadge(j){
+  const s = mailJobStats(j);
+  if(!s.total) return '<span class="badge b-idle">Draft</span>';
+  if(!s.sent) return '<span class="badge b-watch">Ready to send</span>';
+  if(s.sent < s.total) return '<span class="badge b-watch">'+s.sent+' of '+s.total+' sent</span>';
+  return '<span class="badge b-teal">Sent</span>';
 }
 function contactById(id){ return DB.contacts.filter(p=>p.id===id)[0] || null; }
 function contactEmail(p){ return String((p && p.email) || '').trim(); }
@@ -4434,17 +4479,16 @@ function mergeText(tpl, p){
     .replace(/\{\{\s*company\s*\}\}/gi, (c && c.company) || '')
     .replace(/\{\{\s*title\s*\}\}/gi, (p && p.title) || '');
 }
-function mailBodyFor(p, m){
-  const greet = String(m.greet||'').trim();
+function mailBodyFor(p, j){
+  const greet = String(j.greet||'').trim();
   const head = greet? mergeText(greet, p)+'\n\n' : '';
-  const body = mergeText(m.body, p);
-  return head + body + (m.sign? '\n\n'+MAIL_SIGNOFF : '');
+  const body = mergeText(j.body, p);
+  return head + body + (j.sign? '\n\n'+MAIL_SIGNOFF : '');
 }
-function mailRecipients(){
-  const m = mailState();
-  const seen = {};
-  const out = [];
-  (m.sel||[]).forEach(id=>{
+function mailRecipients(j){
+  if(!j) return [];
+  const seen = {}, out = [];
+  (j.sel||[]).forEach(id=>{
     const p = contactById(id);
     if(!p || seen[p.id]) return;
     seen[p.id] = true;
@@ -4454,17 +4498,18 @@ function mailRecipients(){
   });
   return out;
 }
-function mailSelectedIds(){ return mailState().sel || []; }
-function mailToggle(id, on){
-  const m = mailState();
-  const i = m.sel.indexOf(id);
-  if(on && i===-1) m.sel.push(id);
-  if(!on && i>-1) m.sel.splice(i,1);
+function mailSelectedIds(j){ return (j && j.sel) || []; }
+function mailToggle(j, id, on){
+  if(!j) return;
+  j.sel = j.sel || [];
+  const i = j.sel.indexOf(id);
+  if(on && i===-1) j.sel.push(id);
+  if(!on && i>-1) j.sel.splice(i,1);
 }
-function mailContactRowsHTML(){
-  const m = mailState();
-  const q = String(m.q||'').toLowerCase().trim();
-  const sel = m.sel;
+
+function mailContactRowsHTML(j){
+  const q = String((j && j.q) || '').toLowerCase().trim();
+  const sel = (j && j.sel) || [];
   let ps = DB.contacts.slice().filter(p=>{
     if(!q) return true;
     const c = byId.c(p.cid) || {};
@@ -4480,7 +4525,7 @@ function mailContactRowsHTML(){
     const c = byId.c(p.cid) || {};
     const co = c.company || 'No company';
     if(co!==lastCo){
-      html += '<div style="padding:6px 8px 3px;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);background:#F7FAFA;border-bottom:1px solid var(--line)">'+esc(co)+'</div>';
+      html += '<div class="ml-cohead">'+esc(co)+'</div>';
       lastCo = co;
     }
     const on = sel.indexOf(p.id)>-1;
@@ -4503,131 +4548,213 @@ function mailGroupsHTML(){
       '<button type="button" data-act="mailGroupDel" data-id="'+g.id+'" title="Delete group">×</button></span>';
   }).join('')+'</div>';
 }
-function latestBatch(){ return (DB.mailouts||[])[0] || null; }
-function mailBatchHTML(){
-  const b = latestBatch();
-  if(!b) return '';
-  const rows = b.rows||[];
-  const done = rows.filter(r=>r.sentAt).length;
-  return '<div class="card"><div class="card-h"><h2>Ready to send</h2><span class="hint">'+esc(b.subject)+' · '+done+'/'+rows.length+' marked sent</span></div>'+
-    '<div class="card-b tight">'+
-      rows.map(r=>{
-        const sent = !!r.sentAt;
-        return '<div class="ml-batch">'+
-          '<div style="min-width:0"><b style="font-size:12.5px">'+esc(r.name)+'</b>'+
-            '<span style="display:block;font-size:11px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(r.company)+' · '+esc(r.email)+'</span></div>'+
-          '<div style="font-size:11.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
-            (sent? '<span class="badge b-teal">Sent '+esc(fmtDate(String(r.sentAt).slice(0,10)))+'</span>' : esc(String(r.body||'').split('\n')[0]))+'</div>'+
-          '<div style="display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap">'+
-            '<button type="button" class="btn btn-sm btn-p" data-act="mailOpen" data-id="'+b.id+'" data-pid="'+r.pid+'">Open in mail app</button>'+
-            '<button type="button" class="btn btn-sm" data-act="mailCopy" data-id="'+b.id+'" data-pid="'+r.pid+'">Copy</button>'+
-            '<button type="button" class="btn btn-sm" data-act="mailEml" data-id="'+b.id+'" data-pid="'+r.pid+'" title="Downloads a .eml you can double-click to open in Outlook">.eml</button>'+
-            (sent? '' : '<button type="button" class="btn btn-sm" data-act="mailSent" data-id="'+b.id+'" data-pid="'+r.pid+'">Mark sent</button>')+
-          '</div></div>';
-      }).join('')+
-    '</div></div>';
-}
-function viewMail(){
-  const m = mailState();
-  const recips = mailRecipients();
-  const sample = recips.length? (contactById(recips[0].pid) || null) : (DB.contacts.filter(p=>contactEmail(p))[0] || {name:'Robert Ford', title:'Director', cid:''});
-  const preview = mailBodyFor(sample, m) || '(body is empty)';
-  const missing = (m.sel||[]).length - recips.length;
 
-  return '<div class="pg-head"><div><h1>Mail</h1><p class="sub">One message, individual emails — every recipient gets their own greeting, and every company gets an activity.</p></div></div>'+
+/* ---------- job list ---------- */
+function viewMailList(){
+  const jobs = mailJobs();
+  const open = jobs.filter(j=>mailJobStats(j).left>0).length;
+
+  return '<div class="pg-head"><div><h1>Mail</h1><p class="sub">Each mailing job is its own email — one body, individual greetings, one activity per company. Nothing is sent from here; you open each email in Outlook and press Send.</p></div>'+
+    '<div class="pg-actions"><button type="button" class="btn btn-p" data-act="mailNew">New mailing job</button></div></div>'+
+
+  (jobs.length?
+    '<div class="card"><div class="card-h"><h2>Mailing jobs</h2><span class="hint">'+jobs.length+' total · '+open+' still to send</span></div>'+
+      '<div class="card-b tight">'+jobs.map(j=>{
+        const s = mailJobStats(j);
+        const co = {};
+        (j.sel||[]).forEach(pid=>{ const p=contactById(pid); if(p && p.cid) co[p.cid]=1; });
+        const cos = Object.keys(co).length;
+        return '<div class="ml-job" data-act="mailJob" data-id="'+j.id+'">'+
+          '<div class="ml-job-main"><b>'+esc(mailJobLabel(j))+'</b>'+
+            '<span class="sub2">'+esc(j.subject? mergeText(j.subject, null) : 'No subject yet')+'</span></div>'+
+          '<div class="ml-job-meta">'+esc(fmtDate(j.createdAt||''))+' · '+cos+' compan'+(cos===1?'y':'ies')+' · '+(s.total? s.sent+' of '+s.total+' sent' : 'nothing generated')+'</div>'+
+          '<div class="ml-job-acts">'+mailJobBadge(j)+
+            '<button type="button" class="btn btn-sm" data-act="mailJob" data-id="'+j.id+'">Open</button>'+
+            '<button type="button" class="btn btn-sm btn-d" data-act="mailDelJob" data-id="'+j.id+'">Delete</button></div>'+
+        '</div>';
+      }).join('')+'</div></div>':
+    '<div class="card"><div class="card-b">'+emptyBox('No mailing jobs yet','Create a job, pick the contacts, generate the emails and open them one by one.')+
+      '<div style="margin-top:11px"><button type="button" class="btn btn-p" data-act="mailNew">New mailing job</button></div></div></div>');
+}
+
+/* ---------- one job ---------- */
+function mailRowSection(title, rows, j, sent){
+  if(!rows.length) return '';
+  return '<div class="ml-sec"><div class="ml-sec-h">'+esc(title)+' <span>'+rows.length+'</span></div>'+
+    rows.map(r=>{
+      const p = contactById(r.pid);
+      const line = sent? ('Sent '+fmtDate(String(r.sentAt).slice(0,10))) : String(r.body||'').split('\n').filter(Boolean)[0] || '';
+      return '<div class="ml-batch">'+
+        '<div class="ml-who"><b>'+esc(r.name || (p && p.name) || '—')+'</b>'+
+          '<span class="sub2">'+esc(r.company||'')+(r.company?' · ':'')+esc(r.email||'')+'</span></div>'+
+        '<div class="ml-prev'+(sent?' sent':'')+'">'+esc(line)+'</div>'+
+        '<div class="ml-acts">'+
+          '<button type="button" class="btn btn-sm'+(sent?'':' btn-p')+'" data-act="mailOpen" data-id="'+j.id+'" data-pid="'+r.pid+'">Open in mail app</button>'+
+          '<button type="button" class="btn btn-sm" data-act="mailCopy" data-id="'+j.id+'" data-pid="'+r.pid+'">Copy</button>'+
+          (sent? '' :
+            '<button type="button" class="btn btn-sm" data-act="mailSent" data-id="'+j.id+'" data-pid="'+r.pid+'">Sent</button>'+
+            '<button type="button" class="btn btn-sm btn-d" data-act="mailDrop" data-id="'+j.id+'" data-pid="'+r.pid+'" title="Remove this email from the job">×</button>')+
+        '</div></div>';
+    }).join('')+'</div>';
+}
+function mailRowsHTML(j){
+  const rows = j.rows || [];
+  if(!rows.length) return '<div class="dnote">No emails generated for this job yet. Tick the contacts above, then press “Generate emails”.</div>';
+  const pending = rows.filter(r=>!r.sentAt), sent = rows.filter(r=>r.sentAt);
+  return mailRowSection('Ready to send', pending, j, false) + mailRowSection('Sent', sent, j, true);
+}
+
+function viewMailJob(j){
+  if(!j) return emptyBox('Mailing job not found','It may have been deleted.')+'<div style="margin-top:11px"><a class="btn" href="#/mail">All mailing jobs</a></div>';
+  const s = mailJobStats(j);
+  const recips = mailRecipients(j);
+  const sample = recips.length? (contactById(recips[0].pid) || null) : (DB.contacts.filter(p=>contactEmail(p))[0] || {name:'Robert Ford', title:'Director', cid:''});
+  const preview = mailBodyFor(sample, j) || '(body is empty)';
+  const missing = (j.sel||[]).length - recips.length;
+  const newOnes = recips.filter(r=> !(j.rows||[]).some(x=>x.pid===r.pid)).length;
+
+  return '<div style="margin-bottom:10px"><a class="btn btn-sm" href="#/mail">← All mailing jobs</a></div>'+
+
+  '<div class="pg-head"><div><h1>'+esc(mailJobLabel(j))+'</h1><p class="sub">'+esc(fmtDate(j.createdAt||''))+' · '+recips.length+' recipient'+(recips.length===1?'':'s')+' selected · '+s.sent+' of '+s.total+' sent</p></div>'+
+    '<div class="pg-actions"><button type="button" class="btn btn-d" data-act="mailDelJob" data-id="'+j.id+'">Delete job</button></div></div>'+
+
+  '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Job</h2><span class="hint">name it so you can find it later</span></div><div class="card-b tight">'+
+    '<div class="field" style="margin:0"><label for="mailJobName">Job name</label>'+
+      '<input class="inp" id="mailJobName" data-role="mailJobName" value="'+esc(j.name||'')+'" maxlength="70" placeholder="e.g. Battery range update — March"></div>'+
+  '</div></div>'+
 
   '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Compose</h2><span class="hint">'+recips.length+' recipient'+(recips.length===1?'':'s')+' ready</span></div><div class="card-b">'+
     '<div class="field" style="margin:0 0 10px"><label for="mailSubject">Subject</label>'+
-      '<input class="inp" id="mailSubject" data-role="mailSubject" value="'+esc(m.subject)+'" placeholder="Solarwatt product update — March"></div>'+
+      '<input class="inp" id="mailSubject" data-role="mailSubject" value="'+esc(j.subject||'')+'" placeholder="Solarwatt product update — March"></div>'+
     '<div class="frow two">'+
       '<div class="field" style="margin:0"><label for="mailGreet">Greeting</label>'+
         '<select class="inp" id="mailGreet" data-role="mailGreet">'+MAIL_GREETS.map(g=>
-          '<option value="'+esc(g[0])+'"'+(m.greet===g[0]?' selected':'')+'>'+esc(g[1]||'No greeting')+'</option>').join('')+'</select></div>'+
+          '<option value="'+esc(g[0])+'"'+(j.greet===g[0]?' selected':'')+'>'+esc(g[1]||'No greeting')+'</option>').join('')+'</select></div>'+
       '<div class="field" style="margin:0"><label>Sign-off</label>'+
-        '<label class="dp" style="min-height:32px"><input type="checkbox" data-role="mailSign"'+(m.sign?' checked':'')+'>'+
+        '<label class="dp" style="min-height:32px"><input type="checkbox" data-role="mailSign"'+(j.sign?' checked':'')+'>'+
         '<span class="dp-t">End with “Kind Regards — Solarwatt Australia Team”</span></label></div>'+
     '</div>'+
     '<div class="field" style="margin:12px 0 0"><label for="mailBody">Message</label>'+
-      '<textarea class="inp" id="mailBody" data-role="mailBody" rows="8" placeholder="I am writing with a quick update on our battery range…">'+esc(m.body)+'</textarea>'+
+      '<textarea class="inp" id="mailBody" data-role="mailBody" rows="8" placeholder="I am writing with a quick update on our battery range…">'+esc(j.body||'')+'</textarea>'+
       '<div style="font-size:11px;color:var(--ink3);margin-top:4px;line-height:1.6">Use <b>{{first}}</b>, <b>{{name}}</b>, <b>{{company}}</b> or <b>{{title}}</b> anywhere in the subject or body — each email is filled in separately.</div></div>'+
     '<div style="margin-top:12px;border-top:1px dashed var(--line);padding-top:10px">'+
-      '<div style="font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-bottom:5px">Preview — '+
-        esc((sample && sample.name) || 'first recipient')+(sample && sample.cid && byId.c(sample.cid)? ' · '+esc(byId.c(sample.cid).company):'')+'</div>'+
-      '<div style="background:#F7FAFA;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px">'+
-        '<div style="font-size:12px;font-weight:600;margin-bottom:6px">'+esc(mergeText(m.subject, sample) || '(no subject)')+'</div>'+
+      '<div class="ml-label">Preview — '+esc((sample && sample.name) || 'first recipient')+(sample && sample.cid && byId.c(sample.cid)? ' · '+esc(byId.c(sample.cid).company):'')+'</div>'+
+      '<div class="ml-prevbox">'+
+        '<div style="font-size:12px;font-weight:600;margin-bottom:6px">'+esc(mergeText(j.subject, sample) || '(no subject)')+'</div>'+
         '<div style="font-size:12px;color:var(--ink2);white-space:pre-wrap;line-height:1.55">'+esc(preview)+'</div>'+
       '</div></div>'+
   '</div></div>'+
 
-  '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Recipients</h2><span class="hint">'+(m.sel||[]).length+' ticked'+(missing>0? ' · '+missing+' without an email':'' )+'</span></div><div class="card-b">'+
+  '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Recipients</h2><span class="hint">'+(j.sel||[]).length+' ticked'+(missing>0? ' · '+missing+' without an email':'' )+'</span></div><div class="card-b">'+
     '<div class="field" style="margin:0 0 10px"><label for="mailSearch">Find a contact</label>'+
-      '<input class="inp" id="mailSearch" data-role="mailSearch" value="'+esc(m.q)+'" placeholder="Name, company or email" autocomplete="off"></div>'+
+      '<input class="inp" id="mailSearch" data-role="mailSearch" value="'+esc(j.q||'')+'" placeholder="Name, company or email" autocomplete="off"></div>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px">'+
       '<button type="button" class="btn btn-sm" data-act="mailSelAll">Select all shown</button>'+
       '<button type="button" class="btn btn-sm" data-act="mailSelNone">Clear selection</button>'+
     '</div>'+
-    mailContactRowsHTML()+
+    mailContactRowsHTML(j)+
     '<div style="margin-top:12px;border-top:1px dashed var(--line);padding-top:10px">'+
-      '<div style="font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px">Contact groups</div>'+
+      '<div class="ml-label">Contact groups</div>'+
       mailGroupsHTML()+
       '<div style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap">'+
-        '<input class="inp" id="mailGroupName" data-role="mailGroupName" value="'+esc(m.groupName)+'" placeholder="Group name — e.g. Managers" style="max-width:240px;height:32px">'+
+        '<input class="inp" id="mailGroupName" data-role="mailGroupName" value="'+esc(j.groupName||'')+'" placeholder="Group name — e.g. Managers" style="max-width:240px;height:32px">'+
         '<button type="button" class="btn btn-sm" data-act="mailGroupSave">Save ticked as group</button>'+
       '</div></div>'+
   '</div></div>'+
 
-  mailBatchHTML()+
+  '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Emails</h2><span class="hint">'+s.sent+' of '+s.total+' sent</span>'+
+    (s.left? '<button type="button" class="btn btn-sm" data-act="mailSentAll" data-id="'+j.id+'" style="margin-left:auto">Mark all as sent</button>':'')+
+    '</div><div class="card-b tight">'+ mailRowsHTML(j) +'</div></div>'+
 
   '<div class="card"><div class="card-b" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+
-    '<button type="button" class="btn btn-p" data-act="mailMake">Create '+Math.max(1,recips.length)+' individual email'+(recips.length===1?'':'s')+'</button>'+
-    '<span style="font-size:11.5px;color:var(--ink3);flex:1;min-width:200px">Nothing is sent from here. Each recipient appears in the list above with a button that opens a pre-filled email in Outlook — you press Send.</span>'+
+    '<button type="button" class="btn btn-p" data-act="mailMake" data-id="'+j.id+'">'+(newOnes? 'Generate '+newOnes+' email'+(newOnes===1?'':'s') : 'Generate emails')+'</button>'+
+    '<span style="font-size:11.5px;color:var(--ink3);flex:1;min-width:200px">Generating creates one frozen email per ticked contact and logs an “Email” activity on each company. Already-sent emails are left alone.</span>'+
   '</div></div>';
 }
-function createMailBatch(){
-  const m = mailState();
-  const subject = String(m.subject||'').trim();
+
+/* ---------- actions ---------- */
+function createMailJob(){
+  const j = {
+    id: uid('mj'),
+    name: '',
+    createdAt: todayISO(),
+    subject: '', body: '',
+    greet: 'Hi {{first}},', sign: true,
+    q: '', sel: [], rows: [], groupName: ''
+  };
+  mailJobs().unshift(j);
+  save();
+  location.hash = '#/mail/'+j.id;
+  render();
+}
+function mailDeleteJob(id){
+  const j = mailJobById(id);
+  if(!j) return;
+  if(!confirm('Delete “'+mailJobLabel(j)+'”? The emails and their activities are removed.')) return;
+  DB.activities = DB.activities.filter(a=> !(j.rows||[]).some(r=>r.actId===a.id));
+  DB.mailouts = mailJobs().filter(x=>x.id!==id);
+  save();
+  location.hash = '#/mail';
+  render();
+  toast('Mailing job deleted');
+}
+function createMailRows(){
+  const j = curMailJob();
+  if(!j){ toast('Open a mailing job first'); return; }
+  const subject = String(j.subject||'').trim();
   if(!subject){ toast('Add a subject first'); return; }
-  const recips = mailRecipients();
+  const recips = mailRecipients(j);
   if(!recips.length){ toast('Tick at least one contact that has an email address'); return; }
-  const rows = recips.map(r=>{
+  j.rows = j.rows || [];
+  let made = 0;
+  recips.forEach(r=>{
+    if(j.rows.some(x=>x.pid===r.pid)) return;
     const p = contactById(r.pid);
     const rowSubject = mergeText(subject, p) || subject;
     const act = {id:uid('a'), cid:r.cid, date:todayISO(), pids:[r.pid], pid:r.pid, type:'Email', event:'', mins:0, outcome:'Created', summary:'Email: '+rowSubject, next:'', nextDate:''};
     DB.activities.unshift(act);
-    return {pid:r.pid, cid:r.cid, name:r.name, company:r.company, email:r.email, subject:rowSubject, body:mailBodyFor(p, m), actId:act.id, sentAt:''};
+    j.rows.push({pid:r.pid, cid:r.cid, name:r.name, company:r.company, email:r.email, subject:rowSubject, body:mailBodyFor(p, j), actId:act.id, sentAt:''});
+    made++;
   });
   DB.activities.sort((x,y)=> x.date<y.date?1:-1);
-  DB.mailouts = [{id:uid('mo'), at:new Date().toISOString(), subject:mergeText(subject, null) || subject, rows:rows}].concat(DB.mailouts||[]).slice(0,5);
-  mailSaveDraft();
   save(); render();
-  toast(rows.length+' emails ready — open each one and press Send');
+  toast(made? made+' email'+(made===1?'':'s')+' generated — open each one and press Send' : 'Every selected contact already has an email in this job');
 }
-function batchRow(bid, pid){
-  const b = (DB.mailouts||[]).filter(x=>x.id===bid)[0];
-  if(!b) return null;
-  return (b.rows||[]).filter(r=>r.pid===pid)[0] || null;
-}
-function emlText(r){
-  const body = String(r.body||'').replace(/\r?\n/g,'\r\n');
-  return [
-    'To: '+String(r.name||'').replace(/[<>]/g,'')+' <'+r.email+'>',
-    'Subject: '+r.subject,
-    'Date: '+new Date().toUTCString(),
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset="utf-8"',
-    'Content-Transfer-Encoding: 8bit',
-    '',
-    body
-  ].join('\r\n');
-}
-function markMailSent(bid, pid){
-  const r = batchRow(bid, pid);
-  if(!r) return;
+function markMailSent(id, pid){
+  const j = mailJobById(id) || curMailJob();
+  if(!j) return;
+  const r = (j.rows||[]).filter(x=>x.pid===pid)[0];
+  if(!r || r.sentAt) return;
   r.sentAt = todayISO();
   const act = DB.activities.filter(a=>a.id===r.actId)[0];
-  if(act){ act.outcome = 'Sent'; act.date = todayISO(); }
+  if(act){ act.outcome='Sent'; act.date=todayISO(); }
   save(); render();
-  toast('Marked sent — activity updated');
+  toast('Marked sent — activity logged on '+esc(r.company||'the company'));
+}
+function markAllMailSent(id){
+  const j = mailJobById(id) || curMailJob();
+  if(!j) return;
+  const left = (j.rows||[]).filter(r=>!r.sentAt);
+  if(!left.length){ toast('Everything in this job is already sent'); return; }
+  if(!confirm('Mark all '+left.length+' remaining email'+(left.length===1?'':'s')+' as sent?')) return;
+  left.forEach(r=>{
+    r.sentAt = todayISO();
+    const act = DB.activities.filter(a=>a.id===r.actId)[0];
+    if(act){ act.outcome='Sent'; act.date=todayISO(); }
+  });
+  save(); render();
+  toast(left.length+' marked sent');
+}
+function dropMailRow(id, pid){
+  const j = mailJobById(id) || curMailJob();
+  if(!j) return;
+  const r = (j.rows||[]).filter(x=>x.pid===pid)[0];
+  if(!r) return;
+  if(r.sentAt){ toast('A sent email stays in the log'); return; }
+  DB.activities = DB.activities.filter(a=> a.id!==r.actId);
+  j.rows = j.rows.filter(x=>x.pid!==pid);
+  save(); render();
+  toast('Removed from this job');
 }
 
 function copyText(t){
@@ -4681,8 +4808,7 @@ function importJSONFile(file){
       DB.customers=d.customers||[]; DB.contacts=d.contacts||[]; DB.activities=d.activities||[];
       DB.deals=d.deals||[]; DB.reminders=d.reminders||[];
       DB.leads=d.leads||[]; DB.groups=d.groups||[]; DB.mailouts=d.mailouts||[];
-      state.mail = null;
-      DB.settings = Object.assign(DB.settings, d.settings||{});
+      state.mail = null;      DB.settings = Object.assign(DB.settings, d.settings||{});
       DB.settings.sample = false;
       save(); render(); toast('Backup imported');
     }catch(err){ toast('Import failed — file not recognised'); }
