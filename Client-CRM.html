@@ -297,6 +297,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .ml-batch:last-child{border-bottom:0}
 .ml-cohead{padding:6px 8px 3px;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);background:#F7FAFA;border-bottom:1px solid var(--line)}
 .ml-label{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px}
+.ml-arrow{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink2);cursor:pointer;font-size:13px;line-height:1;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.ml-arrow:hover{border-color:var(--teal);color:var(--teal);background:#F2F8F7}
 .ml-prevbox{background:#F7FAFA;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
 .ml-job{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--line);cursor:pointer}
 .ml-job:last-child{border-bottom:0}
@@ -491,7 +493,8 @@ function load(){
         if(!j.sel) j.sel = [];
         if(!j.q) j.q = '';
         if(!Array.isArray(j.rows)) j.rows = [];
-        if(!j.name) j.name = j.subject || 'Mailing job';
+        if(!j.name) j.name = j.subject || 'Mail';
+        if(j.pv==null) j.pv = 0;
         if(!j.createdAt) j.createdAt = String(j.at||'').slice(0,10) || todayISO();
         if(j.greet==null) j.greet = 'Hi {{first}},';
         if(j.sign==null) j.sign = true;
@@ -3081,6 +3084,18 @@ function onClick(e){
   if(act==='mailSentAll'){ markAllMailSent(id); return; }
   if(act==='mailSent'){ markMailSent(id, el.dataset.pid); return; }
   if(act==='mailDrop'){ dropMailRow(id, el.dataset.pid); return; }
+  if(act==='mailPvPrev' || act==='mailPvNext'){
+    const jp = mailJobById(id) || curMailJob();
+    if(!jp) return;
+    const n = mailRecipients(jp).length;
+    if(!n) return;
+    let i = (Number(jp.pv)||0) + (act==='mailPvNext'? 1 : -1);
+    if(i < 0) i = n-1;
+    if(i >= n) i = 0;
+    jp.pv = i;
+    save(); render();
+    return;
+  }
   if(act==='mailSelAll'){
     const j0 = curMailJob();
     if(!j0) return;
@@ -4451,7 +4466,7 @@ function curMailJob(){
   const parts = String(location.hash||'').split('/');
   return parts[1]==='mail' ? mailJobById(parts[2]) : null;
 }
-function mailJobLabel(j){ return String((j && j.name) || '').replace(/\s+/g,' ').trim() || 'Untitled mailing'; }
+function mailJobLabel(j){ return String((j && j.name) || '').replace(/\s+/g,' ').trim() || 'Untitled mail'; }
 function mailJobStats(j){
   const rows = (j && j.rows) || [];
   const sent = rows.filter(r=>!!r.sentAt).length;
@@ -4554,11 +4569,11 @@ function viewMailList(){
   const jobs = mailJobs();
   const open = jobs.filter(j=>mailJobStats(j).left>0).length;
 
-  return '<div class="pg-head"><div><h1>Mail</h1><p class="sub">Each mailing job is its own email — one body, individual greetings, one activity per company. Nothing is sent from here; you open each email in Outlook and press Send.</p></div>'+
-    '<div class="pg-actions"><button type="button" class="btn btn-p" data-act="mailNew">New mailing job</button></div></div>'+
+  return '<div class="pg-head"><div><h1>Mail</h1><p class="sub">Each mail is its own email — one body, individual greetings, one activity per company. Nothing is sent from here; you open each email in Outlook and press Send.</p></div>'+
+    '<div class="pg-actions"><button type="button" class="btn btn-p" data-act="mailNew">New mail</button></div></div>'+
 
   (jobs.length?
-    '<div class="card"><div class="card-h"><h2>Mailing jobs</h2><span class="hint">'+jobs.length+' total · '+open+' still to send</span></div>'+
+    '<div class="card"><div class="card-h"><h2>Mails</h2><span class="hint">'+jobs.length+' total · '+open+' still to send</span></div>'+
       '<div class="card-b tight">'+jobs.map(j=>{
         const s = mailJobStats(j);
         const co = {};
@@ -4573,8 +4588,8 @@ function viewMailList(){
             '<button type="button" class="btn btn-sm btn-d" data-act="mailDelJob" data-id="'+j.id+'">Delete</button></div>'+
         '</div>';
       }).join('')+'</div></div>':
-    '<div class="card"><div class="card-b">'+emptyBox('No mailing jobs yet','Create a job, pick the contacts, generate the emails and open them one by one.')+
-      '<div style="margin-top:11px"><button type="button" class="btn btn-p" data-act="mailNew">New mailing job</button></div></div></div>');
+    '<div class="card"><div class="card-b">'+emptyBox('No mails yet','Create a mail, pick the contacts, generate the emails and open them one by one.')+
+      '<div style="margin-top:11px"><button type="button" class="btn btn-p" data-act="mailNew">New mail</button></div></div></div>');
 }
 
 /* ---------- one job ---------- */
@@ -4593,7 +4608,7 @@ function mailRowSection(title, rows, j, sent){
           '<button type="button" class="btn btn-sm" data-act="mailCopy" data-id="'+j.id+'" data-pid="'+r.pid+'">Copy</button>'+
           (sent? '' :
             '<button type="button" class="btn btn-sm" data-act="mailSent" data-id="'+j.id+'" data-pid="'+r.pid+'">Sent</button>'+
-            '<button type="button" class="btn btn-sm btn-d" data-act="mailDrop" data-id="'+j.id+'" data-pid="'+r.pid+'" title="Remove this email from the job">×</button>')+
+            '<button type="button" class="btn btn-sm btn-d" data-act="mailDrop" data-id="'+j.id+'" data-pid="'+r.pid+'" title="Remove this email from this mail">×</button>')+
         '</div></div>';
     }).join('')+'</div>';
 }
@@ -4605,21 +4620,23 @@ function mailRowsHTML(j){
 }
 
 function viewMailJob(j){
-  if(!j) return emptyBox('Mailing job not found','It may have been deleted.')+'<div style="margin-top:11px"><a class="btn" href="#/mail">All mailing jobs</a></div>';
+  if(!j) return emptyBox('Mail not found','It may have been deleted.')+'<div style="margin-top:11px"><a class="btn" href="#/mail">All mails</a></div>';
   const s = mailJobStats(j);
   const recips = mailRecipients(j);
-  const sample = recips.length? (contactById(recips[0].pid) || null) : (DB.contacts.filter(p=>contactEmail(p))[0] || {name:'Robert Ford', title:'Director', cid:''});
+  const pvN = recips.length;
+  const pvI = pvN? Math.max(0, Math.min(pvN-1, Number(j.pv)||0)) : 0;
+  const sample = pvN? (contactById(recips[pvI].pid) || null) : (DB.contacts.filter(p=>contactEmail(p))[0] || {name:'Robert Ford', title:'Director', cid:''});
   const preview = mailBodyFor(sample, j) || '(body is empty)';
   const missing = (j.sel||[]).length - recips.length;
   const newOnes = recips.filter(r=> !(j.rows||[]).some(x=>x.pid===r.pid)).length;
 
-  return '<div style="margin-bottom:10px"><a class="btn btn-sm" href="#/mail">← All mailing jobs</a></div>'+
+  return '<div style="margin-bottom:10px"><a class="btn btn-sm" href="#/mail">← All mails</a></div>'+
 
   '<div class="pg-head"><div><h1>'+esc(mailJobLabel(j))+'</h1><p class="sub">'+esc(fmtDate(j.createdAt||''))+' · '+recips.length+' recipient'+(recips.length===1?'':'s')+' selected · '+s.sent+' of '+s.total+' sent</p></div>'+
-    '<div class="pg-actions"><button type="button" class="btn btn-d" data-act="mailDelJob" data-id="'+j.id+'">Delete job</button></div></div>'+
+    '<div class="pg-actions"><button type="button" class="btn btn-d" data-act="mailDelJob" data-id="'+j.id+'">Delete mail</button></div></div>'+
 
-  '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Job</h2><span class="hint">name it so you can find it later</span></div><div class="card-b tight">'+
-    '<div class="field" style="margin:0"><label for="mailJobName">Job name</label>'+
+  '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Mail</h2><span class="hint">name it so you can find it later</span></div><div class="card-b">'+
+    '<div class="field" style="margin:0"><label for="mailJobName">Mail title</label>'+
       '<input class="inp" id="mailJobName" data-role="mailJobName" value="'+esc(j.name||'')+'" maxlength="70" placeholder="e.g. Battery range update — March"></div>'+
   '</div></div>'+
 
@@ -4638,7 +4655,13 @@ function viewMailJob(j){
       '<textarea class="inp" id="mailBody" data-role="mailBody" rows="8" placeholder="I am writing with a quick update on our battery range…">'+esc(j.body||'')+'</textarea>'+
       '<div style="font-size:11px;color:var(--ink3);margin-top:4px;line-height:1.6">Use <b>{{first}}</b>, <b>{{name}}</b>, <b>{{company}}</b> or <b>{{title}}</b> anywhere in the subject or body — each email is filled in separately.</div></div>'+
     '<div style="margin-top:12px;border-top:1px dashed var(--line);padding-top:10px">'+
-      '<div class="ml-label">Preview — '+esc((sample && sample.name) || 'first recipient')+(sample && sample.cid && byId.c(sample.cid)? ' · '+esc(byId.c(sample.cid).company):'')+'</div>'+
+      '<div class="ml-label" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">'+
+        '<span>Preview</span>'+
+        (pvN>1? '<button type="button" class="ml-arrow" data-act="mailPvPrev" data-id="'+j.id+'" title="Previous recipient">‹</button>'+
+          '<span style="font-family:var(--m);letter-spacing:0;color:var(--ink2)">'+(pvI+1)+' / '+pvN+'</span>'+
+          '<button type="button" class="ml-arrow" data-act="mailPvNext" data-id="'+j.id+'" title="Next recipient">›</button>' : '')+
+        '<span style="text-transform:none;letter-spacing:0;color:var(--ink3)">'+esc((sample && sample.name) || 'first recipient')+(sample && sample.cid && byId.c(sample.cid)? ' · '+esc(byId.c(sample.cid).company):'')+'</span>'+
+      '</div>'+
       '<div class="ml-prevbox">'+
         '<div style="font-size:12px;font-weight:600;margin-bottom:6px">'+esc(mergeText(j.subject, sample) || '(no subject)')+'</div>'+
         '<div style="font-size:12px;color:var(--ink2);white-space:pre-wrap;line-height:1.55">'+esc(preview)+'</div>'+
@@ -4680,7 +4703,7 @@ function createMailJob(){
     createdAt: todayISO(),
     subject: '', body: '',
     greet: 'Hi {{first}},', sign: true,
-    q: '', sel: [], rows: [], groupName: ''
+    q: '', sel: [], rows: [], groupName: '', pv: 0
   };
   mailJobs().unshift(j);
   save();
@@ -4696,11 +4719,11 @@ function mailDeleteJob(id){
   save();
   location.hash = '#/mail';
   render();
-  toast('Mailing job deleted');
+  toast('Mail deleted');
 }
 function createMailRows(){
   const j = curMailJob();
-  if(!j){ toast('Open a mailing job first'); return; }
+  if(!j){ toast('Open a mail first'); return; }
   const subject = String(j.subject||'').trim();
   if(!subject){ toast('Add a subject first'); return; }
   const recips = mailRecipients(j);
@@ -4718,7 +4741,7 @@ function createMailRows(){
   });
   DB.activities.sort((x,y)=> x.date<y.date?1:-1);
   save(); render();
-  toast(made? made+' email'+(made===1?'':'s')+' generated — open each one and press Send' : 'Every selected contact already has an email in this job');
+  toast(made? made+' email'+(made===1?'':'s')+' generated — open each one and press Send' : 'Every selected contact already has an email in this mail');
 }
 function markMailSent(id, pid){
   const j = mailJobById(id) || curMailJob();
@@ -4754,7 +4777,7 @@ function dropMailRow(id, pid){
   DB.activities = DB.activities.filter(a=> a.id!==r.actId);
   j.rows = j.rows.filter(x=>x.pid!==pid);
   save(); render();
-  toast('Removed from this job');
+  toast('Removed from this mail');
 }
 
 function copyText(t){
