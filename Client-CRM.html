@@ -3083,6 +3083,7 @@ function onClick(e){
   if(act==='mailMake'){ createMailRows(); return; }
   if(act==='mailSentAll'){ markAllMailSent(id); return; }
   if(act==='mailSent'){ markMailSent(id, el.dataset.pid); return; }
+  if(act==='mailOpenAll'){ openAllInMailApp(id); return; }
   if(act==='mailDrop'){ dropMailRow(id, el.dataset.pid); return; }
   if(act==='mailPvPrev' || act==='mailPvNext'){
     const jp = mailJobById(id) || curMailJob();
@@ -4686,7 +4687,10 @@ function viewMailJob(j){
   '</div></div>'+
 
   '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Emails</h2><span class="hint">'+s.sent+' of '+s.total+' sent</span>'+
-    (s.left? '<button type="button" class="btn btn-sm" data-act="mailSentAll" data-id="'+j.id+'" style="margin-left:auto">Mark all as sent</button>':'')+
+    (s.left? '<div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+
+      '<button type="button" class="btn btn-sm btn-p" data-act="mailOpenAll" data-id="'+j.id+'">Open all in mail app</button>'+
+      '<button type="button" class="btn btn-sm" data-act="mailSentAll" data-id="'+j.id+'">Mark all as sent</button>'+
+    '</div>':'')+
     '</div><div class="card-b tight">'+ mailRowsHTML(j) +'</div></div>'+
 
   '<div class="card"><div class="card-b" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+
@@ -4798,10 +4802,36 @@ function legacyCopy(s){
     toast('Copied');
   }catch(e){ toast('Could not copy — select the text manually'); }
 }
-function mailOpenInClient(r){
-  const url = 'mailto:'+encodeURIComponent(r.email)+'?subject='+encodeURIComponent(r.subject)+'&body='+encodeURIComponent(r.body);
-  try{ window.location.href = url; }catch(e){ toast('No mail app found — use the .eml button'); }
+function mailtoURL(r){
+  return 'mailto:'+encodeURIComponent(String(r.email||''))+
+    '?subject='+encodeURIComponent(String(r.subject||''))+
+    '&body='+encodeURIComponent(String(r.body||''));
 }
+function mailOpenInClient(r){
+  try{ window.location.href = mailtoURL(r); }
+  catch(e){ toast('No mail app found — copy the text instead'); }
+}
+function openAllInMailApp(id){
+  const j = mailJobById(id) || curMailJob();
+  if(!j) return;
+  const pending = (j.rows||[]).filter(r=>!r.sentAt);
+  if(!pending.length){ toast('Everything in this mail is already sent'); return; }
+  if(!confirm('Open '+pending.length+' email'+(pending.length===1?'':'s')+' in your mail app?\n\nEach one opens as its own compose window — you still press Send in each. Your browser may ask for permission once.')) return;
+  pending.forEach((r,i)=>{
+    setTimeout(()=>{
+      try{
+        const a = document.createElement('a');
+        a.href = mailtoURL(r);
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        if(a.remove) a.remove();
+      }catch(e){}
+    }, i*900);
+  });
+  toast('Opening '+pending.length+' compose window'+(pending.length===1?'':'s')+' — press Send in each');
+}
+
 /* ============================================================
    EXPORT / IMPORT
    ============================================================ */
