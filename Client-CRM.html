@@ -769,8 +769,17 @@ function socialHref(net, u){
   if(net==='youtube') return 'https://www.youtube.com/@'+clean;
   return 'https://'+clean;
 }
-function linkLabel(u){
-  return String(u||'').trim()
+function personLiHref(u){
+  u = String(u||'').trim();
+  if(!u) return '';
+  if(/^https?:\/\//i.test(u)) return u;
+  let clean = u.replace(/^@+/,'').replace(/^\/+/,'').replace(/\/+$/,'');
+  clean = clean.replace(/^(www\.)?linkedin\.com\/?/i,'');
+  if(!clean) return '';
+  if(/^in\//i.test(clean) || clean.indexOf('/')>-1) return 'https://www.linkedin.com/'+clean;
+  return 'https://www.linkedin.com/in/'+clean;
+}
+function linkLabel(u){  return String(u||'').trim()
     .replace(/^https?:\/\//i,'').replace(/^www\./i,'').replace(/\/+$/,'');
 }
 function extLink(url, label, extra){
@@ -1457,7 +1466,7 @@ function viewClients(){
   if(state.clientSeg==='Distributor') state.clientSeg='all';
   const st=state.clientStatus, seg=state.clientSeg, stt=state.clientState, disp=!!state.clientDisp, q=(state.search||'').trim().toLowerCase();
   const isDist = c=> c.segment==='Distributor';
-  const hay = c=> (c.company+' '+c.city+' '+c.country+' '+c.segment+' '+(c.partner||'')+' '+(c.tags||[]).join(' ')+' '+brandList(c).join(' ')+' '+(c.website||'')+' '+((c.servicePC||[]).join(' '))+' '+(c.linkedin||'')+' '+(c.facebook||'')+' '+(c.instagram||'')+' '+(c.youtube||'')+' '+allAddrsOf(c).map(a=>addrCats(a).concat([a.label,a.addr,a.city,a.state,a.postcode,a.phone]).filter(Boolean).join(' ')).join(' ')+' '+(DB.contacts.filter(p=>p.cid===c.id).map(p=>p.name).join(' '))).toLowerCase();
+  const hay = c=> (c.company+' '+c.city+' '+c.country+' '+c.segment+' '+(c.partner||'')+' '+(c.tags||[]).join(' ')+' '+brandList(c).join(' ')+' '+(c.website||'')+' '+((c.servicePC||[]).join(' '))+' '+(c.linkedin||'')+' '+(c.facebook||'')+' '+(c.instagram||'')+' '+(c.youtube||'')+' '+allAddrsOf(c).map(a=>addrCats(a).concat([a.label,a.addr,a.city,a.state,a.postcode,a.phone]).filter(Boolean).join(' ')).join(' ')+' '+(DB.contacts.filter(p=>p.cid===c.id).map(p=>[p.name,p.title,p.email,p.linkedin||''].join(' ')).join(' '))).toLowerCase();
 
   let list = DB.customers.slice().filter(c=> !isDist(c));
   if(st!=='All') list = list.filter(c=>c.status===st);
@@ -1785,6 +1794,7 @@ function contactRow(p){
       '<div class="lines">'+
         (p.email? '<a href="mailto:'+esc(p.email)+'"><svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"></rect><path d="M3.5 7l8.5 6 8.5-6" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>'+esc(p.email)+'</a>':'')+
         ((p.phone||p.mobile)? '<a href="tel:'+esc((p.mobile||p.phone).replace(/\s/g,''))+'"><svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path d="M7 3h3l1.5 4-2 1.5a11 11 0 006 6l1.5-2 4 1.5v3A2 2 0 0119 19 17 17 0 01-16-16A2 2 0 013 5z" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>'+esc(p.mobile||p.phone)+(p.mobile&&p.phone?' · '+esc(p.phone):'')+'</a>':'')+
+        (p.linkedin? '<a href="'+esc(personLiHref(p.linkedin))+'" target="_blank" rel="noopener noreferrer" data-stop="1"><svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"></rect><path d="M7.5 10.5v6M7.5 7.6v.1M11.5 16.5v-3.4c0-1.5.9-2.3 2.1-2.3s2.1.8 2.1 2.3v3.4" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>'+esc(linkLabel(p.linkedin))+'</a>':'')+
         (p.notes? '<span style="color:var(--ink3)">'+esc(p.notes)+'</span>':'')+
       '</div></div>'+
     (bdm? '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;color:var(--ink3)"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9"></path></svg>':'')+
@@ -2585,6 +2595,7 @@ function contactCardHTML(p){
       kv('Email', p.email? '<a class="lnk" href="mailto:'+esc(p.email)+'">'+esc(p.email)+'</a>' : '')+
       kv('Office phone', p.phone? '<a class="lnk" href="tel:'+esc(p.phone.replace(/\s/g,''))+'">'+esc(p.phone)+'</a>' : '')+
       kv('Mobile', p.mobile? '<a class="lnk" href="tel:'+esc(p.mobile.replace(/\s/g,''))+'">'+esc(p.mobile)+'</a>' : '')+
+      kv('LinkedIn', p.linkedin? extLink(personLiHref(p.linkedin), linkLabel(p.linkedin)) : '')+
       (p.bday? kv('Birthday', esc(bdayLabel(p))+'<span style="font-size:11px;color:var(--ink3);margin-left:8px">'+(function(){
           const d = bdayDaysAway(p.bday);
           return d===0? 'today' : (d? 'in '+d+' days' : '');
@@ -2787,6 +2798,9 @@ function formContact(cid, p){
       '<div class="field"><label for="cp_ph">Office phone</label><input class="inp" id="cp_ph" name="phone" value="'+esc(p.phone||'')+'"></div>'+
     '</div>'+
     '<div class="field"><label for="cp_mb">Mobile</label><input class="inp" id="cp_mb" name="mobile" value="'+esc(p.mobile||'')+'"></div>'+
+    '<div class="field"><label for="cp_li">LinkedIn <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label>'+
+      '<input class="inp" id="cp_li" name="linkedin" value="'+esc(p.linkedin||'')+'" placeholder="robert-ford-a1b2c3" autocomplete="off">'+
+      '<div style="font-size:11px;color:var(--ink3);margin-top:3px">Just the profile slug, or paste the full linkedin.com/in/... URL.</div></div>'+
     '<div class="field"><label for="cp_bd">Birthday <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional — day and month is enough</span></label>'+
       '<input class="inp" id="cp_bd" name="bday" value="'+esc(bdayLabel(p))+'" placeholder="12/03 or 12 March" autocomplete="off">'+
       '<div style="font-size:11px;color:var(--ink3);margin-top:3px">Shows up on the dashboard as a birthday reminder each year. The year is ignored.</div></div>'+
@@ -2881,6 +2895,8 @@ function onClick(e){
   if(!el) return;
   /* a click on a dropdown or input inside a clickable row acts on the control, not the row */
   if(e.target.closest('select,input,textarea,option')) return;
+  /* an outbound link inside a clickable row opens the link instead of firing the row */
+  if(e.target.closest('a[href][target="_blank"]')) return;
   const act = el.dataset.act;
   const id = el.dataset.id; 
 
@@ -3242,6 +3258,7 @@ function onSubmit(e){
     if(!p){ p = {id:uid('p'), cid:f.dataset.cid}; DB.contacts.push(p); }
     p.name=(v.name||'').trim(); p.title=v.title||''; p.role=v.role||'Decision maker';
     p.email=v.email||''; p.phone=v.phone||''; p.mobile=v.mobile||''; p.notes=v.notes||'';
+    p.linkedin=(v.linkedin||'').trim();
     p.primary = v.primary? true:false;
     p.leadRecv = v.leadrecv? true:false;
     const bdRaw = String(v.bday||'').trim();
@@ -4128,7 +4145,7 @@ function importJSONFile(file){
   reader.readAsText(file);
 }
 function exportClientsCSV(){
-  const head = ['Client','Country','City','State','Segment','Status','Partner level','Company size','Billing address','Shipping address','Locations','Dummy units','Service postcodes','Brands','Main brands','Email','Phone','Website','LinkedIn','Facebook','Instagram','YouTube','Industry','Payment terms','Client currency','Tags','Notes','Contact','Title','Role','Contact email','Contact phone','Contact mobile','Primary'];
+  const head = ['Client','Country','City','State','Segment','Status','Partner level','Company size','Billing address','Shipping address','Locations','Dummy units','Service postcodes','Brands','Main brands','Email','Phone','Website','LinkedIn','Facebook','Instagram','YouTube','Industry','Payment terms','Client currency','Tags','Notes','Contact','Title','Role','Contact email','Contact phone','Contact mobile','Contact LinkedIn','Primary'];
   const rows = [head.map(csvCell).join(',')];
   DB.customers.slice().sort((a,b)=>a.company.localeCompare(b.company)).forEach(c=>{
     const ps = DB.contacts.filter(p=>p.cid===c.id);
@@ -4140,7 +4157,7 @@ function exportClientsCSV(){
       rows.push(base.concat(['','','','','','','']).map(csvCell).join(','));
     } else {
       ps.forEach(p=>{
-        rows.push(base.concat([p.name,p.title,p.role,p.email,p.phone,p.mobile,p.primary?'yes':'']).map(csvCell).join(','));
+        rows.push(base.concat([p.name,p.title,p.role,p.email,p.phone,p.mobile,p.linkedin||'',p.primary?'yes':'']).map(csvCell).join(','));
       });
     }
   });
