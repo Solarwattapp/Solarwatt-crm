@@ -3083,7 +3083,7 @@ function onClick(e){
   if(act==='mailMake'){ createMailRows(); return; }
   if(act==='mailSentAll'){ markAllMailSent(id); return; }
   if(act==='mailSent'){ markMailSent(id, el.dataset.pid); return; }
-  if(act==='mailOpenAll'){ openAllInMailApp(id); return; }
+  if(act==='mailOpenNext'){ openNextInMailApp(id); return; }
   if(act==='mailDrop'){ dropMailRow(id, el.dataset.pid); return; }
   if(act==='mailPvPrev' || act==='mailPvNext'){
     const jp = mailJobById(id) || curMailJob();
@@ -3138,8 +3138,8 @@ function onClick(e){
   if(act==='mailOpen' || act==='mailCopy'){
     const j4 = mailJobById(id) || curMailJob();
     const r = j4? (j4.rows||[]).filter(x=>x.pid===el.dataset.pid)[0] : null;
-    if(!r){ toast('That email is no longer in the job'); return; }
-    if(act==='mailOpen') mailOpenInClient(r);
+    if(!r){ toast('That email is no longer in this mail'); return; }
+    if(act==='mailOpen') mailOpenRow(id, r.pid);
     else copyText('Subject: '+r.subject+'\n\n'+r.body);
     return;
   }
@@ -4602,7 +4602,7 @@ function mailRowSection(title, rows, j, sent){
       const line = sent? ('Sent '+fmtDate(String(r.sentAt).slice(0,10))) : String(r.body||'').split('\n').filter(Boolean)[0] || '';
       return '<div class="ml-batch">'+
         '<div class="ml-who"><b>'+esc(r.name || (p && p.name) || '—')+'</b>'+
-          '<span class="sub2">'+esc(r.company||'')+(r.company?' · ':'')+esc(r.email||'')+'</span></div>'+
+          '<span class="sub2">'+esc(r.company||'')+(r.company?' · ':'')+esc(r.email||'')+(!sent && r.openedAt? ' · opened':'')+'</span></div>'+
         '<div class="ml-prev'+(sent?' sent':'')+'">'+esc(line)+'</div>'+
         '<div class="ml-acts">'+
           '<button type="button" class="btn btn-sm'+(sent?'':' btn-p')+'" data-act="mailOpen" data-id="'+j.id+'" data-pid="'+r.pid+'">Open in mail app</button>'+
@@ -4688,7 +4688,8 @@ function viewMailJob(j){
 
   '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Emails</h2><span class="hint">'+s.sent+' of '+s.total+' sent</span>'+
     (s.left? '<div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+
-      '<button type="button" class="btn btn-sm btn-p" data-act="mailOpenAll" data-id="'+j.id+'">Open all in mail app</button>'+
+      (function(){ const nx = nextPendingRow(j); const nm = nx? String(nx.name||nx.email||'') : ''; const short = nm.length>16? nm.slice(0,15)+'…' : nm;
+        return '<button type="button" class="btn btn-sm btn-p" data-act="mailOpenNext" data-id="'+j.id+'">Open next'+(short? ': '+esc(short):'')+'</button>'; })()+
       '<button type="button" class="btn btn-sm" data-act="mailSentAll" data-id="'+j.id+'">Mark all as sent</button>'+
     '</div>':'')+
     '</div><div class="card-b tight">'+ mailRowsHTML(j) +'</div></div>'+
@@ -4811,26 +4812,31 @@ function mailOpenInClient(r){
   try{ window.location.href = mailtoURL(r); }
   catch(e){ toast('No mail app found — copy the text instead'); }
 }
-function openAllInMailApp(id){
+function nextPendingRow(j){
+  const pend = (j.rows||[]).filter(r=>!r.sentAt);
+  if(!pend.length) return null;
+  /* walk the ones you have not opened yet first, then come back round */
+  return pend.filter(r=>!r.openedAt)[0] || pend[0];
+}
+function mailOpenRow(id, pid){
+  const j = mailJobById(id) || curMailJob();
+  const r = j? (j.rows||[]).filter(x=>x.pid===pid)[0] : null;
+  if(!r){ toast('That email is no longer in this mail'); return null; }
+  r.openedAt = new Date().toISOString();
+  save();
+  mailOpenInClient(r);
+  render();
+  return r;
+}
+function openNextInMailApp(id){
   const j = mailJobById(id) || curMailJob();
   if(!j) return;
-  const pending = (j.rows||[]).filter(r=>!r.sentAt);
-  if(!pending.length){ toast('Everything in this mail is already sent'); return; }
-  if(!confirm('Open '+pending.length+' email'+(pending.length===1?'':'s')+' in your mail app?\n\nEach one opens as its own compose window — you still press Send in each. Your browser may ask for permission once.')) return;
-  pending.forEach((r,i)=>{
-    setTimeout(()=>{
-      try{
-        const a = document.createElement('a');
-        a.href = mailtoURL(r);
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        if(a.remove) a.remove();
-      }catch(e){}
-    }, i*900);
-  });
-  toast('Opening '+pending.length+' compose window'+(pending.length===1?'':'s')+' — press Send in each');
+  const r = nextPendingRow(j);
+  if(!r){ toast('Everything in this mail is already sent'); return; }
+  const done = mailOpenRow(id, r.pid);
+  if(done) toast('Opened for '+(done.name||done.email)+' — press Send, then open the next one');
 }
+
 
 /* ============================================================
    EXPORT / IMPORT
