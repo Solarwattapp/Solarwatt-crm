@@ -126,14 +126,15 @@ input,select,textarea{font:inherit;color:inherit}
 .brand-chip.main{background:#0B5754;color:#fff;font-weight:600}
 .brand-chip.main b{font-weight:600;margin-right:3px;color:#F2C879}
 .brand-note{font-size:11px;color:var(--ink3);margin-left:8px}
-.brand-grid{display:grid;grid-template-columns:1fr 46px 46px;gap:1px 10px;align-items:center;margin-top:6px}
-.brand-grid .bh{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink3);text-align:center;padding-bottom:3px}
-.brand-grid .bh.bhn{text-align:left}
-.brow{display:contents}
-.brow .bname{font-size:12.5px;color:var(--ink);padding:2px 0}
-.brow .bcell{text-align:center}
-.brow input[type="checkbox"]{width:15px;height:15px;cursor:pointer;accent-color:#0B5754}
-.brow.main-on .bname{font-weight:600;color:#0B5754}
+.bchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.bchip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 4px 5px 9px;font-size:12.4px;color:var(--ink2);cursor:pointer;user-select:none}
+.bchip:hover{border-color:#9CC9C4;background:#F7FAFA}
+.bchip input[type="checkbox"]{pointer-events:none;margin:0;width:14px;height:14px;accent-color:var(--teal);flex:none}
+.bchip.on{background:var(--teal-soft);border-color:#8FC3BD;color:var(--teal);font-weight:600}
+.bchip .bname{line-height:1.2}
+.bchip .bstar{border:0;background:none;color:#CBD2D3;font-size:13px;line-height:1;padding:2px 5px;cursor:pointer;border-radius:999px}
+.bchip .bstar:hover{background:#F3EEDC;color:#B99323}
+.bchip .bstar.on{color:#D9A400}
 .loc-dummy{display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:11px;color:#7A4E9E;background:#F4F0F8;border-radius:4px;padding:2px 7px}
 /* ===== 5. TABLES ===== */
 .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -2792,21 +2793,33 @@ function bdmAccountsHTML(p){
     '<div class="dnote" style="border:0;padding:10px 0 0">'+list.length+' '+(list.length===1?'account':'accounts')+' · click a row to open the client</div>';
 }
 
+function brandChipsSync(scope){
+  const root = (scope && scope.querySelectorAll)? scope : document;
+  let chips = [];
+  try{ chips = root.querySelectorAll? root.querySelectorAll('.bchip') : []; }catch(e){ chips = []; }
+  Array.prototype.forEach.call(chips, chip=>{
+    const u = chip.querySelector('input[name="brands"]');
+    const m = chip.querySelector('input[name="brandMain"]');
+    if(chip.classList) chip.classList.toggle('on', !!(u && u.checked));
+    const star = chip.querySelector('.bstar');
+    if(star && star.classList) star.classList.toggle('on', !!(m && m.checked));
+  });
+}
 function brandPicker(c){
   const used = brandList(c), mains = mainBrands(c);
-  return '<div class="field"><label>Brands they install <span style="font-weight:400;font-size:11px;color:var(--ink3)">tick all that apply — ★ marks up to two main brands</span></label>'+
-    '<div class="brand-grid">'+
-      '<span class="bh bhn">Brand</span><span class="bh">Uses</span><span class="bh">★ Main</span>'+
+  return '<div class="field"><label>Brands they install <span style="font-weight:400;font-size:11px;color:var(--ink3)">click a brand to select it — ★ marks up to two main brands</span></label>'+
+    '<div class="bchips">'+
       BRANDS.map(b=>{
         const u = used.indexOf(b)>-1, m = mains.indexOf(b)>-1;
-        return '<div class="brow'+(m?' main-on':'')+'">'+
+        return '<div class="bchip'+(u?' on':'')+'" data-act="brandToggle" data-brand="'+esc(b)+'" title="Click to '+(u?'remove':'add')+' '+esc(b)+'">'+
+          '<input type="checkbox" name="brands" value="'+esc(b)+'"'+(u?' checked':'')+' tabindex="-1" aria-label="'+esc(b)+' in use">'+
           '<span class="bname">'+esc(b)+'</span>'+
-          '<span class="bcell"><input type="checkbox" name="brands" value="'+esc(b)+'"'+(u?' checked':'')+' aria-label="'+esc(b)+' in use"></span>'+
-          '<span class="bcell"><input type="checkbox" name="brandMain" value="'+esc(b)+'" data-role="brandMain"'+(m?' checked':'')+' aria-label="'+esc(b)+' main brand"></span>'+
+          '<button type="button" class="bstar'+(m?' on':'')+'" data-act="brandStar" data-brand="'+esc(b)+'" title="'+(m?'Remove the main-brand star':'Star as a main brand')+'">★</button>'+
+          '<input type="checkbox" name="brandMain" value="'+esc(b)+'" data-role="brandMain"'+(m?' checked':'')+' tabindex="-1" aria-label="'+esc(b)+' main brand" style="display:none">'+
         '</div>';
       }).join('')+
     '</div>'+
-    '<div style="font-size:11px;color:var(--ink3);margin-top:6px">Only the ticked brands show on the client overview. Two at most can be starred as their main brands.</div>'+
+    '<div style="font-size:11px;color:var(--ink3);margin-top:7px">Selected brands are filled in teal. Only the ticked brands show on the client overview; two at most can carry a gold star as their main brands.</div>'+
   '</div>';
 }
 /* tick boxes under a service-postcode box: whole states, or all of Australia */
@@ -3075,6 +3088,35 @@ function onClick(e){
   if(act==='closeModal'){ closeModal(); return; }
   if(act==='pickLogo'){ const f=document.getElementById('logoFile'); if(f) f.click(); return; }
   if(act==='clearLogo'){ setLogo(''); return; }
+  if(act==='brandToggle'){
+    const chip = el.closest('.bchip');
+    if(!chip) return;
+    const u = chip.querySelector('input[name="brands"]');
+    if(!u) return;
+    u.checked = !u.checked;
+    if(!u.checked){ const m = chip.querySelector('input[name="brandMain"]'); if(m) m.checked = false; }
+    brandChipsSync(chip.parentNode);
+    return;
+  }
+  if(act==='brandStar'){
+    const chip = el.closest('.bchip');
+    if(!chip) return;
+    const u = chip.querySelector('input[name="brands"]');
+    const m = chip.querySelector('input[name="brandMain"]');
+    if(!u || !m) return;
+    u.checked = true;
+    m.checked = !m.checked;
+    const form = chip.closest? chip.closest('form') : null;
+    if(m.checked && form && form.querySelectorAll){
+      const on = Array.prototype.slice.call(form.querySelectorAll('input[name="brandMain"]')).filter(x=>x.checked);
+      if(on.length > BRANDS_MAIN_MAX){
+        on.filter(x=>x!==m).slice(0, on.length - BRANDS_MAIN_MAX).forEach(x=>{ x.checked = false; });
+        toast('Two main brands at most — the extra star was removed');
+      }
+    }
+    brandChipsSync(form || chip.parentNode);
+    return;
+  }
 
   /* ---- mail ---- */
   if(act==='mailNew'){ createMailJob(); return; }
@@ -3602,7 +3644,7 @@ function onChange(e){
     return;
   }
   if(role==='brandMain'){
-    const row = e.target.closest('.brow');
+    const row = e.target.closest('.bchip, .brow');
     if(e.target.checked){
       const form = e.target.closest('form');
       const on = form? Array.prototype.slice.call(form.querySelectorAll('input[name="brandMain"]')).filter(x=>x.checked) : [e.target];
@@ -3613,7 +3655,7 @@ function onChange(e){
       }
       const uses = row? row.querySelector('input[name="brands"]') : null;
       if(uses && !uses.checked) uses.checked = true;
-      if(row) row.classList.add('main-on');
+      if(row && row.classList) row.classList.add('on');
     } else if(row){
       row.classList.remove('main-on');
     }
