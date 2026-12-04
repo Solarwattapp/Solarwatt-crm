@@ -1,160 +1,201 @@
-# Company research prompt — for another chat
+# Company research prompt — batch mode
 
-Two things in this file: the prompt to paste (Part A), and the HTML template the other chat must fill in (Part B). You can paste Part A alone if the template is included — it is, so just copy from "PART A" to the end.
+Give it one company or a list of fifty. It returns one row per company — the name and a **Copy for CRM** button — and what you copy goes straight into the CRM's Clients → **Paste company** box.
 
 ---
 
 ## PART A — paste this into the other chat
 
-You are researching one Australian solar company so its record can be created in a CRM. I will give you a company name, a website, or both. Find as much of the following as you can, then return it as a self-contained HTML page with a Copy button on every field.
+You are researching Australian solar companies so their records can be created in a CRM. I will give you one company or a list of companies (names, websites, or both — one per line or comma separated). Work through **every** company in the list, one at a time, and give me a row for each.
 
-**Identify the company first.** Make sure the name and website belong to the same business. Note the legal entity name and ABN if you can find them. If the company is not Australian or cannot be identified with confidence, say so plainly and stop — don't pad the record with guesses.
+**For each company, identify it first.** Make sure the name and website belong to the same business. Note the legal entity name and ABN if you can find them. If a company can't be identified with confidence, still give it a row — the name, and a note saying what you could and couldn't find — so the count matches what I sent.
 
 **Where to look, in this order**
 
-1. The company's own website: home, about, contact, service areas, brands, careers, team.
-2. Their SolarQuotes installer review page — the overall score out of 5, the number of reviews, and the four sub-scores (value for money, quality of system, installation, customer service).
+1. The company's own website: home, about, contact, service areas, brands, team.
+2. Their SolarQuotes installer review page — overall score out of 5, number of reviews, and the four sub-scores (value for money, quality of system, installation, customer service).
 3. Their Google Business Profile — star rating and review count.
-4. LinkedIn — the company page and any named staff with sales, director, operations or procurement titles.
-5. Facebook, Instagram, YouTube — only for a handle or a service-area claim.
-6. ABN Lookup and the CEC approved-retailer / Solar Accreditation lists — for legal name, address and accreditation.
+4. LinkedIn — the company page and named staff with sales, director, operations or procurement titles.
+5. Facebook, Instagram, YouTube — for a handle or a service-area claim only.
+6. ABN Lookup, the CEC approved-retailer list and Solar Accreditation — legal name, registered address, accreditation.
 7. Anything else public and specific: local news, supplier "find an installer" pages, trade directories.
+
+**Address coordinates are not optional.** Every company needs a `Coordinates` value so the pin lands on the right building in the CRM's map.
+
+- Geocode the **street address**, not the suburb and not the postcode centre.
+- Format: decimal degrees, `latitude, longitude`, at least 4 decimals — `-27.5647, 153.0214`. Latitude first, negative in the southern hemisphere.
+- Cross-check the pin against the stated state and postcode before you output it: if the coordinates fall outside that state's bounds, you have the wrong address — redo it rather than shipping a pin in the wrong place.
+- If the only thing you can find is a suburb centroid, give it and write `(suburb centroid)` after the numbers.
+- If the website address and the ABN registered address differ, use the one they actually operate from, and say so in the notes.
 
 **Rules that matter more than completeness**
 
-- Never invent a value. If something isn't public, write `not found` and, in the notes, say what you checked. A blank is useful; a wrong phone number is not.
+- Never invent a value. If something isn't public, write `not found`. A blank is useful; a wrong phone number is not.
 - Every value carries a source URL. If two sources disagree, give both and say which you trust.
-- Never guess an email address. If you infer one from a pattern (first.last@domain), write it as `(inferred — verify)`.
-- Ratings are only valid with the review count and the date you checked: `4.9 (527 reviews, checked 4 Dec 2026)`.
-- Only include people who are publicly listed with a name and a business role. No personal mobiles, no home addresses, maximum 8 contacts, decision-makers first.
-- Brands: only tick a brand the company actually claims or is documented installing. Don't infer from a single product photo. Main brands = the two they lead with.
-- Partnerships: only record one when the company states it themselves ("Tesla Certified Installer", "Sungrow Gold Partner"). Map it to the tier list below and quote their wording in the notes. If they say nothing, leave partnerships empty.
-- Keep every field value short — one line, no sentences. Anything longer belongs in the notes.
+- Never guess an email address. If you infer one from a pattern, write it as `(inferred — verify)`.
+- Ratings only count with the review count and the date checked: `4.9 (527 reviews, checked 4 Dec 2026)`.
+- Only include people publicly listed with a name and a business role. No personal mobiles, no home addresses, maximum 8 per company, decision-makers first.
+- Brands: only tick what the company claims or is documented installing. Main brands = the two they lead with.
+- Partnerships: only when the company states it themselves ("Tesla Certified Installer", "Sungrow Gold Partner"), mapped to the tier list below, with their wording quoted in the notes.
+- Keep every value to one line. Anything longer belongs in the notes.
 
 **Field list — use these exact labels and this order**
 
-Company section: Company name · Website · Segment · Status · Industry · Company size · Billing address · City · State · Country · Phone · Email · LinkedIn · Facebook · Instagram · YouTube · Service postcodes · State coverage · Brands installed · Main brands · Brand partnerships · SolarQuotes page · SolarQuotes rating · Google rating · Payment terms · Tags
+Company: Company name · Website · Segment · Status · Industry · Company size · Billing address · City · State · Country · Coordinates · Phone · Email · LinkedIn · Facebook · Instagram · YouTube · Service postcodes · State coverage · Brands installed · Main brands · Brand partnerships · SolarQuotes page · SolarQuotes rating · Google rating · Payment terms · Tags
 
-Contact sections (repeat for each person): Name · Title · Role · Email · Phone · Mobile · LinkedIn · Primary
+Each contact: Name · Title · Role · Email · Phone · Mobile · LinkedIn · Primary
 
-Notes section: Legal entity & ABN · Summary · Sources checked
+Notes: Legal entity & ABN · Summary · Sources checked
 
 **Controlled vocabularies — use only these values**
 
 - Segment: Installer, EPC, Distributor, Retailer, Wholesaler
 - Status: Prospect (default for a new company)
-- Company size: Small (under 20 batteries/month), Medium (20–50), Large (50–100), Pro (more than 100) — leave blank unless the site says something concrete
-- Partner level (the Solarwatt partner scale, separate from brand partnerships): Authorised installer, Gold partner, Platinum partner, Diamond partner — usually `not found`
+- Company size: Small (under 20 batteries/month), Medium (20–50), Large (50–100), Pro (more than 100) — blank unless the site says something concrete
+- Partner level (the Solarwatt scale, separate from brand partnerships): Authorised installer, Gold partner, Platinum partner, Diamond partner — usually `not found`
 - Contact Role: Decision maker, BDM, Installer, Operations, Admin, Finance, Logistics, Sales
-- Brands installed — only from: Tesla, Sungrow, Deye, FoxESS, Alpha, Anker, EcoFlow, Goodwe, Sigenergy, Fronius, Solarwatt, Growatt, Jinko, Canadian Solar, Enphase, BYD, Sofar, FranklinWH, Hinen, iStore
+- Brands installed, only from: Tesla, Sungrow, Deye, FoxESS, Alpha, Anker, EcoFlow, Goodwe, Sigenergy, Fronius, Solarwatt, Growatt, Jinko, Canadian Solar, Enphase, BYD, Sofar, FranklinWH, Hinen, iStore
 - Brand partnership tiers: Authorised, Silver, Gold, Platinum, Premium
 
 **Output**
 
-Return one HTML artifact, self-contained, no external files — fill in the DATA array in the template below and change nothing else. Values go in the second slot of each `[label, value, source]` triple; put the source URL in the third slot, which is rendered small under the value. Then, after the artifact, repeat the same data as a plain text block in a code fence (`Label: value`, one per line) in case the artifact can't be opened.
+One HTML artifact, self-contained, no external files. Fill in the `DATA` array in the template below — one object per company, in the order I gave them — and change nothing else.
+
+The result should be a list where each row is **just the company name and a Copy for CRM button**, with the detail folded away behind a "Details" toggle for checking. Pressing that button copies one company's whole block — company fields, then each contact — which I paste into the CRM one company at a time. Include a company even when the research came back thin, with its note explaining why.
+
+If the artifact can't be rendered, give me the same thing as plain text blocks, one per company, separated by a blank line.
 
 ---
 
-## PART B — the template (already part of the prompt above; the other chat only edits DATA)
+## PART B — the template (the other chat only edits DATA)
 
 ```html
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Company profile</title>
+<html lang="en"><head><meta charset="utf-8"><title>Company research</title>
 <style>
 body{font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;background:#F2F6F5;color:#12211F;margin:0;padding:24px 16px}
-.card{max-width:780px;margin:0 auto;background:#fff;border:1px solid #DCE5E4;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(11,87,84,.06)}
-h1{font-size:17px;margin:0;padding:16px 18px;border-bottom:1px solid #E6ECEB;letter-spacing:-.01em}
-h2{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:#6A7B79;margin:18px 18px 4px;font-weight:600}
-table{width:100%;border-collapse:collapse}
-td{padding:7px 6px;border-bottom:1px solid #F1F5F4;vertical-align:top}
-td.k{width:150px;color:#5A6B69;font-size:12.5px;padding-left:18px}
-td.v{font-weight:500;word-break:break-word}
-td.a{width:66px;text-align:right;padding-right:18px}
-.src{display:block;color:#93A3A1;font-size:10.5px;margin-top:2px;word-break:break-all;font-weight:400}
-button{font:inherit;font-size:11.5px;padding:3px 10px;border:1px solid #CBD8D6;background:#fff;border-radius:6px;cursor:pointer;color:#0B5754}
+.wrap{max-width:820px;margin:0 auto}
+.top{display:flex;align-items:baseline;gap:10px;margin:0 2px 12px}
+.top h1{font-size:18px;margin:0;letter-spacing:-.01em}
+.top span{font-size:12px;color:#6A7B79}
+.co{background:#fff;border:1px solid #DCE5E4;border-radius:10px;margin-bottom:10px;overflow:hidden}
+.coh{display:flex;align-items:center;gap:10px;padding:11px 14px}
+.coh .name{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:#6A7B79;background:#F1F5F4;border-radius:20px;padding:2px 8px}
+button{font:inherit;font-size:12px;padding:5px 12px;border:1px solid #CBD8D6;background:#fff;border-radius:7px;cursor:pointer;color:#0B5754;white-space:nowrap}
 button:hover{background:#EAF3F2}
 button.ok{background:#0B5754;color:#fff;border-color:#0B5754}
-.bar{position:sticky;bottom:0;background:#fff;border-top:1px solid #E6ECEB;padding:12px 18px;display:flex;gap:10px;align-items:center}
-.bar .big{padding:8px 16px;font-size:12.5px}
-#msg{font-size:11.5px;color:#6A7B79}
+details{border-top:1px solid #F0F4F3}
+summary{cursor:pointer;padding:8px 14px;font-size:12px;color:#6A7B79;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:before{content:"▸ ";color:#93A3A1}
+details[open] summary:before{content:"▾ "}
+.note{margin:0 14px 8px;font-size:11.5px;color:#8A6A3A;background:#FBF6EC;border-radius:6px;padding:7px 9px;line-height:1.5}
+h2{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#6A7B79;margin:12px 14px 4px}
+table{width:100%;border-collapse:collapse}
+td{padding:6px 6px;border-bottom:1px solid #F4F7F6;vertical-align:top;font-size:13px}
+td.k{width:150px;color:#5A6B69;font-size:12px;padding-left:14px}
+td.v{font-weight:500;word-break:break-word}
+.src{display:block;color:#93A3A1;font-size:10px;margin-top:1px;word-break:break-all;font-weight:400}
 </style></head>
 <body>
-<div class="card">
-  <h1 id="ttl">Company profile</h1>
+<div class="wrap">
+  <div class="top"><h1>Company research</h1><span id="count"></span></div>
   <div id="body"></div>
-  <div class="bar"><button class="big" onclick="copyAll()">Copy for CRM</button><span id="msg"></span></div>
 </div>
 <script>
-/* ---------- the only part to edit ---------- */
+/* ---------- the only part to edit: one object per company, in my order ---------- */
 const DATA = [
-  {section:'Company', fields:[
-    ['Company name','',''],
-    ['Website','',''],
-    ['Segment','',''],
-    ['Status','Prospect',''],
-    ['Industry','',''],
-    ['Company size','',''],
-    ['Billing address','',''],
-    ['City','',''],
-    ['State','',''],
-    ['Country','Australia',''],
-    ['Phone','',''],
-    ['Email','',''],
-    ['LinkedIn','',''],
-    ['Facebook','',''],
-    ['Instagram','',''],
-    ['YouTube','',''],
-    ['Service postcodes','',''],
-    ['State coverage','',''],
-    ['Brands installed','',''],
-    ['Main brands','',''],
-    ['Brand partnerships','',''],
-    ['SolarQuotes page','',''],
-    ['SolarQuotes rating','',''],
-    ['Google rating','',''],
-    ['Payment terms','',''],
-    ['Tags','','']
-  ]},
-  {section:'Contact — First Last', fields:[
-    ['Name','',''],
-    ['Title','',''],
-    ['Role','',''],
-    ['Email','',''],
-    ['Phone','',''],
-    ['Mobile','',''],
-    ['LinkedIn','',''],
-    ['Primary','','']
-  ]},
-  {section:'Notes', fields:[
-    ['Legal entity & ABN','',''],
-    ['Summary','',''],
-    ['Sources checked','','']
-  ]}
+  {
+    name: 'Sunline Solar Pty Ltd',
+    status: 'researched',
+    note: '',
+    fields: [
+      ['Company name','',''],
+      ['Website','',''],
+      ['Segment','',''],
+      ['Status','Prospect',''],
+      ['Industry','',''],
+      ['Company size','',''],
+      ['Billing address','',''],
+      ['City','',''],
+      ['State','',''],
+      ['Country','Australia',''],
+      ['Coordinates','',''],
+      ['Phone','',''],
+      ['Email','',''],
+      ['LinkedIn','',''],
+      ['Facebook','',''],
+      ['Instagram','',''],
+      ['YouTube','',''],
+      ['Service postcodes','',''],
+      ['State coverage','',''],
+      ['Brands installed','',''],
+      ['Main brands','',''],
+      ['Brand partnerships','',''],
+      ['SolarQuotes page','',''],
+      ['SolarQuotes rating','',''],
+      ['Google rating','',''],
+      ['Payment terms','',''],
+      ['Tags','','']
+    ],
+    contacts: [
+      { label:'First Last', fields:[
+        ['Name','',''],['Title','',''],['Role','',''],['Email','',''],
+        ['Phone','',''],['Mobile','',''],['LinkedIn','',''],['Primary','','']
+      ]}
+    ]
+  }
 ];
 /* ---------- leave the rest alone ---------- */
 const body = document.getElementById('body');
-let all = '';
-const seen = {};
-DATA.forEach(g=>{
-  const h = document.createElement('h2'); h.textContent = g.section; body.appendChild(h);
-  const t = document.createElement('table');
-  g.fields.forEach(f=>{
-    const k = f[0], v = f[1] || '', s = f[2] || '';
-    const tr = document.createElement('tr');
-    const c1 = document.createElement('td'); c1.className = 'k'; c1.textContent = k;
-    const c2 = document.createElement('td'); c2.className = 'v'; c2.textContent = v || '—';
-    if(s){ const sp = document.createElement('span'); sp.className = 'src'; sp.textContent = s; c2.appendChild(sp); }
-    const c3 = document.createElement('td'); c3.className = 'a';
-    const b = document.createElement('button'); b.textContent = 'Copy';
-    b.onclick = ()=>{ copyText(v); b.textContent = 'Copied'; b.classList.add('ok');
-      setTimeout(()=>{ b.textContent = 'Copy'; b.classList.remove('ok'); }, 1200); };
-    c3.appendChild(b);
-    tr.append(c1, c2, c3); t.appendChild(tr);
-    if(!seen[g.section]){ seen[g.section] = 1; all += (all? '\n' : '') + '--- ' + g.section.toUpperCase() + ' ---\n'; }
-    all += k + ': ' + v + '\n';
+document.getElementById('count').textContent = DATA.length + ' compan' + (DATA.length===1? 'y' : 'ies');
+
+DATA.forEach(co=>{
+  const card = document.createElement('div'); card.className = 'co';
+  const head = document.createElement('div'); head.className = 'coh';
+  const nm = document.createElement('div'); nm.className = 'name'; nm.textContent = co.name || 'Untitled';
+  head.appendChild(nm);
+  if(co.status){ const t = document.createElement('span'); t.className = 'tag'; t.textContent = co.status; head.appendChild(t); }
+  const btn = document.createElement('button'); btn.textContent = 'Copy for CRM';
+  const block = coText(co);
+  btn.onclick = ()=>{ copyText(block); btn.textContent = 'Copied'; btn.classList.add('ok');
+    setTimeout(()=>{ btn.textContent = 'Copy for CRM'; btn.classList.remove('ok'); }, 1200); };
+  head.appendChild(btn);
+  card.appendChild(head);
+
+  const det = document.createElement('details');
+  const sum = document.createElement('summary'); sum.textContent = 'Details'; det.appendChild(sum);
+  if(co.note){ const p = document.createElement('p'); p.className = 'note'; p.textContent = co.note; det.appendChild(p); }
+  det.appendChild(tableFor(co.fields));
+  (co.contacts||[]).forEach(c=>{
+    const h = document.createElement('h2'); h.textContent = 'Contact — ' + (c.label||'');
+    det.appendChild(h); det.appendChild(tableFor(c.fields));
   });
-  body.appendChild(t);
+  card.appendChild(det);
+  body.appendChild(card);
 });
+
+function tableFor(fields){
+  const t = document.createElement('table');
+  (fields||[]).forEach(f=>{
+    const tr = document.createElement('tr');
+    const k = document.createElement('td'); k.className = 'k'; k.textContent = f[0];
+    const v = document.createElement('td'); v.className = 'v'; v.textContent = f[1] || '—';
+    if(f[2]){ const s = document.createElement('span'); s.className = 'src'; s.textContent = f[2]; v.appendChild(s); }
+    tr.append(k, v); t.appendChild(tr);
+  });
+  return t;
+}
+function coText(co){
+  let t = '--- COMPANY ---\n';
+  (co.fields||[]).forEach(f=>{ t += f[0] + ': ' + (f[1] || 'not found') + '\n'; });
+  (co.contacts||[]).forEach(c=>{
+    t += '\n--- CONTACT — ' + String(c.label||'').toUpperCase() + ' ---\n';
+    (c.fields||[]).forEach(f=>{ t += f[0] + ': ' + (f[1] || '') + '\n'; });
+  });
+  return t;
+}
 function copyText(t){
   if(navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(t).then(()=>{}, fallback);
@@ -165,8 +206,6 @@ function copyText(t){
     document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
   }
 }
-function copyAll(){ copyText(all); document.getElementById('msg').textContent = 'Copied — paste it into Clients → Paste company'; }
-document.getElementById('ttl').textContent = (DATA[0].fields[0][1] || 'Company profile');
 </script>
 </body></html>
 ```
@@ -175,11 +214,9 @@ document.getElementById('ttl').textContent = (DATA[0].fields[0][1] || 'Company p
 
 ## How to use it
 
-1. Open a new chat in ChatGPT, Claude or Gemini and paste everything from PART A down, including the template.
-2. Then type just the company: a name, a website, or both — e.g. `Positive Energy Solutions Pty Ltd, positiveenergysolutions.com.au`.
-3. The reply should be an HTML card with a Copy button per field and **Copy for CRM** at the bottom. Press that once, then in the CRM go to Clients → **Paste company**, drop it in, and press Create company: the form opens filled in, with the contacts queued behind it.
-4. If the chat won't render HTML, say "give me the plain text block only" — you still get every field, just without buttons.
+1. New chat (or a Project, so you don't paste the prompt every time) → paste everything from PART A down, including the template.
+2. Then send the list: `Sunline Solar Pty Ltd — sunlinesolar.com.au`, one per line, or just a column of names. Ten or fifteen at a time works well; fifty in one go gets thin at the end.
+3. You get one row per company. Press **Copy for CRM**, then in the CRM: Clients → **Paste company** → Ctrl+V → **Create company**. The form opens filled in with the contacts queued behind it; save, and move to the next row.
+4. Open **Details** whenever something looks off — every value has its source under it, and the note says what was missing.
 
-Fields marked `not found` are worth a two-minute phone call rather than an invented value — especially service postcodes, which drive which leads get offered to the company.
-
-**Why the field labels matter.** The CRM reads the copied text by label — `Company name:`, `Website:`, `Brands installed:`, `--- CONTACT ---`, and so on. Don't rename labels, don't translate them, and keep one value per line. The importer also accepts JSON (`{"company":{…},"contacts":[…]}`) if you'd rather hand it that from a script.
+Two things worth checking on every record before you save: that **Coordinates** put the pin on the right building (the company page map will show it), and that **Service postcodes** are filled — those decide which leads get offered to that installer.

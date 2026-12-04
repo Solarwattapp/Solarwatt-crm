@@ -1715,6 +1715,8 @@ const IMPORT_KEYS = {
   'company size':'size','size':'size',
   'billing address':'billing','address':'billing','head office':'billing','hq':'billing',
   'city':'city','suburb':'city','town':'city','state':'state','region':'state','country':'country',
+  'coordinates':'geo','coords':'geo','gps':'geo','map coordinates':'geo','lat long':'geo',
+  'latitude longitude':'geo','latitude and longitude':'geo','latlng':'geo','lat lng':'geo','pin':'geo',
   'phone':'phone','telephone':'phone','main phone':'phone','email':'email',
   'linkedin':'linkedin','facebook':'facebook','instagram':'instagram','youtube':'youtube',
   'service postcodes':'servicePC','postcodes':'servicePC','service area postcodes':'servicePC','service area':'servicePC',
@@ -1745,7 +1747,8 @@ function imKey(k){
 }
 function imClean(v){
   let s = String(v==null? '':v).trim();
-  s = s.replace(/^\s*[-–—•*·>]+\s*/,'').replace(/\*\*/g,'').replace(/\s+/g,' ');
+  /* bullets come off, but a leading minus belongs to the value (coordinates) */
+  s = s.replace(/^\s*[•*·>]+\s*/,'').replace(/^[-–—]\s+/,'').replace(/\*\*/g,'').replace(/\s+/g,' ');
   if((s.charAt(0)==='"'&&s.slice(-1)==='"')||(s.charAt(0)==='“'&&s.slice(-1)==='”')) s = s.slice(1,-1).trim();
   return s;
 }
@@ -1860,6 +1863,8 @@ function imCompany(map){
     .forEach(k=>{ const x = val(k); if(x && !imBlank(x) && !/^https?:\/\/*$/i.test(x)) c[k] = x; });
   if(c.state){ const st = imStates(c.state); if(st.length) c.state = st[0]; }
   if(c.country && /^aus|^au$/i.test(c.country)) c.country = 'Australia';
+  const geo = val('geo');
+  if(geo && !imBlank(geo)){ const ll = parseLatLng(geo); if(ll){ c.lat = ll.lat; c.lng = ll.lng; } }
   if(c.linkedin) c.linkedin = c.linkedin.replace(/^https?:\/\/(www\.)?linkedin\.com\//i,'').replace(/\/+$/,'');
   if(c.facebook) c.facebook = c.facebook.replace(/^https?:\/\/(www\.)?facebook\.com\//i,'').replace(/\/+$/,'');
   if(c.instagram) c.instagram = c.instagram.replace(/^https?:\/\/(www\.)?instagram\.com\//i,'').replace(/\/+$/,'');
