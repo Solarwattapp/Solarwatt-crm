@@ -865,12 +865,22 @@ const PARTNER_COLOR = {
   'Authorised installer':'#2F7D6C','Gold partner':'#C08A22','Platinum partner':'#5C7FA6','Diamond partner':'#7A4E9E'
 };
 const PARTNER_RANK = { 'Authorised installer':1,'Gold partner':2,'Platinum partner':3,'Diamond partner':4 };
-/* brands a client installs — the two ticked as "main" get highlighted everywhere */
-const BRANDS = ['Tesla','Sungrow','Deye','FoxESS','Alpha','Anker','EcoFlow','Goodwe','Sigenergy','Fronius','Solarwatt','Growatt','Jinko','Canadian Solar','Enphase','BYD','Sofar','FranklinWH'];
+/* brands a client installs — editable in Data → Brands; the two ticked as "main" get highlighted everywhere */
+const DEFAULT_BRANDS = ['Tesla','Sungrow','Deye','FoxESS','Alpha','Anker','EcoFlow','Goodwe','Sigenergy','Fronius','Solarwatt','Growatt','Jinko','Canadian Solar','Enphase','BYD','Sofar','FranklinWH','Hinen','iStore'];
 const BRANDS_MAIN_MAX = 2;
+/* how far a company has gone with a brand: Authorised → Premium */
+const BRAND_TIERS = ['Authorised','Silver','Gold','Platinum','Premium'];
+function allBrands(){
+  const custom = DB.settings && DB.settings.brands;
+  return Array.isArray(custom)? custom : DEFAULT_BRANDS;
+}
+function brandPartnersOf(c){
+  if(!c || !Array.isArray(c.brandPartners)) return [];
+  return c.brandPartners.filter(p=>p && p.brand && p.level);
+}
 function brandList(c){
   if(!c || !Array.isArray(c.brands)) return [];
-  return BRANDS.filter(b=> c.brands.some(x=> String(x).toLowerCase() === b.toLowerCase()));
+  return allBrands().filter(b=> c.brands.some(x=> String(x).toLowerCase() === b.toLowerCase()));
 }
 function mainBrands(c){
   if(!c || !Array.isArray(c.brandMain)) return [];
@@ -1013,7 +1023,25 @@ function bdayHeaderNotice(){
     ' — a quick message goes a long way.</div></div>';
 }
 function brandRowHTML(c){
-  return '<div class="kv-row"><dt>Brands</dt><dd>'+(brandList(c).length? brandChipsHTML(c)+'<span class="brand-note">'+mainBrands(c).length+' main</span>' : '<span style="color:var(--ink3)">none ticked</span>')+'</dd></div>';
+  const bp = brandPartnersOf(c);
+  const chips = bp.length? '<div class="bchips" style="margin-top:6px">'+bp.map(p=>
+      '<span class="bchip on" style="cursor:default;pointer-events:none"><span class="bname">'+esc(p.level)+' '+esc(p.brand)+'</span></span>').join('')+'</div>' : '';
+  return '<div class="kv-row"><dt>Brands</dt><dd>'+(brandList(c).length? brandChipsHTML(c)+'<span class="brand-note">'+mainBrands(c).length+' main</span>' : '<span style="color:var(--ink3)">none ticked</span>')+chips+'</dd></div>';
+}
+function starBar(n){
+  if(n==null || !isFinite(n)) return '';
+  const full = Math.round(n);
+  let s = '';
+  for(let i=0;i<5;i++) s += (i<full? '★' : '☆');
+  return '<span style="color:#E0A62B;letter-spacing:1px">'+s+'</span>';
+}
+function reviewRowHTML(c){
+  const parts = [];
+  if(c.sqRating!=null) parts.push(starBar(c.sqRating)+' <b>'+Number(c.sqRating).toFixed(1)+'</b> <span style="color:var(--ink3)">SolarQuotes</span>');
+  if(c.gRating!=null) parts.push(starBar(c.gRating)+' <b>'+Number(c.gRating).toFixed(1)+'</b> <span style="color:var(--ink3)">Google</span>');
+  const link = c.sqUrl? extLink(c.sqUrl, 'SolarQuotes page') : '';
+  if(!parts.length && !link) return '';
+  return '<div class="kv-row"><dt>Reviews</dt><dd>'+parts.join('<span style="color:var(--line);margin:0 7px">|</span>')+(parts.length&&link?'<span style="color:var(--line);margin:0 7px">|</span>':'')+link+'</dd></div>';
 }
 const CAT_COLOR = { HQ:'#0B5754', Showroom:'#7A4E9E', Warehouse:'#8C99A3', 'Sales office':'#3E7FA8' };
 function partnerBadge(l){
@@ -1672,9 +1700,12 @@ function viewClients(){
   if(state.clientSeg===undefined) state.clientSeg='all';
   if(state.clientState===undefined) state.clientState='all';
   if(state.clientSeg==='Distributor') state.clientSeg='all';
+  if(state.clientBrand===undefined) state.clientBrand='all';
+  if(state.clientTier===undefined) state.clientTier='all';
   const st=state.clientStatus, seg=state.clientSeg, stt=state.clientState, disp=!!state.clientDisp, q=(state.search||'').trim().toLowerCase();
+  const bfl=state.clientBrand, tfl=state.clientTier;
   const isDist = c=> c.segment==='Distributor';
-  const hay = c=> (c.company+' '+c.city+' '+c.country+' '+c.segment+' '+(c.partner||'')+' '+(c.tags||[]).join(' ')+' '+brandList(c).join(' ')+' '+(c.website||'')+' '+((c.servicePC||[]).join(' '))+' '+(c.linkedin||'')+' '+(c.facebook||'')+' '+(c.instagram||'')+' '+(c.youtube||'')+' '+allAddrsOf(c).map(a=>addrCats(a).concat([a.label,a.addr,a.city,a.state,a.postcode,a.phone]).filter(Boolean).join(' ')).join(' ')+' '+(DB.contacts.filter(p=>p.cid===c.id).map(p=>[p.name,p.title,p.email,p.linkedin||''].join(' ')).join(' '))).toLowerCase();
+  const hay = c=> (c.company+' '+c.city+' '+c.country+' '+c.segment+' '+(c.partner||'')+' '+(c.tags||[]).join(' ')+' '+brandList(c).join(' ')+' '+brandPartnersOf(c).map(p=>p.level+' '+p.brand).join(' ')+' '+(c.sqUrl||'')+' '+(c.sqRating==null?'':c.sqRating)+' '+(c.gRating==null?'':c.gRating)+' '+(c.website||'')+' '+((c.servicePC||[]).join(' '))+' '+(c.linkedin||'')+' '+(c.facebook||'')+' '+(c.instagram||'')+' '+(c.youtube||'')+' '+allAddrsOf(c).map(a=>addrCats(a).concat([a.label,a.addr,a.city,a.state,a.postcode,a.phone]).filter(Boolean).join(' ')).join(' ')+' '+(DB.contacts.filter(p=>p.cid===c.id).map(p=>[p.name,p.title,p.email,p.linkedin||''].join(' ')).join(' '))).toLowerCase();
 
   let list = DB.customers.slice().filter(c=> !isDist(c));
   if(st!=='All') list = list.filter(c=>c.status===st);
@@ -1682,6 +1713,9 @@ function viewClients(){
   if(stt==='__none') list = list.filter(c=>!c.state);
   else if(stt!=='all') list = list.filter(c=>c.state===stt);
   if(disp) list = list.filter(hasShowroomDisplay);
+  if(bfl!=='all') list = list.filter(c=> (c.brands||[]).some(x=>String(x).toLowerCase()===bfl.toLowerCase()) || brandPartnersOf(c).some(p=>p.brand.toLowerCase()===bfl.toLowerCase()));
+  if(tfl==='any') list = list.filter(c=> brandPartnersOf(c).length);
+  else if(tfl!=='all') list = list.filter(c=> brandPartnersOf(c).some(p=>p.level===tfl));
   if(q) list = list.filter(c=> hay(c).includes(q));
   list = sortClients(list);
 
@@ -1706,6 +1740,8 @@ function viewClients(){
     '<select class="sel" data-role="segFilter" aria-label="Segment"><option value="all">All segments</option>'+
       segs.map(s=>'<option value="'+esc(s)+'"'+(seg===s?' selected':'')+'>'+esc(s)+'</option>').join('')+'</select>'+
     '<select class="sel" data-role="stateFilter" aria-label="State">'+stateOptions(stt)+'</select>'+
+    '<select class="sel" data-role="brandFilter" aria-label="Brand"><option value="all">All brands</option>'+allBrands().map(b=>'<option value="'+esc(b)+'"'+(bfl===b?' selected':'')+'>'+esc(b)+'</option>').join('')+'</select>'+
+    '<select class="sel" data-role="tierFilter" aria-label="Brand partnership"><option value="all">Any partnership</option><option value="any"'+(tfl==='any'?' selected':'')+'>Has a partnership</option>'+BRAND_TIERS.map(l=>'<option value="'+esc(l)+'"'+(tfl===l?' selected':'')+'>'+esc(l)+' partner</option>').join('')+'</select>'+
     '<label class="gsearch" style="display:flex;width:100%;max-width:260px;height:32px">'+
       '<input id="clientSearch" data-role="clientSearch" type="search" placeholder="Filter by name, city, contact" value="'+esc(state.search||'')+'" autocomplete="off">'+
     '</label>'+
@@ -1793,6 +1829,7 @@ function viewProfile(id){
         '<div class="card-b"><div class="kv">'+
           kv('Company size', c.size? SIZE_LABEL[c.size] : 'Not set')+
           brandRowHTML(c)+
+          reviewRowHTML(c)+
           kv('Partner level', c.partner? partnerBadge(c.partner) : 'Not set')+
           (c.segment==='Installer'
             ? kv('Preferred distributor', (function(){
@@ -2581,6 +2618,15 @@ function viewData(){
       '<div class="field" style="max-width:220px;margin:0"><label for="curSel">Currency used on all totals</label>'+
       '<select class="inp" id="curSel" data-role="currency">'+['AUD','USD','EUR','GBP','CNY','SEK'].map(c=>'<option value="'+c+'"'+(DB.settings.currency===c?' selected':'')+'>'+c+'</option>').join('')+'</select></div>'+
       '<p style="margin:9px 0 0;font-size:11.5px;color:var(--ink3)">Only changes the symbol and formatting. Amounts are not converted.</p></div></div>'+
+    '<div class="card"><div class="card-h"><h2>Brands</h2><span class="hint">'+allBrands().length+' in the picker</span></div><div class="card-b">'+
+      '<div class="bchips" style="margin-top:0">'+allBrands().map(b=>
+        '<span class="bchip on" style="cursor:default"><span class="bname">'+esc(b)+'</span>'+
+        '<button type="button" class="bstar" data-act="brandDel" data-brand="'+esc(b)+'" title="Remove from the list" style="color:#B4453C">×</button></span>').join('')+'</div>'+
+      '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center">'+
+        '<input class="inp" id="brandNew" data-role="brandNew" placeholder="New brand name" style="max-width:220px;height:34px" autocomplete="off">'+
+        '<button type="button" class="btn btn-sm" data-act="brandAdd">Add brand</button>'+
+      '</div>'+
+      '<p style="margin:9px 0 0;font-size:11.5px;color:var(--ink3);line-height:1.5">This list feeds the client brand picker, the brand filter on Clients and the partnership picker. Removing a brand hides it from new records — companies already ticked keep the name.</p></div></div>'+
     '<div class="card"><div class="card-h"><h2>Tool name &amp; logo</h2><span class="hint">header + browser tab</span></div><div class="card-b">'+
       '<div class="field" style="margin:0 0 12px"><label for="appNameInp">Name of this tool</label>'+
         '<input class="inp" id="appNameInp" data-role="appName" value="'+esc(appName())+'" placeholder="'+esc(DEFAULT_APP_NAME)+'" maxlength="40">'+
@@ -2876,11 +2922,39 @@ function brandChipsSync(scope){
     if(star && star.classList) star.classList.toggle('on', !!(m && m.checked));
   });
 }
+function partnerChipsHTML(list){
+  if(!list || !list.length) return '<span style="font-size:11.5px;color:var(--ink3)">No partnerships recorded yet.</span>';
+  return list.map(p=>'<span class="bchip on" style="cursor:default"><span class="bname">'+esc(p.level)+' '+esc(p.brand)+'</span>'+
+    '<button type="button" class="bstar" data-act="bpDel" data-brand="'+esc(p.brand)+'" title="Remove this partnership" style="color:#B4453C">×</button></span>').join('');
+}
+function partnersFormHTML(c){
+  const list = brandPartnersOf(c);
+  return '<div class="field" style="margin-top:12px"><label>Brand partnerships <span style="font-weight:400;font-size:11px;color:var(--ink3)">e.g. Premium Tesla partner</span></label>'+
+    '<div id="bpList" class="bchips" style="margin-top:0">'+partnerChipsHTML(list)+'</div>'+
+    '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">'+
+      '<select class="sel" id="bpBrand" style="height:34px">'+allBrands().map(b=>'<option value="'+esc(b)+'">'+esc(b)+'</option>').join('')+'</select>'+
+      '<select class="sel" id="bpLevel" style="height:34px">'+BRAND_TIERS.map(l=>'<option value="'+esc(l)+'">'+esc(l)+'</option>').join('')+'</select>'+
+      '<button type="button" class="btn btn-sm" data-act="bpAdd">Add partnership</button>'+
+    '</div>'+
+    '<input type="hidden" name="brandPartners" id="bpHidden" value="'+esc(JSON.stringify(list))+'">'+
+    '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Adding a partnership also ticks that brand. Search and filter on it from the Clients list.</div>'+
+  '</div>';
+}
+function bpRead(){
+  const box = document.getElementById('bpHidden');
+  try{ return JSON.parse((box && box.value) || '[]'); }catch(e){ return []; }
+}
+function bpWrite(list){
+  const box = document.getElementById('bpHidden');
+  if(box) box.value = JSON.stringify(list);
+  const view = document.getElementById('bpList');
+  if(view) view.innerHTML = partnerChipsHTML(list);
+}
 function brandPicker(c){
   const used = brandList(c), mains = mainBrands(c);
   return '<div class="field"><label>Brands they install <span style="font-weight:400;font-size:11px;color:var(--ink3)">click a brand to select it — ★ marks up to two main brands</span></label>'+
     '<div class="bchips">'+
-      BRANDS.map(b=>{
+      allBrands().map(b=>{
         const u = used.indexOf(b)>-1, m = mains.indexOf(b)>-1;
         return '<div class="bchip'+(u?' on':'')+'" data-act="brandToggle" data-brand="'+esc(b)+'" title="Click to '+(u?'remove':'add')+' '+esc(b)+'">'+
           '<input type="checkbox" name="brands" value="'+esc(b)+'"'+(u?' checked':'')+' tabindex="-1" aria-label="'+esc(b)+' in use">'+
@@ -2928,6 +3002,7 @@ function formClient(c){
     '</select><div style="font-size:11px;color:var(--ink3);margin-top:3px">Colours the pin on the map.</div></div>'+
     '<div id="distBlock">'+distFields(c)+'</div>'+
     brandPicker(c)+
+    partnersFormHTML(c)+
     '<div class="frow three">'+
       '<div class="field"><label for="cf_ci">City</label><input class="inp" id="cf_ci" name="city" value="'+esc(c.city||'')+'"></div>'+
       '<div class="field"><label for="cf_co2">Country</label>'+countryControl(c.country || (c.id? '' : 'Australia'))+'</div>'+
@@ -2947,6 +3022,11 @@ function formClient(c){
       '<div class="field"><label for="cf_yt">YouTube</label><input class="inp" id="cf_yt" name="youtube" value="'+esc(c.youtube||'')+'" placeholder="@solarbright or channel/UC..."></div>'+
     '</div>'+
     '<div class="field"><label for="cf_bill">Billing address</label><input class="inp" id="cf_bill" name="billing" value="'+esc(c.billing||'')+'"></div>'+
+    '<div class="field"><label for="cf_sq">SolarQuotes page</label><input class="inp" id="cf_sq" name="sqUrl" value="'+esc(c.sqUrl||'')+'" placeholder="https://www.solarquotes.com.au/installer-review/…"></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="cf_sqr">SolarQuotes rating (out of 5)</label><input class="inp" id="cf_sqr" name="sqRating" inputmode="decimal" value="'+esc(c.sqRating==null?'':String(c.sqRating))+'" placeholder="4.9"></div>'+
+      '<div class="field"><label for="cf_gr">Google review rating (out of 5)</label><input class="inp" id="cf_gr" name="gRating" inputmode="decimal" value="'+esc(c.gRating==null?'':String(c.gRating))+'" placeholder="4.6"></div>'+
+    '</div>'+
     /* the billing address is the company's main location — categorise it here instead of adding it twice */
     (function(){
       const picked = c.id? mainCats(c) : ['HQ'];
@@ -3159,6 +3239,43 @@ function onClick(e){
   if(act==='closeModal'){ closeModal(); return; }
   if(act==='pickLogo'){ const f=document.getElementById('logoFile'); if(f) f.click(); return; }
   if(act==='clearLogo'){ setLogo(''); return; }
+  if(act==='brandAdd'){
+    const box = document.getElementById('brandNew');
+    const name = String((box && box.value) || '').replace(/\s+/g,' ').trim();
+    if(!name){ toast('Type a brand name first'); return; }
+    const list = allBrands().slice();
+    if(list.some(b=>b.toLowerCase()===name.toLowerCase())){ toast('That brand is already in the list'); return; }
+    list.push(name);
+    DB.settings.brands = list;
+    save(); render(); toast(name+' added');
+    return;
+  }
+  if(act==='brandDel'){
+    const list = allBrands().slice();
+    const name = el.dataset.brand;
+    if(!list.some(b=>b===name)) return;
+    if(!confirm('Remove “'+name+'” from the brand list?\n\nCompanies already ticked keep it on their record.')) return;
+    DB.settings.brands = list.filter(b=>b!==name);
+    save(); render(); toast(name+' removed');
+    return;
+  }
+  if(act==='bpAdd'){
+    const bSel = document.getElementById('bpBrand');
+    const lSel = document.getElementById('bpLevel');
+    const brand = bSel? bSel.value : '';
+    const level = lSel? lSel.value : BRAND_TIERS[0];
+    if(!brand) return;
+    const list = bpRead().filter(p=>p.brand!==brand);
+    list.push({brand:brand, level:level});
+    bpWrite(list);
+    toast(level+' '+brand+' added');
+    return;
+  }
+  if(act==='bpDel'){
+    const brand = el.dataset.brand;
+    bpWrite(bpRead().filter(p=>p.brand!==brand));
+    return;
+  }
   if(act==='brandToggle'){
     const chip = el.closest('.bchip');
     if(!chip) return;
@@ -3485,10 +3602,23 @@ function onSubmit(e){
     c.company=(v.company||'').trim(); c.city=v.city||''; c.state=(v.state==='__other'?'':v.state)||''; c.country=v.country||'';
     c.segment=v.segment||'Distributor'; c.status=v.status||'Prospect'; c.size=v.size||'';
     c.partner = (PARTNER_LEVELS.indexOf(v.partner)>-1)? v.partner : '';
-    const usedBrands = fd.getAll('brands').filter(b=>BRANDS.indexOf(b)>-1);
+    const usedBrands = fd.getAll('brands').filter(b=>allBrands().indexOf(b)>-1);
     const mainPick = fd.getAll('brandMain').filter(b=>usedBrands.indexOf(b)>-1).slice(0, BRANDS_MAIN_MAX);
-    c.brands = BRANDS.filter(b=>usedBrands.indexOf(b)>-1);
-    c.brandMain = BRANDS.filter(b=>mainPick.indexOf(b)>-1);
+    /* brand partnerships — one level per brand, and the brand counts as installed */
+    let bp = [];
+    try{ bp = JSON.parse(v.brandPartners||'[]'); }catch(err){ bp = []; }
+    c.brandPartners = (Array.isArray(bp)? bp : []).filter(p=>p && p.brand && p.level && allBrands().indexOf(p.brand)>-1)
+      .map(p=>({brand:p.brand, level:p.level}));
+    const bpBrands = c.brandPartners.map(p=>p.brand);
+    bpBrands.forEach(b=>{ if(usedBrands.indexOf(b)<0) usedBrands.push(b); });
+    c.brands = allBrands().filter(b=>usedBrands.indexOf(b)>-1);
+    c.brandMain = allBrands().filter(b=>mainPick.indexOf(b)>-1);
+    /* ratings stay numbers or disappear */
+    const rate = x=>{ const n = parseFloat(String(x||'').replace(',','.')); return (isFinite(n) && n>=0 && n<=5)? Math.round(n*10)/10 : null; };
+    c.sqUrl = String(v.sqUrl||'').trim();
+    const sqr = rate(v.sqRating), gr = rate(v.gRating);
+    if(sqr==null) delete c.sqRating; else c.sqRating = sqr;
+    if(gr==null) delete c.gRating; else c.gRating = gr;
     c.prefDist = (v.segment==='Installer') ? fd.getAll('prefDist').filter(Boolean) : [];
     c.bdmId = (v.segment==='Installer') ? (v.bdmId||'') : '';
     c.email=v.email||''; c.phone=v.phone||''; c.website=(v.website||'').trim();
@@ -3773,6 +3903,8 @@ function onChange(e){
   }
   if(role==='segFilter'){ state.clientSeg = e.target.value; render(); return; }
   if(role==='stateFilter'){ state.clientState = e.target.value; render(); return; }
+  if(role==='brandFilter'){ state.clientBrand = e.target.value; render(); return; }
+  if(role==='tierFilter'){ state.clientTier = e.target.value; render(); return; }
   if(role==='actCust'){ state.actCust = e.target.value; render(); return; }
   if(role==='actType'){ state.actType = e.target.value; render(); return; }
   if(role==='repCust'){ state.report.cust = e.target.value; render(); return; }
@@ -5117,7 +5249,7 @@ function importJSONFile(file){
   reader.readAsText(file);
 }
 function exportClientsCSV(){
-  const head = ['Client','Country','City','State','Segment','Status','Partner level','Company size','Billing address','Shipping address','Locations','Dummy units','Service postcodes','State coverage','Brands','Main brands','Email','Phone','Website','LinkedIn','Facebook','Instagram','YouTube','Industry','Payment terms','Client currency','Tags','Notes','Contact','Title','Role','Contact email','Contact phone','Contact mobile','Contact LinkedIn','Primary'];
+  const head = ['Client','Country','City','State','Segment','Status','Partner level','Company size','Billing address','Shipping address','Locations','Dummy units','Service postcodes','State coverage','Brands','Main brands','Brand partnerships','SolarQuotes page','SolarQuotes rating','Google rating','Email','Phone','Website','LinkedIn','Facebook','Instagram','YouTube','Industry','Payment terms','Client currency','Tags','Notes','Contact','Title','Role','Contact email','Contact phone','Contact mobile','Contact LinkedIn','Primary'];
   const rows = [head.map(csvCell).join(',')];
   DB.customers.slice().sort((a,b)=>a.company.localeCompare(b.company)).forEach(c=>{
     const ps = DB.contacts.filter(p=>p.cid===c.id);
@@ -5125,7 +5257,7 @@ function exportClientsCSV(){
     const units = allAddrsOf(c).filter(hasDummy).map(a=>dummyText(a)+' @ '+[a.main?'Main address':a.label,a.city].filter(Boolean).join(' ')).join(' | ');
     const svc = servicePCsOf(c).map(x=>x.pc).filter((v,i,a)=> a.indexOf(v)===i).join('; ');
     const svcScope = serviceScopeText(c);
-    const base = [c.company,c.country,c.city,c.state||'',c.segment,c.status,c.partner||'',SIZE_LABEL[c.size]||'',c.billing,c.shipping,locs,units,svc,svcScope,brandList(c).join('; '),mainBrands(c).join('; '),c.email,c.phone,c.website,c.linkedin||'',c.facebook||'',c.instagram||'',c.youtube||'',c.industry,c.terms,c.currency,(c.tags||[]).join('; '),c.notes];
+    const base = [c.company,c.country,c.city,c.state||'',c.segment,c.status,c.partner||'',SIZE_LABEL[c.size]||'',c.billing,c.shipping,locs,units,svc,svcScope,brandList(c).join('; '),mainBrands(c).join('; '),brandPartnersOf(c).map(p=>p.level+' '+p.brand).join('; '),c.sqUrl||'',(c.sqRating==null?'':c.sqRating),(c.gRating==null?'':c.gRating),c.email,c.phone,c.website,c.linkedin||'',c.facebook||'',c.instagram||'',c.youtube||'',c.industry,c.terms,c.currency,(c.tags||[]).join('; '),c.notes];
     if(!ps.length){
       rows.push(base.concat(['','','','','','','']).map(csvCell).join(','));
     } else {
