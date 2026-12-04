@@ -1226,7 +1226,7 @@ function render(){
   else if(parts[0]==='clients') html = viewClients();
   else if(parts[0]==='leads') html = viewLeads();
   else if(parts[0]==='lead') html = viewLead(parts[1]);
-  else if(parts[0]==='mail') html = parts[1]? viewMailJob(mailJobById(parts[1])) : viewMailList();
+  else if(parts[0]==='mail') html = (parts[1]==='groups')? (parts[2]? viewGroup(parts[2]) : viewGroups()) : (parts[1]? viewMailJob(mailJobById(parts[1])) : viewMailList());
   else if(parts[0]==='map') html = viewMap(parts[1]);
   else if(parts[0]==='activity') html = viewActivity();
   else if(parts[0]==='reminders') html = viewReminders();
@@ -3078,6 +3078,11 @@ function onClick(e){
 
   /* ---- mail ---- */
   if(act==='mailNew'){ createMailJob(); return; }
+  if(act==='groupNew'){ createGroup(); return; }
+  if(act==='groupOpen'){ state.groupQ=''; location.hash = '#/mail/groups/'+id; render(); return; }
+  if(act==='groupDel'){ deleteGroup(id); return; }
+  if(act==='groupAdd'){ addToGroup(id, el.dataset.pid); return; }
+  if(act==='groupRemove'){ removeFromGroup(id, el.dataset.pid); return; }
   if(act==='mailJob'){ location.hash = '#/mail/'+id; render(); return; }
   if(act==='mailDelJob'){ mailDeleteJob(id); return; }
   if(act==='mailMake'){ createMailRows(); return; }
@@ -3671,6 +3676,18 @@ let searchDebounce = null;
 function onInput(e){
   if(modalOpen) queueDraft();
   const role = e.target.dataset.role;
+  if(role==='groupName'){ const g = groupById(e.target.dataset.id); if(g){ const n=String(e.target.value||'').replace(/\s+/g,' ').trim(); if(n) g.name=n; clearTimeout(searchDebounce); searchDebounce=setTimeout(()=>save(),500); } return; }
+  if(role==='groupSearch'){
+    state.groupQ = e.target.value;
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(()=>{
+      const pos = e.target.selectionStart, gid = e.target.dataset.id;
+      render();
+      const n = $('#groupSearch');
+      if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(err){} }
+    }, 180);
+    return;
+  }
   if(role==='mailJobName'){ const j=curMailJob(); if(j){ j.name = e.target.value; clearTimeout(searchDebounce); searchDebounce = setTimeout(()=>save(), 500); } return; }
   if(role==='mailSubject' || role==='mailBody' || role==='mailGroupName'){
     const j = curMailJob();
@@ -4561,7 +4578,7 @@ function mailGroupsHTML(){
     const n = groupMembers(g).filter(p=>contactEmail(p)).length;
     return '<span class="ml-chip"><b>'+esc(g.name)+'</b> '+n+
       ' <button type="button" data-act="mailGroupApply" data-id="'+g.id+'" title="Add these contacts">+</button>'+
-      '<button type="button" data-act="mailGroupDel" data-id="'+g.id+'" title="Delete group">×</button></span>';
+      '<button type="button" data-act="groupOpen" data-id="'+g.id+'" title="Manage this group — add or remove people">⋯</button></span>';
   }).join('')+'</div>';
 }
 
@@ -4571,7 +4588,7 @@ function viewMailList(){
   const open = jobs.filter(j=>mailJobStats(j).left>0).length;
 
   return '<div class="pg-head"><div><h1>Mail</h1><p class="sub">Each mail is its own email — one body, individual greetings, one activity per company. Nothing is sent from here; you open each email in Outlook and press Send.</p></div>'+
-    '<div class="pg-actions"><button type="button" class="btn btn-p" data-act="mailNew">New mail</button></div></div>'+
+    '<div class="pg-actions"><a class="btn" href="#/mail/groups">Contact groups</a><button type="button" class="btn btn-p" data-act="mailNew">New mail</button></div></div>'+
 
   (jobs.length?
     '<div class="card"><div class="card-h"><h2>Mails</h2><span class="hint">'+jobs.length+' total · '+open+' still to send</span></div>'+
@@ -4699,6 +4716,118 @@ function viewMailJob(j){
     '<span style="font-size:11.5px;color:var(--ink3);flex:1;min-width:200px">Generating creates one frozen email per ticked contact and logs an “Email” activity on each company. Already-sent emails are left alone.</span>'+
   '</div></div>';
 }
+
+/* ---------- contact groups ---------- */
+function viewGroups(){
+  const gs = DB.groups || [];
+  const rows = gs.map(g=>{
+    const mem = groupMembers(g);
+    const withMail = mem.filter(p=>contactEmail(p)).length;
+    return '<div class="ml-job" data-act="groupOpen" data-id="'+g.id+'">'+
+      '<div class="ml-job-main"><b>'+esc(g.name)+'</b>'+
+        '<span class="sub2">'+mem.slice(0,3).map(p=>esc(p.name||'')).join(', ')+(mem.length>3? ' +'+(mem.length-3)+' more':'')+'</span></div>'+
+      '<div class="ml-job-meta">'+mem.length+' contact'+(mem.length===1?'':'s')+' · '+withMail+' with an email</div>'+
+      '<div class="ml-job-acts">'+
+        '<button type="button" class="btn btn-sm" data-act="groupOpen" data-id="'+g.id+'">Manage</button>'+
+        '<button type="button" class="btn btn-sm btn-d" data-act="groupDel" data-id="'+g.id+'">Delete</button>'+
+      '</div></div>';
+  }).join('');
+
+  return '<div style="margin-bottom:10px"><a class="btn btn-sm" href="#/mail">← All mails</a></div>'+
+    '<div class="pg-head"><div><h1>Contact groups</h1><p class="sub">Reusable lists for mailings — add or remove people any time without rebuilding the group.</p></div>'+
+      '<div class="pg-actions"><button type="button" class="btn btn-p" data-act="groupNew">New group</button></div></div>'+
+    '<div class="card">'+(gs.length?
+      '<div class="card-h"><h2>Groups</h2><span class="hint">'+gs.length+' group'+(gs.length===1?'':'s')+'</span></div><div class="card-b tight">'+rows+'</div>':
+      '<div class="card-b">'+emptyBox('No groups yet','Create a group once, then add or remove contacts as your list changes.')+'</div>')+'</div>';
+}
+
+function viewGroup(id){
+  const g = groupById(id);
+  if(!g) return emptyBox('Group not found','It may have been deleted.')+'<div style="margin-top:11px"><a class="btn" href="#/mail/groups">All groups</a></div>';
+  const mem = groupMembers(g);
+  const q = String(state.groupQ||'').toLowerCase().trim();
+  const inGroup = {};
+  (g.pids||[]).forEach(pid=>{ inGroup[pid]=1; });
+  const candidates = DB.contacts.filter(p=>!inGroup[p.id]).filter(p=>{
+    if(!q) return true;
+    const c = byId.c(p.cid) || {};
+    return ((p.name||'')+' '+(p.email||'')+' '+(p.title||'')+' '+(c.company||'')).toLowerCase().indexOf(q)>-1;
+  }).sort((a,b)=>{
+    const ca=(byId.c(a.cid)||{}).company||'', cb=(byId.c(b.cid)||{}).company||'';
+    return ca.localeCompare(cb) || String(a.name||'').localeCompare(String(b.name||''));
+  });
+
+  return '<div style="margin-bottom:10px"><a class="btn btn-sm" href="#/mail/groups">← All groups</a></div>'+
+    '<div class="pg-head"><div><h1>'+esc(g.name)+'</h1><p class="sub">'+mem.length+' contact'+(mem.length===1?'':'s')+' · changes save as you go</p></div>'+
+      '<div class="pg-actions"><button type="button" class="btn btn-d" data-act="groupDel" data-id="'+g.id+'">Delete group</button></div></div>'+
+
+    '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Group</h2><span class="hint">rename it without losing the members</span></div><div class="card-b">'+
+      '<div class="field" style="margin:0"><label for="groupNameIn">Group name</label>'+
+        '<input class="inp" id="groupNameIn" data-role="groupName" value="'+esc(g.name||'')+'" maxlength="60" data-id="'+g.id+'" placeholder="e.g. Managers"></div>'+
+    '</div></div>'+
+
+    '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>In this group</h2><span class="hint">'+mem.length+' contact'+(mem.length===1?'':'s')+'</span></div><div class="card-b" style="padding:6px 13px">'+
+      (mem.length? mem.map(p=>{
+        const c = byId.c(p.cid)||{};
+        return '<div class="ml-batch">'+
+          '<div class="ml-who"><b>'+esc(p.name||'—')+'</b><span class="sub2">'+esc(c.company||'')+(c.company?' · ':'')+esc(p.title||'')+'</span></div>'+
+          '<div class="ml-prev">'+(contactEmail(p)? esc(contactEmail(p)) : '<span style="color:#B4453C">no email</span>')+'</div>'+
+          '<div class="ml-acts"><button type="button" class="btn btn-sm btn-d" data-act="groupRemove" data-id="'+g.id+'" data-pid="'+p.id+'">Remove</button></div>'+
+        '</div>';
+      }).join('') : '<div style="padding:6px 0">'+emptyBox('Nobody in this group yet','Add contacts from the list below.')+'</div>')+
+    '</div></div>'+
+
+    '<div class="card"><div class="card-h"><h2>Add contacts</h2><span class="hint">'+candidates.length+' available</span></div><div class="card-b">'+
+      '<div class="field" style="margin:0 0 10px"><label for="groupSearch">Find a contact</label>'+
+        '<input class="inp" id="groupSearch" data-role="groupSearch" value="'+esc(state.groupQ||'')+'" data-id="'+g.id+'" placeholder="Name, company or email" autocomplete="off"></div>'+
+      (candidates.length? '<div class="ml-list">'+candidates.map(p=>{
+        const c = byId.c(p.cid)||{};
+        return '<div class="ml-row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto">'+
+          '<span class="ml-nm">'+esc(p.name||'—')+'<span class="sub2" style="display:block">'+esc(c.company||'')+'</span></span>'+
+          '<span class="ml-em">'+(contactEmail(p)? esc(contactEmail(p)) : '<span style="color:#B4453C">no email</span>')+'</span>'+
+          '<button type="button" class="btn btn-sm" data-act="groupAdd" data-id="'+g.id+'" data-pid="'+p.id+'">Add</button>'+
+        '</div>';
+      }).join('')+'</div>' : '<div class="dnote">'+(DB.contacts.length? 'Every contact is already in this group.' : 'No contacts exist yet.')+'</div>')+
+    '</div></div>';
+}
+
+function createGroup(){
+  DB.groups = DB.groups || [];
+  const g = {id:uid('g'), name:'New group', pids:[], createdAt:todayISO()};
+  DB.groups.push(g);
+  state.groupQ = '';
+  save();
+  location.hash = '#/mail/groups/'+g.id;
+  render();
+}
+function deleteGroup(id){
+  const g = groupById(id);
+  if(!g) return;
+  if(!confirm('Delete the group “'+g.name+'”? The contacts themselves stay.')) return;
+  DB.groups = (DB.groups||[]).filter(x=>x.id!==id);
+  save();
+  location.hash = '#/mail/groups';
+  render();
+  toast('Group deleted');
+}
+function addToGroup(gid, pid){
+  const g = groupById(gid);
+  if(!g) return;
+  g.pids = g.pids || [];
+  if(g.pids.indexOf(pid)===-1) g.pids.push(pid);
+  save(); render();
+  const p = contactById(pid);
+  toast((p? (p.name||'Contact') : 'Contact')+' added to “'+g.name+'”');
+}
+function removeFromGroup(gid, pid){
+  const g = groupById(gid);
+  if(!g) return;
+  g.pids = (g.pids||[]).filter(x=>x!==pid);
+  save(); render();
+  const p = contactById(pid);
+  toast((p? (p.name||'Contact') : 'Contact')+' removed');
+}
+
 
 /* ---------- actions ---------- */
 function createMailJob(){
