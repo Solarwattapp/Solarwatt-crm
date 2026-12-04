@@ -1658,6 +1658,8 @@ function distributorCard(dists){
     '</div></div>';
 }
 /* ---------- prospects vs active per state ---------- */
+/* installers only — distributors are a handful of accounts and would skew the balance */
+function isDistributor(c){ return !!c && c.segment==='Distributor'; }
 function stateBalanceData(){
   const order = ['NSW','VIC','QLD','WA','SA','TAS','ACT','NT'];
   const map = {};
@@ -1665,7 +1667,7 @@ function stateBalanceData(){
     if(!map[k]) map[k] = {st:k, active:0, prospect:0, total:0};
     return map[k];
   };
-  DB.customers.forEach(c=>{
+  DB.customers.filter(c=> !isDistributor(c)).forEach(c=>{
     const k = stateShort(c.state) || '—';
     const b = bucket(k);
     if(c.status==='Active') b.active++;
@@ -1697,7 +1699,7 @@ function stateBalanceHTML(){
     '</div>';
   }).join('');
 
-  return '<div class="card srail"><div class="card-h"><h2>By state</h2><span class="hint">'+total+' account'+(total===1?'':'s')+'</span></div>'+
+  return '<div class="card srail"><div class="card-h"><h2>By state</h2><span class="hint">'+total+' installer'+(total===1?'':'s')+' · no distributors</span></div>'+
     '<div class="card-b">'+(rows.length? body : '<div class="dnote">No clients yet.</div>')+
       '<div class="slegend"><span><i class="sdot sa"></i>Active</span><span><i class="sdot sp"></i>Prospect</span></div>'+
     '</div></div>';
