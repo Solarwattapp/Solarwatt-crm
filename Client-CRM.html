@@ -1705,6 +1705,259 @@ function stateBalanceHTML(){
     '</div></div>';
 }
 
+/* ---------- paste a researched company record straight into the CRM ---------- */
+let importPending = null;
+const IMPORT_ROLES = ['Decision maker','BDM','Installer','Operations','Admin','Finance','Logistics','Sales'];
+const IMPORT_KEYS = {
+  'company':'company','company name':'company','legal name':'company','trading name':'company','business':'company','name':'company',
+  'website':'website','web':'website','site':'website','url':'website','web address':'website',
+  'segment':'segment','type':'segment','status':'status','industry':'industry','sector':'industry',
+  'company size':'size','size':'size',
+  'billing address':'billing','address':'billing','head office':'billing','hq':'billing',
+  'city':'city','suburb':'city','town':'city','state':'state','region':'state','country':'country',
+  'phone':'phone','telephone':'phone','main phone':'phone','email':'email',
+  'linkedin':'linkedin','facebook':'facebook','instagram':'instagram','youtube':'youtube',
+  'service postcodes':'servicePC','postcodes':'servicePC','service area postcodes':'servicePC','service area':'servicePC',
+  'state coverage':'serviceStates','states covered':'serviceStates','states':'serviceStates','coverage':'serviceStates',
+  'brands installed':'brands','brands':'brands','brand':'brands',
+  'main brands':'brandMain','main brand':'brandMain',
+  'brand partnerships':'brandPartners','partnerships':'brandPartners','partner brands':'brandPartners',
+  'solarquotes page':'sqUrl','solarquotes link':'sqUrl','solarquotes':'sqUrl','solarquotes url':'sqUrl',
+  'solarquotes rating':'sqRating','solarquotes score':'sqRating','solar quotes rating':'sqRating',
+  'google rating':'gRating','google reviews':'gRating','google score':'gRating','google':'gRating',
+  'payment terms':'terms','terms':'terms','tags':'tags','notes':'notes','summary':'notes',
+  'legal entity & abn':'_legal','legal entity':'legal','abn':'abn'
+};
+const IMPORT_CONTACT_KEYS = {name:'name','full name':'name','contact name':'name',title:'title','job title':'title',role:'role',position:'role',
+  email:'email',phone:'phone','work phone':'phone',mobile:'mobile','mobile phone':'mobile',linkedin:'linkedin',primary:'primary','primary contact':'primary'};
+/* imKey leaves spaces inside words ("solar quotes page"), so match on a space-free form */
+const IMPORT_KEYS_N = {};
+Object.keys(IMPORT_KEYS).forEach(k=>{ IMPORT_KEYS_N[k.replace(/\s+/g,'')] = IMPORT_KEYS[k]; });
+const IMPORT_CONTACT_KEYS_N = {};
+Object.keys(IMPORT_CONTACT_KEYS).forEach(k=>{ IMPORT_CONTACT_KEYS_N[k.replace(/\s+/g,'')] = IMPORT_CONTACT_KEYS[k]; });
+function imCanon(k){
+  const key = String(k||'').replace(/\s+/g,'');
+  return IMPORT_KEYS_N[key] || IMPORT_CONTACT_KEYS_N[key] || '';
+}
+const AU_FULL = {NSW:'New South Wales',VIC:'Victoria',QLD:'Queensland',WA:'Western Australia',SA:'South Australia',TAS:'Tasmania',ACT:'Australian Capital Territory',NT:'Northern Territory'};
+function imKey(k){
+  return String(k||'').replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[_\-.]+/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
+}
+function imClean(v){
+  let s = String(v==null? '':v).trim();
+  s = s.replace(/^\s*[-–—•*·>]+\s*/,'').replace(/\*\*/g,'').replace(/\s+/g,' ');
+  if((s.charAt(0)==='"'&&s.slice(-1)==='"')||(s.charAt(0)==='“'&&s.slice(-1)==='”')) s = s.slice(1,-1).trim();
+  return s;
+}
+function imBlank(v){ return !v || /^(not found|none|unknown|n\/a|na|—|-|\?)$/i.test(String(v).trim()); }
+/* labels -> one flat map, so "Key: value" text and JSON both land in the same place */
+function imPairs(lines){
+  const map = {};
+  (lines||[]).forEach(l=>{
+    const m = String(l).match(/^\s*[-*•]?\s*([^:]{2,40}?)\s*[:\t]\s*(.*)$/);
+    if(!m) return;
+    const k = imKey(m[1]);
+    const v = imClean(m[2]);
+    if(!map[k]) map[k] = v;
+    const a = imCanon(k);
+    if(a && !map[a]) map[a] = v;
+  });
+  return map;
+}
+function imBlocks(txt){
+  const out = [];
+  let cur = {head:'company', lines:[]};
+  String(txt).replace(/\r/g,'').split('\n').forEach(raw=>{
+    const l = raw.trim();
+    if(/^[=\-_*#\s]{3,}$/.test(l)){ if(cur.lines.length) out.push(cur); cur = {head:'company', lines:[]}; return; }
+    if(!l) return;
+    /* "--- CONTACT ---", "Contact 2", "Notes", "Company details" all count as section headers */
+    const bare = l.replace(/^[\s#*=_-]+/,'').replace(/[\s*=_-]+$/,'').trim();
+    if(bare.indexOf(':')<0 && /^contacts?\b/i.test(bare)){ if(cur.lines.length) out.push(cur); cur = {head:'contact', lines:[]}; return; }
+    if(bare.indexOf(':')<0 && /^notes?\b|^summary$/i.test(bare)){ if(cur.lines.length) out.push(cur); cur = {head:'notes', lines:[]}; return; }
+    if(bare.indexOf(':')<0 && /^company( details| profile| info)?$/i.test(bare)){ if(cur.lines.length) out.push(cur); cur = {head:'company', lines:[]}; return; }
+    cur.lines.push(l);
+  });
+  if(cur.lines.length) out.push(cur);
+  return out;
+}
+function imBrands(v){
+  const out = [];
+  String(v||'').split(/[,;/|]+/).forEach(x=>{
+    const s = imClean(x).toLowerCase();
+    if(!s || imBlank(s)) return;
+    const hit = allBrands().filter(b=> s===b.toLowerCase() || s.indexOf(b.toLowerCase())===0)[0];
+    if(hit && out.indexOf(hit)<0) out.push(hit);
+  });
+  return out;
+}
+function imPartners(v){
+  const out = [];
+  String(v||'').split(/[;|]+/).forEach(x=>{
+    const s = imClean(x);
+    if(!s || imBlank(s)) return;
+    const low = s.toLowerCase();
+    const brand = allBrands().filter(b=> low.indexOf(b.toLowerCase())>-1).sort((a,b)=> b.length-a.length)[0];
+    const tier = allTiers().filter(t=> low.indexOf(t.toLowerCase())>-1).sort((a,b)=> b.length-a.length)[0];
+    if(brand && tier && !out.some(p=>p.brand===brand)) out.push({brand:brand, level:tier});
+  });
+  return out;
+}
+function imStates(v){
+  const out = [];
+  String(v||'').split(/[,;/|]+/).forEach(x=>{
+    const s = imClean(x);
+    if(!s || imBlank(s)) return;
+    if(/national|australia[- ]?wide|all states/i.test(s)){ AU_STATES.forEach(k=>{ if(out.indexOf(k)<0) out.push(k); }); return; }
+    AU_STATES.forEach(k=>{
+      const full = AU_FULL[k].toLowerCase();
+      if(s.toUpperCase()===k || s.toLowerCase()===full || (s.length>4 && full.indexOf(s.toLowerCase())===0)){
+        if(out.indexOf(k)<0) out.push(k);
+      }
+    });
+  });
+  return AU_STATES.filter(k=> out.indexOf(k)>-1);
+}
+function imRate(v){
+  const m = String(v||'').match(/\d+(?:\.\d+)?/);
+  if(!m) return null;
+  const n = parseFloat(m[0]);
+  return (isFinite(n) && n>=0 && n<=5)? Math.round(n*10)/10 : null;
+}
+function imSegment(v){
+  const s = imClean(v);
+  if(!s || imBlank(s)) return '';
+  if(/install/i.test(s)) return 'Installer';
+  if(/\bepc\b|engineering/i.test(s)) return 'EPC';
+  if(/distrib/i.test(s)) return 'Distributor';
+  if(/retail|shop/i.test(s)) return 'Retailer';
+  if(/wholesal/i.test(s)) return 'Wholesaler';
+  return s;
+}
+function imSize(v){
+  const s = String(v||'').trim().toLowerCase();
+  if(/^pro\b/.test(s)) return 'Pro';
+  if(/^large/.test(s)) return 'Large';
+  if(/^medium/.test(s)) return 'Medium';
+  if(/^small/.test(s)) return 'Small';
+  if(/more than 100|100\+/.test(s)) return 'Pro';
+  if(/under 20/.test(s)) return 'Small';
+  return '';
+}
+function imCompany(map){
+  const c = {}; const extra = [];
+  const val = k=> map[k]===undefined? '' : imClean(map[k]);
+  const name = val('company');
+  if(name && !imBlank(name)) c.company = name;
+  const site = val('website');
+  if(site && !imBlank(site)) c.website = site.replace(/^https?:\/\//,'').replace(/\/+$/,'');
+  const seg = imSegment(val('segment')); if(seg) c.segment = seg;
+  const status = val('status');
+  if(/active|customer|current/i.test(status)) c.status = 'Active'; else if(status) c.status = 'Prospect';
+  const ind = val('industry'); if(ind && !imBlank(ind)) c.industry = ind;
+  const size = imSize(val('company size') || val('size')); if(size) c.size = size;
+  ['billing','city','state','country','phone','email','linkedin','facebook','instagram','youtube','terms','tags','notes']
+    .forEach(k=>{ const x = val(k); if(x && !imBlank(x) && !/^https?:\/\/*$/i.test(x)) c[k] = x; });
+  if(c.state){ const st = imStates(c.state); if(st.length) c.state = st[0]; }
+  if(c.country && /^aus|^au$/i.test(c.country)) c.country = 'Australia';
+  if(c.linkedin) c.linkedin = c.linkedin.replace(/^https?:\/\/(www\.)?linkedin\.com\//i,'').replace(/\/+$/,'');
+  if(c.facebook) c.facebook = c.facebook.replace(/^https?:\/\/(www\.)?facebook\.com\//i,'').replace(/\/+$/,'');
+  if(c.instagram) c.instagram = c.instagram.replace(/^https?:\/\/(www\.)?instagram\.com\//i,'').replace(/\/+$/,'');
+  if(c.youtube) c.youtube = c.youtube.replace(/^https?:\/\/(www\.)?youtube\.com\//i,'').replace(/\/+$/,'');
+  if(c.tags) c.tags = c.tags.split(/[,;|]+/).map(x=>imClean(x)).filter(Boolean);
+  const svcPC = val('servicePC');
+  if(svcPC && !imBlank(svcPC)){ const pcs = parsePostcodes(svcPC); if(pcs.length) c.servicePC = pcs; }
+  const svcSt = imStates(val('serviceStates') || val('coverage'));
+  if(svcSt.length) c.serviceStates = svcSt;
+  const brands = imBrands(val('brands'));
+  if(brands.length) c.brands = brands;
+  const main = imBrands(val('brandMain'));
+  if(main.length) c.brandMain = main.slice(0, BRANDS_MAIN_MAX);
+  const partners = imPartners(val('brandPartners'));
+  if(partners.length) c.brandPartners = partners;
+  const sq = val('sqUrl');
+  if(sq && /solarquotes/i.test(sq)) c.sqUrl = /^https?:/i.test(sq)? sq : 'https://'+sq.replace(/^\/+/,'');
+  const sqr = imRate(val('sqRating')); if(sqr!=null) c.sqRating = sqr;
+  const gr = imRate(val('gRating')); if(gr!=null) c.gRating = gr;
+  const legal = val('_legal') || val('legal');
+  if(legal && !imBlank(legal)) extra.push('Legal entity & ABN: '+legal);
+  const abn = val('abn');
+  if(abn && !imBlank(abn) && !legal) extra.push('ABN: '+abn);
+  if(extra.length) c.notes = [c.notes||'', extra.join('\n')].filter(Boolean).join('\n');
+  return c;
+}
+function imContact(map){
+  const p = {};
+  Object.keys(IMPORT_CONTACT_KEYS).forEach(k=>{
+    if(map[k]!==undefined && !imBlank(map[k])) p[IMPORT_CONTACT_KEYS[k]] = imClean(map[k]);
+  });
+  if(p.role){ const hit = IMPORT_ROLES.filter(r=> r.toLowerCase()===String(p.role).toLowerCase())[0]; if(hit) p.role = hit; }
+  if(p.primary!=null) p.primary = /^(y|yes|true|1|primary)/i.test(String(p.primary));
+  return (p.name || p.email)? p : null;
+}
+function importParse(raw){
+  const txt = String(raw||'').trim();
+  if(!txt) return null;
+  /* JSON from a research assistant */
+  if(txt.charAt(0)==='{'){
+    let j = null;
+    try{ j = JSON.parse(txt); }catch(e){ j = null; }
+    if(j){
+      const co = j.company || j.client || j.customer || j.c || j;
+      const contacts = Array.isArray(j.contacts)? j.contacts : (Array.isArray(co.contacts)? co.contacts : []);
+      const map = {};
+      Object.keys(co||{}).forEach(k=>{
+        const key = imKey(k);
+        if(key==='contacts') return;
+        const v = co[k];
+        if(v==null) return;
+        map[key] = Array.isArray(v)? v.join(', ') : (typeof v==='object'? '' : String(v));
+        const a = imCanon(key);
+        if(a && map[a]===undefined) map[a] = map[key];
+      });
+      const c = imCompany(map);
+      const list = contacts.map(o=>{
+        const m = {}; Object.keys(o||{}).forEach(k=>{ if(o[k]!=null && typeof o[k]!=='object') m[imKey(k)] = String(o[k]); });
+        return imContact(m);
+      }).filter(Boolean);
+      return {c:c, contacts:list};
+    }
+  }
+  /* plain "Label: value" blocks, one per contact */
+  const blocks = imBlocks(txt);
+  const c = {};
+  const contacts = [];
+  blocks.forEach((b, i)=>{
+    const map = imPairs(b.lines);
+    const looksContact = Object.keys(map).some(k=> IMPORT_CONTACT_KEYS[k]!==undefined) && !map.company;
+    if(b.head==='contact' || (i>0 && looksContact)){
+      const p = imContact(map);
+      if(p) contacts.push(p);
+    } else if(b.head==='notes'){
+      const n = imPairs(b.lines);
+      const bits = [];
+      [n.notes, n.summary].forEach(x=>{ if(x && !imBlank(x)) bits.push(x); });
+      const lg = n['_legal'] || n.legal;
+      if(lg && !imBlank(lg)) bits.push('Legal entity & ABN: '+lg);
+      else if(n.abn && !imBlank(n.abn)) bits.push('ABN: '+n.abn);
+      if(bits.length) c.notes = bits.join('\n');
+    } else {
+      Object.assign(c, imCompany(map));
+    }
+  });
+  return {c:c, contacts:contacts};
+}
+function importModalHTML(){
+  return '<div style="font-size:12.5px;color:var(--ink3);line-height:1.55;margin-bottom:10px">'+
+      'Paste what the research chat gave you — the plain <b>Label: value</b> text or its JSON. Anything it recognises opens in the New client form for you to check, edit and save. Contacts come in with the company.'+
+    '</div>'+
+    '<textarea class="inp" id="imText" rows="13" spellcheck="false" style="width:100%;height:auto;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.55" placeholder="Company name: Sunline Solar Pty Ltd&#10;Website: sunlinesolar.com.au&#10;Phone: (07) 3123 4567&#10;Email: hello@sunlinesolar.com.au&#10;…&#10;--- CONTACT ---&#10;Name: Jane Doe&#10;Title: Director"></textarea>'+
+    '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">'+
+      '<button type="button" class="btn" data-act="importPaste">Paste from clipboard</button>'+
+      '<button type="button" class="btn btn-p" data-act="importGo">Create company</button>'+
+    '</div>';
+}
+
 function viewClients(){
   if(state.clientStatus===undefined) state.clientStatus='All';
   if(state.clientSeg===undefined) state.clientSeg='all';
@@ -1742,7 +1995,7 @@ function viewClients(){
 
   const main = ''+
   '<div class="pg-head"><div><h1>Clients</h1><p class="sub">'+list.length+' of '+DB.customers.length+' accounts · '+DB.contacts.length+' contacts on file</p></div>'+
-    '<div class="pg-actions"><button class="btn btn-p" data-act="newClient">New client</button><button class="btn" data-act="quicklog">Log activity</button></div></div>'+
+    '<div class="pg-actions"><button class="btn btn-p" data-act="newClient">New client</button><button class="btn" data-act="importCompany">Paste company</button><button class="btn" data-act="quicklog">Log activity</button></div></div>'+
 
   '<div class="filterbar">'+
     statuses.map(s=>'<button class="fbtn" data-act="filterStatus" data-v="'+s+'"'+(st===s?' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+s+'</button>').join('')+
@@ -3492,7 +3745,27 @@ function onClick(e){
       save(); closeModal(); clearDraft(); render(); toast('Location deleted');
       break;
     }
-    case 'newClient': modal('New client', formClient(null)); break;
+    case 'newClient': importPending = null; modal('New client', formClient(null)); break;
+    case 'importCompany': importPending = null; modal('Paste a company', importModalHTML(), {focus:false}); break;
+    case 'importPaste': {
+      const ta = document.getElementById('imText');
+      if(!(navigator.clipboard && navigator.clipboard.readText)){ toast('Press Ctrl+V in the box instead'); break; }
+      navigator.clipboard.readText().then(t=>{ if(ta) ta.value = String(t||''); }).catch(()=>{ toast('Press Ctrl+V in the box instead'); });
+      break;
+    }
+    case 'importGo': {
+      const ta = document.getElementById('imText');
+      const res = importParse(ta? ta.value : '');
+      if(!res || !res.c.company){ toast('Nothing recognised — the text needs at least a company name'); break; }
+      const dup = DB.customers.filter(x=> String(x.company||'').toLowerCase()===res.c.company.toLowerCase())[0];
+      if(dup && !confirm('“'+res.c.company+'” is already on file.\n\nOpen the pasted version anyway?')) break;
+      closeModal(true);
+      importPending = res.contacts;
+      modal('New client — check the paste', formClient(res.c));
+      const n = Object.keys(res.c).filter(k=>k!=='notes').length;
+      toast(n+' field'+(n===1?'':'s')+' picked up'+(res.contacts.length? ' · '+res.contacts.length+' contact'+(res.contacts.length===1?'':'s') : ''));
+      break;
+    }
     case 'editClient': { const c=byId.c(id); if(c) modal('Edit client', formClient(c)); break; }
     case 'newContact': modal('Add contact', formContact(el.dataset.cid, null)); break;
     case 'editContact': { const p=byId.p(id); if(p) modal('Edit contact', formContact(p.cid, p)); break; }
@@ -3636,6 +3909,8 @@ function onSubmit(e){
 
   if(kind==='client'){
     if(!(v.company||'').trim()){ toast('Company name is required'); return; }
+    const impContacts = editing? [] : (importPending || []);
+    importPending = null;
     let c = editing? byId.c(editing) : null;
     if(!c){ c = {id:uid('c'), created:todayISO()}; DB.customers.push(c); }
     c.company=(v.company||'').trim(); c.city=v.city||''; c.state=(v.state==='__other'?'':v.state)||''; c.country=v.country||'';
@@ -3701,8 +3976,16 @@ function onSubmit(e){
     }
     c.terms=v.terms||''; c.currency=v.currency||'AUD'; c.notes=v.notes||'';
     c.tags=(v.tags||'').split(',').map(s=>s.trim()).filter(Boolean);
+    /* contacts that came in with the paste */
+    impContacts.forEach((p, i)=>{
+      if(!p || !p.name) return;
+      DB.contacts.push({id:uid('p'), cid:c.id, name:p.name, title:p.title||'', role:p.role||'',
+        email:p.email||'', phone:p.phone||'', mobile:p.mobile||'', linkedin:p.linkedin||'',
+        primary: (i===0)? true : !!p.primary});
+    });
     save(); clearDraft(); closeModal(); render();
-    toast(hqMoved? (editing? 'Client updated — HQ is now the main address':'Client created — HQ is the main address') : (editing? 'Client updated':'Client created'));
+    const impN = impContacts.filter(p=>p && p.name).length;
+    toast(hqMoved? (editing? 'Client updated — HQ is now the main address':'Client created — HQ is the main address') : (editing? 'Client updated':'Client created') + (impN? ' · '+impN+' contact'+(impN===1?'':'s')+' added':''));
     return;
   }
 
