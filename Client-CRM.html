@@ -135,6 +135,29 @@ input,select,textarea{font:inherit;color:inherit}
 .bchip .bstar{border:0;background:none;color:#CBD2D3;font-size:13px;line-height:1;padding:2px 5px;cursor:pointer;border-radius:999px}
 .bchip .bstar:hover{background:#F3EEDC;color:#B99323}
 .bchip .bstar.on{color:#D9A400}
+/* prospects vs active per state, beside the client table */
+.clients-wrap{display:grid;grid-template-columns:minmax(0,1fr) 274px;gap:14px;align-items:start}
+.clients-main{min-width:0}
+.srail{position:sticky;top:12px}
+.sblk{margin:0 0 9px}
+.sblk:last-of-type{margin-bottom:4px}
+.srow{display:grid;grid-template-columns:40px minmax(0,1fr) 26px;gap:8px;align-items:center}
+.snm{font-family:var(--m);font-size:11px;letter-spacing:.03em;color:var(--ink2)}
+.sbar{display:flex;height:9px;border-radius:4px;background:#EDF1F1;overflow:hidden}
+.sbar i{display:block;height:100%}
+.sbar .sa{background:var(--teal)}
+.sbar .sp{background:#E0A62B}
+.stot{font-family:var(--m);font-size:11.5px;color:var(--ink2);text-align:right}
+.ssub{font-size:10.5px;color:var(--ink3);margin:2px 0 0 48px;line-height:1.35}
+.slegend{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding-top:8px;margin-top:6px;font-size:10.8px;color:var(--ink3)}
+.slegend span{display:inline-flex;align-items:center;gap:5px}
+.sdot{width:7px;height:7px;border-radius:2px;display:inline-block}
+.sdot.sa{background:var(--teal)}
+.sdot.sp{background:#E0A62B}
+@media(max-width:1180px){
+  .clients-wrap{grid-template-columns:minmax(0,1fr)}
+  .srail{position:static;order:2}
+}
 .loc-dummy{display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:11px;color:#7A4E9E;background:#F4F0F8;border-radius:4px;padding:2px 7px}
 /* ===== 5. TABLES ===== */
 .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -1598,6 +1621,52 @@ function distributorCard(dists){
       }).join('') : emptyBox('No distributors match','Clear the status, state or search filters to see them.'))+
     '</div></div>';
 }
+/* ---------- prospects vs active per state ---------- */
+function stateBalanceData(){
+  const order = ['NSW','VIC','QLD','WA','SA','TAS','ACT','NT'];
+  const map = {};
+  const bucket = k=>{
+    if(!map[k]) map[k] = {st:k, active:0, prospect:0, total:0};
+    return map[k];
+  };
+  DB.customers.forEach(c=>{
+    const k = stateShort(c.state) || '—';
+    const b = bucket(k);
+    if(c.status==='Active') b.active++;
+    else if(c.status==='Prospect') b.prospect++;
+    b.total++;
+  });
+  return Object.keys(map).map(k=>map[k]).sort((a,b)=>{
+    if(a.total !== b.total) return b.total - a.total;
+    const ia = order.indexOf(a.st), ib = order.indexOf(b.st);
+    return (ia<0? 99 : ia) - (ib<0? 99 : ib);
+  });
+}
+function stateBalanceHTML(){
+  const rows = stateBalanceData();
+  const total = rows.reduce((n,r)=> n+r.total, 0);
+  const max = rows.reduce((n,r)=> Math.max(n, r.total), 0) || 1;
+  const body = rows.map(r=>{
+    const aw = r.active/ max * 100, pw = r.prospect/ max * 100;
+    return '<div class="sblk">'+
+      '<div class="srow">'+
+        '<span class="snm">'+esc(r.st)+'</span>'+
+        '<span class="sbar" title="'+esc(r.st)+': '+r.active+' active, '+r.prospect+' prospect">'+
+          (r.active? '<i class="sa" style="width:'+aw.toFixed(2)+'%"></i>':'')+
+          (r.prospect? '<i class="sp" style="width:'+pw.toFixed(2)+'%"></i>':'')+
+        '</span>'+
+        '<span class="stot">'+r.total+'</span>'+
+      '</div>'+
+      '<div class="ssub">'+r.active+' active · '+r.prospect+' prospect</div>'+
+    '</div>';
+  }).join('');
+
+  return '<div class="card srail"><div class="card-h"><h2>By state</h2><span class="hint">'+total+' account'+(total===1?'':'s')+'</span></div>'+
+    '<div class="card-b">'+(rows.length? body : '<div class="dnote">No clients yet.</div>')+
+      '<div class="slegend"><span><i class="sdot sa"></i>Active</span><span><i class="sdot sp"></i>Prospect</span></div>'+
+    '</div></div>';
+}
+
 function viewClients(){
   if(state.clientStatus===undefined) state.clientStatus='All';
   if(state.clientSeg===undefined) state.clientSeg='all';
@@ -1627,7 +1696,7 @@ function viewClients(){
   const segs = Array.from(new Set(DB.customers.map(c=>c.segment))).filter(s=> s!=='Distributor');
   const statuses = ['All','Active','Prospect'];
 
-  return ''+
+  const main = ''+
   '<div class="pg-head"><div><h1>Clients</h1><p class="sub">'+list.length+' of '+DB.customers.length+' accounts · '+DB.contacts.length+' contacts on file</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newClient">New client</button><button class="btn" data-act="quicklog">Log activity</button></div></div>'+
 
@@ -1677,6 +1746,8 @@ function viewClients(){
         '</div></a>';
     }).join('') : emptyBox('No clients match','Clear the filters or add a new client.'))+'</div>'+
   showroomCard();
+
+  return '<div class="clients-wrap"><div class="clients-main">'+main+'</div>'+stateBalanceHTML()+'</div>';
 }
 
 /* ---------- CLIENT PROFILE ---------- */
