@@ -3547,12 +3547,13 @@ function onClick(e){
   }
   if(act==='stockStage'){ state.stockStage = el.dataset.v || 'Open'; render(); return; }
   if(act==='stockSeedClear'){
-    if(!confirm('Remove the starter products?\n\nOnly the pre-filled demo products go; anything you added stays.')) return;
+    if(!confirm('Clear the product list?\n\nThe pre-filled price list goes; anything you added yourself stays.')) return;
+    DB.settings.stockSeedClear = 1;
     const seeds = products().filter(p=> p.seed).map(p=> p.id);
     DB.products = products().filter(p=> !p.seed);
     DB.stockMoves = stockMoves().filter(m=> seeds.indexOf(m.pid) === -1);
     DB.stockOrders = stockOrders().map(o=>{ o.lines = (o.lines||[]).filter(l=> seeds.indexOf(l.pid) === -1); return o; }).filter(o=> (o.lines||[]).length);
-    save(); render(); toast('Starter products removed');
+    save(); render(); toast('Product list cleared');
     return;
   }
   if(act==='priceExport'){
@@ -5813,14 +5814,15 @@ function orderUnits(o){ return ((o && o.lines) || []).reduce((s,l)=> s + (Number
 function stockLevel(p){
   const q = qty3pl(p.id);
   const rp = Number(p.reorder)||0;
+  if(!stockMoves().some(m=> m.pid === p.id)) return {k:'none', t:'No stock recorded'};
   if(q <= 0) return {k:'out', t:'Out of stock'};
   if(rp && q <= rp) return {k:'low', t:'Low stock'};
   return {k:'ok', t:'In stock'};
 }
 function stockChip(p){
   const l = stockLevel(p);
-  const c = l.k==='out' ? '#B4453C' : (l.k==='low' ? '#A9761C' : '#0B5754');
-  const b = l.k==='out' ? '#FBEDEB' : (l.k==='low' ? '#FBF3E4' : '#EAF3F2');
+  const c = l.k==='out' ? '#B4453C' : (l.k==='low' ? '#A9761C' : (l.k==='none' ? '#67757A' : '#0B5754'));
+  const b = l.k==='out' ? '#FBEDEB' : (l.k==='low' ? '#FBF3E4' : (l.k==='none' ? '#F1F4F4' : '#EAF3F2'));
   return '<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:2px 8px;border-radius:20px;background:'+b+';color:'+c+';white-space:nowrap"><i style="width:5px;height:5px;border-radius:50%;background:'+c+'"></i>'+l.t+'</span>';
 }
 function stageChip(st){
@@ -5873,7 +5875,7 @@ function viewStockHome(){
   const atD = ps.reduce((n,p)=> n + qtyAtDistributors(p.id), 0);
   const open = stockOrders().filter(openOrder);
   const openVal = open.reduce((n,o)=> n + orderEx(o), 0);
-  const alerts = ps.filter(p=> stockLevel(p).k !== 'ok');
+  const alerts = ps.filter(p=> ['out','low'].indexOf(stockLevel(p).k) > -1);
 
   const rows = ps.length ? ps.map(p=>{
     const q = qty3pl(p.id);
@@ -5913,7 +5915,7 @@ function viewStockHome(){
     '</tr>';
   }).filter(Boolean).join('');
 
-  const seedNote = ps.some(p=> p.seed) ? '<div class="dnote" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><span style="flex:1;min-width:220px">The catalogue is pre-filled with indicative starter products. Replace the distributor price and RRP with your real figures, or clear them out and start fresh.</span><button class="btn btn-sm" data-act="stockSeedClear">Remove starter products</button></div>' : '';
+  const seedNote = ps.some(p=> p.seed) ? '<div class="dnote" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><span style="flex:1;min-width:220px">The pricelist came from your Vision supplier sheet — our price to distributors and RRP as quoted. Edit a row whenever a price changes, or clear the list and load your own products.</span><button class="btn btn-sm" data-act="stockSeedClear">Clear product list</button></div>' : '';
 
   return ''+
   '<div class="pg-head"><div><h1>Stock</h1><p class="sub">At the 3PL · moved to distributors · distributor orders</p></div>'+
@@ -6127,34 +6129,37 @@ function formOrder(o, cid){
   '</form>';
 }
 
-/* ---------- STARTER CATALOGUE ---------- */
+/* ---------- PRICELIST SEED (Vision supplier sheet) ---------- */
 const STOCK_SEED = [
-  {name:'Solarwatt Battery flex 5.4', sku:'SW-FLEX-54', brand:'Solarwatt', cat:'Battery', dist:3180, rrp:3990, reorder:4, on:12},
-  {name:'Solarwatt Battery flex 10.8', sku:'SW-FLEX-108', brand:'Solarwatt', cat:'Battery', dist:5650, rrp:6990, reorder:3, on:8},
-  {name:'Sigenergy SigenStor 10.8', sku:'SIG-ST-108', brand:'Sigenergy', cat:'Battery', dist:6120, rrp:7490, reorder:2, on:6},
-  {name:'Tesla Powerwall 3', sku:'TSL-PW3', brand:'Tesla', cat:'Battery', dist:9350, rrp:10990, reorder:2, on:5},
-  {name:'FoxESS H3 10.0', sku:'FX-H3-10', brand:'FoxESS', cat:'Battery', dist:3890, rrp:4690, reorder:3, on:10},
-  {name:'FranklinWH aPower 13.6', sku:'FWH-AP136', brand:'FranklinWH', cat:'Battery', dist:7250, rrp:8590, reorder:2, on:4},
-  {name:'BYD HVM 11.0', sku:'BYD-HVM11', brand:'BYD', cat:'Battery', dist:5480, rrp:6590, reorder:3, on:7},
-  {name:'Hinen 5.1 kWh', sku:'HIN-51', brand:'Hinen', cat:'Battery', dist:2390, rrp:2990, reorder:4, on:14},
-  {name:'Sungrow SH10RT', sku:'SG-SH10RT', brand:'Sungrow', cat:'Inverter', dist:2180, rrp:2690, reorder:5, on:16},
-  {name:'Fronius Symo GEN24 10.0', sku:'FR-SG10', brand:'Fronius', cat:'Inverter', dist:2540, rrp:3090, reorder:3, on:9},
-  {name:'Enphase IQ8 microinverter', sku:'EN-IQ8', brand:'Enphase', cat:'Inverter', dist:214, rrp:279, reorder:40, on:120},
-  {name:'Jinko Tiger Neo 440W', sku:'JK-440', brand:'Jinko', cat:'Panel', dist:152, rrp:199, reorder:80, on:640},
-  {name:'iStore 270L heat pump', sku:'IST-270', brand:'iStore', cat:'Heat pump', dist:2740, rrp:3390, reorder:3, on:6}
+  {name:'Vision One 8 kW hybrid', sku:'1P - Vision One - 8KW', brand:'Vision', cat:'Inverter', dist:1587, rrp:1777, reorder:2},
+  {name:'Vision One 9.9 kW hybrid', sku:'1P - Vision One - 9.9KW', brand:'Vision', cat:'Inverter', dist:1683, rrp:1885, reorder:2},
+  {name:'Vision One 10 kW hybrid', sku:'1P - Vision One - 10KW', brand:'Vision', cat:'Inverter', dist:1683, rrp:1885, reorder:2},
+  {name:'Vision Three 5 kW hybrid', sku:'3P - Vision Three - 5KW', brand:'Vision', cat:'Inverter', dist:1569, rrp:1757, reorder:2},
+  {name:'Vision Three 8 kW hybrid', sku:'3P - Vision Three - 8KW', brand:'Vision', cat:'Inverter', dist:1626, rrp:1821, reorder:2},
+  {name:'Vision Three 9.9 kW hybrid', sku:'3P - Vision Three - 9.9KW', brand:'Vision', cat:'Inverter', dist:1739, rrp:1948, reorder:2},
+  {name:'Vision Three 10 kW hybrid', sku:'3P - Vision Three - 10KW', brand:'Vision', cat:'Inverter', dist:1739, rrp:1948, reorder:2},
+  {name:'Vision Three 15 kW hybrid', sku:'3P - Vision Three - 15KW', brand:'Vision', cat:'Inverter', dist:1795, rrp:2010, reorder:2},
+  {name:'Vision battery top pack (M) 4.6 kWh', sku:'Vision Battery Top Pack (M)', brand:'Vision', cat:'Battery', dist:1071, rrp:1200, reorder:4},
+  {name:'Vision battery pack (S) 4.6 kWh', sku:'Vision Battery Pack (S)', brand:'Vision', cat:'Battery', dist:1071, rrp:1200, reorder:4}
 ];
+function addSeedBrand(name){
+  const list = allBrands().slice();
+  if(list.some(b=> String(b).toLowerCase() === String(name).toLowerCase())) return;
+  list.push(name);
+  DB.settings.brands = list;
+  save();
+}
 function seedStock(){
-  if(products().length) return;
-  if(DB.settings.stockSeed) return;
-  const list = [];
-  STOCK_SEED.forEach(x=>{
-    const p = {id:uid('pr'), created:todayISO(), active:true, seed:true, name:x.name, sku:x.sku, brand:x.brand, cat:x.cat, dist:x.dist, rrp:x.rrp, reorder:x.reorder};
-    list.push(p);
-    if(x.on){
-      DB.stockMoves.push({id:uid('sm'), at:offISO(-24), pid:p.id, qty:x.on, kind:'in', ref:'Container 1', note:'Opening stock'});
-    }
-  });
-  DB.products = list;
+  addSeedBrand('Vision');
+  if(DB.settings.stockV) return;
+  if(DB.settings.stockSeedClear) return;
+  const ps = products();
+  /* replace only the untouched starter rows, never a catalogue that was edited */
+  if(ps.length && !ps.every(p=> p.seed)) return;
+  const oldIds = ps.map(p=> p.id);
+  if(oldIds.length) DB.stockMoves = stockMoves().filter(m=> oldIds.indexOf(m.pid) === -1);
+  DB.products = STOCK_SEED.map(x=> Object.assign({id:uid('pr'), created:todayISO(), active:true, seed:true}, x));
+  DB.settings.stockV = 'vision';
   DB.settings.stockSeed = 1;
   save();
 }
