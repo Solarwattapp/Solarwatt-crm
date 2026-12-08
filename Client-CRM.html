@@ -3557,16 +3557,6 @@ function onClick(e){
     return;
   }
   if(act==='stockStage'){ state.stockStage = el.dataset.v || 'Open'; render(); return; }
-  if(act==='stockSeedClear'){
-    if(!confirm('Clear the product list?\n\nThe pre-filled price list goes; anything you added yourself stays.')) return;
-    DB.settings.stockSeedClear = 1;
-    const seeds = products().filter(p=> p.seed).map(p=> p.id);
-    DB.products = products().filter(p=> !p.seed);
-    DB.stockMoves = stockMoves().filter(m=> seeds.indexOf(m.pid) === -1);
-    DB.stockOrders = stockOrders().map(o=>{ o.lines = (o.lines||[]).filter(l=> seeds.indexOf(l.pid) === -1); return o; }).filter(o=> (o.lines||[]).length);
-    save(); render(); toast('Product list cleared');
-    return;
-  }
   if(act==='priceExport'){
     const rows = [['Product','SKU','Brand','Category','Our price ex GST','RRP ex GST','RRP inc GST'].map(csvCell).join(',')];
     products().forEach(p=> rows.push([p.name,p.sku||'',p.brand||'',p.cat||'',Number(p.dist)||0,Number(p.rrp)||0,Math.round(inGst(p.rrp))].map(csvCell).join(',')));
@@ -5939,7 +5929,6 @@ function viewStockHome(){
     '</tr>';
   }).filter(Boolean).join('');
 
-  const seedNote = ps.some(p=> p.seed) ? '<div class="dnote" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><span style="flex:1;min-width:220px">The pricelist came from your Vision supplier sheet — our price to distributors and RRP as quoted. Edit a row whenever a price changes, or clear the list and load your own products.</span><button class="btn btn-sm" data-act="stockSeedClear">Clear product list</button></div>' : '';
 
   return ''+
   '<div class="pg-head"><div><h1>Stock</h1><p class="sub">At the 3PL · moved to distributors · distributor orders</p></div>'+
@@ -5952,7 +5941,6 @@ function viewStockHome(){
     kpi('Open order value', moneyShort(openVal), 'ex GST')+
     kpi('Needs attention', String(alerts.length), alerts.length? 'out of stock or at reorder' : 'all above reorder point')+
   '</div>'+
-  seedNote+
   '<div class="card"><div class="card-h"><h2>Stock on hand</h2><span class="hint">click a product to edit it</span></div><div class="tbl-wrap"><table class="tbl">'+
     '<colgroup><col style="width:30%"><col style="width:12%"><col style="width:9%"><col style="width:13%"><col style="width:9%"><col style="width:10%"><col style="width:17%"></colgroup>'+
     '<thead><tr><th>Product</th><th>Category</th><th>At 3PL</th><th>At distributors</th><th>On order</th><th>Reorder at</th><th>Status</th></tr></thead>'+
