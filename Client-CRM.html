@@ -4236,6 +4236,11 @@ function onSubmit(e){
     if(!lines.length){ toast('Add at least one product line'); return; }
     let o = editing? orderById(editing) : null;
     if(!o){ o = {id:uid('so'), no:nextOrderNo(), createdAt:todayISO(), moved:false}; stockOrders().push(o); }
+    const wantNo = String(v.no||'').replace(/\s+/g,' ').trim();
+    const finalNo = wantNo || o.no || nextOrderNo();
+    const clash = stockOrders().some(x=> x.id !== o.id && String(x.no||'').toLowerCase() === finalNo.toLowerCase());
+    if(clash){ if(!editing) DB.stockOrders = stockOrders().filter(x=> x.id !== o.id); toast('Order number '+finalNo+' is already used'); return; }
+    o.no = finalNo;
     o.cid = c.id;
     o.status = v.status || 'Draft';
     o.po = String(v.po||'').trim();
@@ -5857,7 +5862,7 @@ function applyOrderStock(o){
     return;
   }
   const want = (o.lines||[]).filter(l=> l.pid && Number(l.qty) > 0);
-  const same = mv.length === want.length && want.every(l=> mv.some(m=> m.pid===l.pid && Number(m.qty)===Number(l.qty) && m.cid===o.cid));
+  const same = mv.length === want.length && want.every(l=> mv.some(m=> m.pid===l.pid && Number(m.qty)===Number(l.qty) && m.cid===o.cid && m.ref===o.no));
   if(same){ o.moved = true; return; }
   const at = o.shippedAt || (mv[0] && mv[0].at) || todayISO();
   DB.stockMoves = stockMoves().filter(m=> m.orderId !== o.id);
@@ -6135,7 +6140,7 @@ function readOrderForm(){
       lines.push({pid: s2? s2.value : '', qty: q? q.value : '', price: pr? pr.value : ''});
     }
   }
-  return {cid:val('so_cd'), status:val('so_st'), createdAt:val('so_cr'), needAt:val('so_nd'), po:val('so_po'), deliverTo:val('so_dl'), note:val('so_nt'), lines:lines};
+  return {no:val('so_no'), cid:val('so_cd'), status:val('so_st'), createdAt:val('so_cr'), needAt:val('so_nd'), po:val('so_po'), deliverTo:val('so_dl'), note:val('so_nt'), lines:lines};
 }
 function formOrder(o, cid){
   o = o || {};
@@ -6153,13 +6158,14 @@ function formOrder(o, cid){
   }
   return '<form data-form="order"'+(o.id? ' data-id="'+esc(o.id)+'"':'')+'>'+
     '<div class="frow two">'+
+      '<div class="field"><label for="so_no">Order number</label><input class="inp" id="so_no" name="no" value="'+esc(o.no || nextOrderNo())+'"><div style="font-size:11px;color:var(--ink3);margin-top:3px">This is the name of the order. Keep it unique.</div></div>'+
       '<div class="field"><label for="so_cd">Distributor</label><select class="inp" id="so_cd" name="cid" data-role="orderCid">'+distOptions(o.cid || cid || '')+'</select></div>'+
-      '<div class="field"><label for="so_st">Status</label><select class="inp" id="so_st" name="status">'+ORDER_STAGES.map(x=> '<option value="'+x+'"'+((o.status||'Draft')===x? ' selected':'')+'>'+x+'</option>').join('')+'</select></div>'+
     '</div>'+
     '<div class="frow two">'+
+      '<div class="field"><label for="so_st">Status</label><select class="inp" id="so_st" name="status">'+ORDER_STAGES.map(x=> '<option value="'+x+'"'+((o.status||'Draft')===x? ' selected':'')+'>'+x+'</option>').join('')+'</select></div>'+
       '<div class="field"><label for="so_po">PO number</label><input class="inp" id="so_po" name="po" value="'+esc(o.po||'')+'" placeholder="Distributor PO 4471"></div>'+
-      '<div class="field"><label for="so_dl">Delivery location</label><div id="so_dlWrap"><select class="inp" id="so_dl" name="deliverTo">'+deliveryOptions(o.cid || cid || '', o.deliverTo||'')+'</select></div></div>'+
     '</div>'+
+    '<div class="field"><label for="so_dl">Delivery location</label><div id="so_dlWrap"><select class="inp" id="so_dl" name="deliverTo">'+deliveryOptions(o.cid || cid || '', o.deliverTo||'')+'</select></div></div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="so_cr">Raised</label><input class="inp" id="so_cr" name="createdAt" type="date" value="'+esc(o.createdAt || todayISO())+'"></div>'+
       '<div class="field"><label for="so_nd">Needed by</label><input class="inp" id="so_nd" name="needAt" type="date" value="'+esc(o.needAt || '')+'"></div>'+
