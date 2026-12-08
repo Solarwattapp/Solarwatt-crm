@@ -5859,18 +5859,22 @@ function nextOrderNo(){
 }
 function applyOrderStock(o){
   if(!o || !o.id) return;
-  const mv = stockMoves().filter(m=> m.orderId === o.id);
   const shipped = (o.status==='Shipped' || o.status==='Delivered');
-  if(shipped && !mv.length){
-    (o.lines||[]).forEach(l=>{
-      if(!l.pid || !(Number(l.qty) > 0)) return;
-      DB.stockMoves.push({id:uid('sm'), at:o.shippedAt || todayISO(), pid:l.pid, qty:Number(l.qty), kind:'out', cid:o.cid, orderId:o.id, ref:o.no, note:'Shipped on '+o.no});
-    });
-    o.moved = true;
-  } else if(!shipped && mv.length){
-    DB.stockMoves = stockMoves().filter(m=> m.orderId !== o.id);
+  const mv = stockMoves().filter(m=> m.orderId === o.id);
+  if(!shipped){
+    if(mv.length) DB.stockMoves = stockMoves().filter(m=> m.orderId !== o.id);
     o.moved = false;
+    return;
   }
+  const want = (o.lines||[]).filter(l=> l.pid && Number(l.qty) > 0);
+  const same = mv.length === want.length && want.every(l=> mv.some(m=> m.pid===l.pid && Number(m.qty)===Number(l.qty) && m.cid===o.cid));
+  if(same){ o.moved = true; return; }
+  const at = o.shippedAt || (mv[0] && mv[0].at) || todayISO();
+  DB.stockMoves = stockMoves().filter(m=> m.orderId !== o.id);
+  want.forEach(l=>{
+    DB.stockMoves.push({id:uid('sm'), at:at, pid:l.pid, qty:Number(l.qty), kind:'out', cid:o.cid, orderId:o.id, ref:o.no, note:'Shipped on '+o.no});
+  });
+  o.moved = true;
 }
 
 /* ---------- STOCK VIEWS ---------- */
@@ -5884,7 +5888,8 @@ function stockSeg(active){
 }
 function viewStock(parts){
   const sub = parts && parts[1];
-  if(sub==='orders') return (parts && parts[2]) ? viewStockOrder(parts[2]) : viewStockOrders();
+  if(sub==='order') return viewStockOrder(parts[2] || '');
+  if(sub==='orders') return viewStockOrders();
   if(sub==='prices') return viewStockPrices();
   return viewStockHome();
 }
@@ -6171,7 +6176,7 @@ function formOrder(o, cid){
       '<div class="field"><label for="so_cr">Raised</label><input class="inp" id="so_cr" name="createdAt" type="date" value="'+esc(o.createdAt || todayISO())+'"></div>'+
       '<div class="field"><label for="so_nd">Needed by</label><input class="inp" id="so_nd" name="needAt" type="date" value="'+esc(o.needAt || '')+'"></div>'+
     '</div>'+
-    '<div class="field"><label>Lines <span style="font-weight:400;font-size:11px;color:var(--ink3)">leave the price empty to use the pricelist figure</span></label>'+
+    '<div class="field"><label>Lines <span style="font-weight:400;font-size:11px;color:var(--ink3)">price empty = pricelist figure · set a product back to none to drop that line</span></label>'+
       '<table class="tbl" id="so_lines" style="table-layout:fixed"><colgroup><col><col style="width:70px"><col style="width:100px"></colgroup>'+
       '<thead><tr><th>Product</th><th>Qty</th><th>Unit ex GST</th></tr></thead><tbody>'+lineRows+'</tbody></table>'+
       '<button type="button" class="btn btn-sm" data-act="orderMoreLines" style="margin-top:8px">+ Add 5 more lines</button></div>'+
