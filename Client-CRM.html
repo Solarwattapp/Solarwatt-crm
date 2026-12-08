@@ -4212,7 +4212,8 @@ function onSubmit(e){
     if(!p){ toast('Pick a product'); return; }
     if(!c){ toast('Pick a distributor'); return; }
     if(!(q > 0)){ toast('Enter a quantity above zero'); return; }
-    if(q > qty3pl(p.id)){ toast('Only '+qty3pl(p.id)+' units of '+p.name+' at the 3PL'); return; }
+    const avail = qtyAvailable(p.id);
+    if(q > avail){ toast('Only '+avail+' of '+p.name+' available ('+qty3pl(p.id)+' on hand, '+qtyAllocated(p.id)+' allocated)'); return; }
     DB.stockMoves.push({id:uid('sm'), at:v.at||todayISO(), pid:p.id, qty:q, kind:'out', cid:c.id, ref:String(v.ref||'').trim(), note:'Moved to '+c.company});
     save(); clearDraft(); closeModal(); render();
     toast(q+' × '+p.name+' moved to '+c.company);
@@ -4243,6 +4244,8 @@ function onSubmit(e){
     o.no = finalNo;
     o.cid = c.id;
     o.status = v.status || 'Draft';
+    o.source = (v.source === 'factory') ? 'factory' : '3pl';
+    o.incoterm = (o.source === 'factory') ? (v.incoterm === 'CIF' ? 'CIF' : 'FOB') : '';
     o.po = String(v.po||'').trim();
     o.deliverTo = String(v.deliverTo||'').trim();
     o.createdAt = v.createdAt || o.createdAt || todayISO();
@@ -4254,7 +4257,15 @@ function onSubmit(e){
     state.orderRows = 0;
     save(); clearDraft(); closeModal();
     go('#/stock/order/'+o.id); render();
-    toast(editing? 'Order updated' : 'Order '+o.no+' created');
+    let short = 0;
+    if(o.status==='Allocated' && o.source!=='factory'){
+      o.lines.forEach(l=>{
+        const av = qtyAvailable(l.pid, o.id);
+        const need = Number(l.qty)||0;
+        if(need > av) short += need - av;
+      });
+    }
+    toast((editing? 'Order updated' : 'Order '+o.no+' created') + (short? ' · '+short+' units not covered at the 3PL' : ''));
     return;
   }
 }
@@ -5814,11 +5825,23 @@ function qtyAtDistributors(pid){
   distributors().forEach(c=>{ n += distQty(pid, c.id); });
   return n;
 }
+function factoryOrder(o){ return !!o && o.source === 'factory'; }
+function incotermOf(o){ return factoryOrder(o) ? (o.incoterm || 'FOB') : ''; }
+function qtyAllocated(pid, exceptId){
+  let n = 0;
+  stockOrders().forEach(o=>{
+    if(o.status !== 'Allocated' || factoryOrder(o)) return;
+    if(exceptId && o.id === exceptId) return;
+    (o.lines||[]).forEach(l=>{ if(l.pid===pid) n += (Number(l.qty)||0); });
+  });
+  return n;
+}
+function qtyAvailable(pid, exceptId){ return qty3pl(pid) - qtyAllocated(pid, exceptId); }
 function openOrder(o){ return !!o && ['Draft','Confirmed','Allocated'].indexOf(o.status) > -1; }
 function qtyOnOrder(pid){
   let n = 0;
   stockOrders().forEach(o=>{
-    if(!openOrder(o)) return;
+    if(!openOrder(o) || factoryOrder(o)) return;
     (o.lines||[]).forEach(l=>{ if(l.pid===pid) n += (Number(l.qty)||0); });
   });
   return n;
@@ -5826,17 +5849,19 @@ function qtyOnOrder(pid){
 function orderEx(o){ return ((o && o.lines) || []).reduce((s,l)=> s + (Number(l.qty)||0) * (Number(l.price)||0), 0); }
 function orderUnits(o){ return ((o && o.lines) || []).reduce((s,l)=> s + (Number(l.qty)||0), 0); }
 function stockLevel(p){
-  const q = qty3pl(p.id);
-  const rp = Number(p.reorder)||0;
   if(!stockMoves().some(m=> m.pid === p.id)) return {k:'none', t:'No stock recorded'};
+  const q = qty3pl(p.id);
+  const av = qtyAvailable(p.id);
+  const rp = Number(p.reorder)||0;
   if(q <= 0) return {k:'out', t:'Out of stock'};
-  if(rp && q <= rp) return {k:'low', t:'Low stock'};
+  if(av <= 0) return {k:'held', t:'Fully allocated'};
+  if(rp && av <= rp) return {k:'low', t:'Low stock'};
   return {k:'ok', t:'In stock'};
 }
 function stockChip(p){
   const l = stockLevel(p);
-  const c = l.k==='out' ? '#B4453C' : (l.k==='low' ? '#A9761C' : (l.k==='none' ? '#67757A' : '#0B5754'));
-  const b = l.k==='out' ? '#FBEDEB' : (l.k==='low' ? '#FBF3E4' : (l.k==='none' ? '#F1F4F4' : '#EAF3F2'));
+  const c = l.k==='out' ? '#B4453C' : (l.k==='low' ? '#A9761C' : (l.k==='none' ? '#67757A' : (l.k==='held' ? '#7A4E9E' : '#0B5754')));
+  const b = l.k==='out' ? '#FBEDEB' : (l.k==='low' ? '#FBF3E4' : (l.k==='none' ? '#F1F4F4' : (l.k==='held' ? '#F3EDF9' : '#EAF3F2')));
   return '<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:2px 8px;border-radius:20px;background:'+b+';color:'+c+';white-space:nowrap"><i style="width:5px;height:5px;border-radius:50%;background:'+c+'"></i>'+l.t+'</span>';
 }
 function stageChip(st){
@@ -5854,6 +5879,11 @@ function nextOrderNo(){
 }
 function applyOrderStock(o){
   if(!o || !o.id) return;
+  if(factoryOrder(o)){
+    if(stockMoves().some(m=> m.orderId === o.id)) DB.stockMoves = stockMoves().filter(m=> m.orderId !== o.id);
+    o.moved = false;
+    return;
+  }
   const shipped = (o.status==='Shipped' || o.status==='Delivered');
   const mv = stockMoves().filter(m=> m.orderId === o.id);
   if(!shipped){
@@ -5894,27 +5924,32 @@ function viewStockHome(){
   const atD = ps.reduce((n,p)=> n + qtyAtDistributors(p.id), 0);
   const open = stockOrders().filter(openOrder);
   const openVal = open.reduce((n,o)=> n + orderEx(o), 0);
-  const alerts = ps.filter(p=> ['out','low'].indexOf(stockLevel(p).k) > -1);
+  const alerts = ps.filter(p=> ['out','low','held'].indexOf(stockLevel(p).k) > -1);
+  const allocUnits = ps.reduce((n,p)=> n + qtyAllocated(p.id), 0);
+  const availUnits = ps.reduce((n,p)=> n + qtyAvailable(p.id), 0);
 
   const rows = ps.length ? ps.map(p=>{
     const q = qty3pl(p.id);
+    const al = qtyAllocated(p.id);
+    const av = q - al;
     const dd = qtyAtDistributors(p.id);
     const oo = qtyOnOrder(p.id);
     return '<tr data-act="editProduct" data-id="'+p.id+'">'+
       '<td><b>'+esc(p.name)+'</b><span class="sub2">'+esc(p.sku||'no SKU')+(p.brand? ' · '+esc(p.brand) : '')+'</span></td>'+
       '<td>'+esc(p.cat||'')+'</td>'+
       '<td class="mono">'+q+'</td>'+
+      '<td class="mono">'+(al? al : '<span style="color:var(--ink3)">0</span>')+'</td>'+
+      '<td class="mono" style="font-weight:600'+(av<0? ';color:#B4453C':'')+'">'+av+'</td>'+
       '<td class="mono">'+(dd? dd : '<span style="color:var(--ink3)">0</span>')+'</td>'+
       '<td class="mono">'+(oo? oo : '<span style="color:var(--ink3)">0</span>')+'</td>'+
-      '<td class="mono">'+((p.reorder===0 || p.reorder)? esc(String(p.reorder)) : '—')+'</td>'+
       '<td style="white-space:nowrap">'+stockChip(p)+'</td>'+
     '</tr>';
-  }).join('') : '<tr><td colspan="7">'+emptyBox('No products yet','Open Pricelist to add your products, then receive stock into the 3PL.')+'</td></tr>';
+  }).join('') : '<tr><td colspan="8">'+emptyBox('No products yet','Open Pricelist to add your products, then receive stock into the 3PL.')+'</td></tr>';
 
   const openRows = open.length ? open.slice().sort((a,b)=> String(a.needAt||a.createdAt||'').localeCompare(String(b.needAt||b.createdAt||''))).slice(0,6).map(o=>{
     const c = byId.c(o.cid);
     return '<tr data-act="openOrder" data-id="'+o.id+'">'+
-      '<td><b>'+esc(o.no)+'</b></td>'+
+      '<td><b>'+esc(o.no)+'</b>'+(factoryOrder(o)? '<span class="sub2">factory · '+esc(incotermOf(o))+'</span>' : '')+'</td>'+
       '<td>'+esc(c? c.company : 'Unassigned')+'</td>'+
       '<td>'+orderUnits(o)+' units</td>'+
       '<td class="mono">'+money(orderEx(o))+'</td>'+
@@ -5940,15 +5975,16 @@ function viewStockHome(){
     '<div class="pg-actions"><button class="btn btn-p" data-act="newStockIn">Receive stock</button><button class="btn" data-act="newStockMove">Move to distributor</button><button class="btn" data-act="newOrder">New order</button></div></div>'+
   stockSeg('Stock on hand')+
   '<div class="kpis">'+
-    kpi('Units at 3PL', String(on3), 'free to allocate')+
+    kpi('Available to sell', String(availUnits), 'at 3PL after allocations')+
+    kpi('Units at 3PL', String(on3), 'physical stock held')+
+    kpi('Allocated', String(allocUnits), 'reserved by open orders')+
     kpi('With distributors', String(atD), 'already moved out')+
-    kpi('Units on order', String(open.reduce((n,o)=> n + orderUnits(o), 0)), open.length+' open order'+(open.length===1?'':'s'))+
     kpi('Open order value', moneyShort(openVal), 'ex GST')+
-    kpi('Needs attention', String(alerts.length), alerts.length? 'out of stock or at reorder' : 'all above reorder point')+
+    kpi('Needs attention', String(alerts.length), alerts.length? 'out, low or fully allocated' : 'all covered and above reorder')+
   '</div>'+
   '<div class="card"><div class="card-h"><h2>Stock on hand</h2><span class="hint">click a product to edit it</span></div><div class="tbl-wrap"><table class="tbl">'+
-    '<colgroup><col style="width:30%"><col style="width:12%"><col style="width:9%"><col style="width:13%"><col style="width:9%"><col style="width:10%"><col style="width:17%"></colgroup>'+
-    '<thead><tr><th>Product</th><th>Category</th><th>At 3PL</th><th>At distributors</th><th>On order</th><th>Reorder at</th><th>Status</th></tr></thead>'+
+    '<colgroup><col style="width:26%"><col style="width:10%"><col style="width:8%"><col style="width:9%"><col style="width:9%"><col style="width:12%"><col style="width:8%"><col style="width:18%"></colgroup>'+
+    '<thead><tr><th>Product</th><th>Category</th><th>At 3PL</th><th>Allocated</th><th>Available</th><th>At distributors</th><th>On order</th><th>Status</th></tr></thead>'+
     '<tbody>'+rows+'</tbody></table></div></div>'+
   '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Open distributor orders</h2><a class="hint" href="#/stock/orders" style="text-decoration:none">All orders &rarr;</a></div><div class="tbl-wrap"><table class="tbl">'+
     '<colgroup><col style="width:13%"><col style="width:27%"><col style="width:12%"><col style="width:15%"><col style="width:15%"><col style="width:18%"></colgroup>'+
@@ -5969,7 +6005,7 @@ function viewStockOrders(){
   const rows = list.length ? list.map(o=>{
     const c = byId.c(o.cid);
     return '<tr data-act="openOrder" data-id="'+o.id+'">'+
-      '<td><b>'+esc(o.no)+'</b><span class="sub2">'+esc(o.createdAt||'')+(o.po? ' · PO '+esc(o.po) : '')+'</span></td>'+
+      '<td><b>'+esc(o.no)+'</b><span class="sub2">'+esc(o.createdAt||'')+(o.po? ' · PO '+esc(o.po) : '')+(factoryOrder(o)? ' · factory '+esc(incotermOf(o)) : '')+'</span></td>'+
       '<td>'+esc(c? c.company : 'Unassigned')+'</td>'+
       '<td>'+orderUnits(o)+'</td>'+
       '<td class="mono">'+money(orderEx(o))+'</td>'+
@@ -6000,7 +6036,7 @@ function viewStockOrder(id){
       '<td class="mono">'+money((Number(l.qty)||0) * (Number(l.price)||0))+'</td></tr>';
   }).join('') || '<tr><td colspan="4">'+emptyBox('No lines on this order','Edit the order to add products.')+'</td></tr>';
   return ''+
-  '<div class="pg-head"><div><h1>'+esc(o.no)+'</h1><p class="sub">'+esc(c? c.company : 'Unassigned distributor')+' · raised '+esc(o.createdAt||'—')+(o.po? ' · PO '+esc(o.po) : '')+'</p></div>'+
+  '<div class="pg-head"><div><h1>'+esc(o.no)+'</h1><p class="sub">'+esc(c? c.company : 'Unassigned distributor')+' · raised '+esc(o.createdAt||'—')+(o.po? ' · PO '+esc(o.po) : '')+(factoryOrder(o)? ' · factory direct '+esc(incotermOf(o)) : '')+'</p></div>'+
     '<div class="pg-actions"><a class="btn" href="#/stock/orders" style="text-decoration:none">Back to orders</a><button class="btn btn-p" data-act="editOrder" data-id="'+o.id+'">Edit order</button></div></div>'+
   '<div class="kpis">'+
     kpi('Units', String(orderUnits(o)), 'across all lines')+
@@ -6008,11 +6044,25 @@ function viewStockOrder(id){
     kpi('GST', money(gst), '10%')+
     kpi('Value inc GST', money(inc), 'invoice total')+
   '</div>'+
-  '<div class="card"><div class="card-h"><h2>Status</h2><span class="hint">moving to Shipped takes the stock out of the 3PL</span></div><div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
+  '<div class="card"><div class="card-h"><h2>Status</h2><span class="hint">'+(factoryOrder(o)? 'factory order — the 3PL stock is not touched' : 'moving to Shipped takes the stock out of the 3PL')+'</span></div><div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
     '<select class="sel" data-role="orderStatus" data-id="'+o.id+'">'+ORDER_STAGES.map(x=> '<option value="'+x+'"'+(o.status===x? ' selected':'')+'>'+x+'</option>').join('')+'</select>'+
     stageChip(o.status)+
     '<span style="font-size:12px;color:var(--ink3)">Needed '+esc(o.needAt? fmtShort(o.needAt):'—')+'</span>'+
     '<span style="font-size:12px;color:var(--ink3)">Deliver to <b style="color:var(--ink)">'+esc(o.deliverTo || 'head office / billing address')+'</b></span>'+
+    '<span style="font-size:12px;color:var(--ink3)">Ships from <b style="color:var(--ink)">'+(factoryOrder(o)? 'factory · '+esc(incotermOf(o)) : '3PL warehouse')+'</b></span>'+
+    (function(){
+      if(o.status!=='Allocated' || factoryOrder(o)) return '';
+      let short = 0, reserved = 0;
+      (o.lines||[]).forEach(l=>{
+        const need = Number(l.qty)||0;
+        reserved += need;
+        const av = qtyAvailable(l.pid, o.id);
+        if(need > av) short += need - av;
+      });
+      return short
+        ? '<span style="font-size:12px;color:#B4453C">'+short+' of '+reserved+' units are not covered at the 3PL</span>'
+        : '<span style="font-size:12px;color:#0B5754">All '+reserved+' units are reserved at the 3PL</span>';
+    })()+
     '<button class="btn btn-sm" data-act="delOrder" data-id="'+o.id+'" style="margin-left:auto;color:var(--rust)">Delete order</button>'+
   '</div></div>'+
   '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Lines</h2><span class="hint">ex GST</span></div><div class="tbl-wrap"><table class="tbl">'+
@@ -6140,7 +6190,7 @@ function readOrderForm(){
       lines.push({pid: s2? s2.value : '', qty: q? q.value : '', price: pr? pr.value : ''});
     }
   }
-  return {no:val('so_no'), cid:val('so_cd'), status:val('so_st'), createdAt:val('so_cr'), needAt:val('so_nd'), po:val('so_po'), deliverTo:val('so_dl'), note:val('so_nt'), lines:lines};
+  return {no:val('so_no'), cid:val('so_cd'), status:val('so_st'), source:val('so_src'), incoterm:val('so_inc'), createdAt:val('so_cr'), needAt:val('so_nd'), po:val('so_po'), deliverTo:val('so_dl'), note:val('so_nt'), lines:lines};
 }
 function formOrder(o, cid){
   o = o || {};
@@ -6164,6 +6214,16 @@ function formOrder(o, cid){
     '<div class="frow two">'+
       '<div class="field"><label for="so_st">Status</label><select class="inp" id="so_st" name="status">'+ORDER_STAGES.map(x=> '<option value="'+x+'"'+((o.status||'Draft')===x? ' selected':'')+'>'+x+'</option>').join('')+'</select></div>'+
       '<div class="field"><label for="so_po">PO number</label><input class="inp" id="so_po" name="po" value="'+esc(o.po||'')+'" placeholder="Distributor PO 4471"></div>'+
+    '</div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="so_src">Ships from</label><select class="inp" id="so_src" name="source">'+
+        '<option value="3pl"'+((o.source||'3pl')==='3pl'? ' selected':'')+'>Our 3PL warehouse</option>'+
+        '<option value="factory"'+(o.source==='factory'? ' selected':'')+'>Factory — direct to distributor</option>'+
+      '</select><div style="font-size:11px;color:var(--ink3);margin-top:3px">Factory orders never take stock out of the 3PL.</div></div>'+
+      '<div class="field"><label for="so_inc">Incoterm <span style="font-weight:400;font-size:11px;color:var(--ink3)">factory only</span></label><select class="inp" id="so_inc" name="incoterm">'+
+        '<option value="FOB"'+((o.incoterm||'FOB')==='FOB'? ' selected':'')+'>FOB — free on board</option>'+
+        '<option value="CIF"'+(o.incoterm==='CIF'? ' selected':'')+'>CIF — cost, insurance and freight</option>'+
+      '</select></div>'+
     '</div>'+
     '<div class="field"><label for="so_dl">Delivery location</label><div id="so_dlWrap"><select class="inp" id="so_dl" name="deliverTo">'+deliveryOptions(o.cid || cid || '', o.deliverTo||'')+'</select></div></div>'+
     '<div class="frow two">'+
