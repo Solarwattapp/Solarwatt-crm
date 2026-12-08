@@ -1267,7 +1267,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -3534,8 +3534,19 @@ function onClick(e){
   }
   if(act==='newStockIn'){ modal('Receive stock at 3PL', formStockIn('')); return; }
   if(act==='newStockMove'){ modal('Move stock to a distributor', formStockMove('')); return; }
-  if(act==='newOrder'){ modal('New distributor order', formOrder(null, '')); return; }
-  if(act==='editOrder'){ const oo = orderById(id); if(oo) modal('Order '+oo.no, formOrder(oo)); return; }
+  if(act==='newOrder'){ state.orderRows = 0; modal('New distributor order', formOrder(null, '')); return; }
+  if(act==='orderMoreLines'){
+    const f = modalForm();
+    const eid = (f && f.dataset && f.dataset.id) || '';
+    const draft = readOrderForm();
+    draft.id = eid;
+    const filled = (draft.lines||[]).filter(l=> l.pid || l.qty || l.price).length;
+    state.orderRows = Math.min(60, Math.max(filled + 2, 6) + 5);
+    const eo = eid? orderById(eid) : null;
+    modal((eo? 'Order '+eo.no : 'New distributor order'), formOrder(draft, draft.cid || ''), {focus:false});
+    return;
+  }
+  if(act==='editOrder'){ const oo = orderById(id); if(oo){ state.orderRows = 0; modal('Order '+oo.no, formOrder(oo)); } return; }
   if(act==='openOrder'){ if(modalOpen) closeModal(true); go('#/stock/order/'+id); return; }
   if(act==='delOrder'){
     const oo = orderById(id); if(!oo) return;
@@ -4237,12 +4248,15 @@ function onSubmit(e){
     if(!o){ o = {id:uid('so'), no:nextOrderNo(), createdAt:todayISO(), moved:false}; stockOrders().push(o); }
     o.cid = c.id;
     o.status = v.status || 'Draft';
+    o.po = String(v.po||'').trim();
+    o.deliverTo = String(v.deliverTo||'').trim();
     o.createdAt = v.createdAt || o.createdAt || todayISO();
     o.needAt = v.needAt || '';
     o.note = String(v.note||'').trim();
     o.lines = lines;
     if(o.status==='Shipped' && !o.shippedAt) o.shippedAt = todayISO();
     applyOrderStock(o);
+    state.orderRows = 0;
     save(); clearDraft(); closeModal();
     go('#/stock/order/'+o.id); render();
     toast(editing? 'Order updated' : 'Order '+o.no+' created');
@@ -4255,6 +4269,11 @@ function onChange(e){
   if(e.target.id==='importFile'){ importJSONFile(e.target.files[0]); return; }
   const role = e.target.dataset.role;
   if(!role) return;
+  if(role==='orderCid'){
+    const wrap = document.getElementById('so_dlWrap');
+    if(wrap) wrap.innerHTML = '<select class="inp" id="so_dl" name="deliverTo">'+deliveryOptions(e.target.value, '')+'</select>';
+    return;
+  }
   if(role==='orderStatus'){
     const o = orderById(e.target.dataset.id);
     if(o){
@@ -5952,7 +5971,7 @@ function viewStockOrders(){
   const rows = list.length ? list.map(o=>{
     const c = byId.c(o.cid);
     return '<tr data-act="openOrder" data-id="'+o.id+'">'+
-      '<td><b>'+esc(o.no)+'</b><span class="sub2">'+esc(o.createdAt||'')+'</span></td>'+
+      '<td><b>'+esc(o.no)+'</b><span class="sub2">'+esc(o.createdAt||'')+(o.po? ' · PO '+esc(o.po) : '')+'</span></td>'+
       '<td>'+esc(c? c.company : 'Unassigned')+'</td>'+
       '<td>'+orderUnits(o)+'</td>'+
       '<td class="mono">'+money(orderEx(o))+'</td>'+
@@ -5983,7 +6002,7 @@ function viewStockOrder(id){
       '<td class="mono">'+money((Number(l.qty)||0) * (Number(l.price)||0))+'</td></tr>';
   }).join('') || '<tr><td colspan="4">'+emptyBox('No lines on this order','Edit the order to add products.')+'</td></tr>';
   return ''+
-  '<div class="pg-head"><div><h1>'+esc(o.no)+'</h1><p class="sub">'+esc(c? c.company : 'Unassigned distributor')+' · raised '+esc(o.createdAt||'—')+'</p></div>'+
+  '<div class="pg-head"><div><h1>'+esc(o.no)+'</h1><p class="sub">'+esc(c? c.company : 'Unassigned distributor')+' · raised '+esc(o.createdAt||'—')+(o.po? ' · PO '+esc(o.po) : '')+'</p></div>'+
     '<div class="pg-actions"><a class="btn" href="#/stock/orders" style="text-decoration:none">Back to orders</a><button class="btn btn-p" data-act="editOrder" data-id="'+o.id+'">Edit order</button></div></div>'+
   '<div class="kpis">'+
     kpi('Units', String(orderUnits(o)), 'across all lines')+
@@ -5995,6 +6014,7 @@ function viewStockOrder(id){
     '<select class="sel" data-role="orderStatus" data-id="'+o.id+'">'+ORDER_STAGES.map(x=> '<option value="'+x+'"'+(o.status===x? ' selected':'')+'>'+x+'</option>').join('')+'</select>'+
     stageChip(o.status)+
     '<span style="font-size:12px;color:var(--ink3)">Needed '+esc(o.needAt? fmtShort(o.needAt):'—')+'</span>'+
+    '<span style="font-size:12px;color:var(--ink3)">Deliver to <b style="color:var(--ink)">'+esc(o.deliverTo || 'head office / billing address')+'</b></span>'+
     '<button class="btn btn-sm" data-act="delOrder" data-id="'+o.id+'" style="margin-left:auto;color:var(--rust)">Delete order</button>'+
   '</div></div>'+
   '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Lines</h2><span class="hint">ex GST</span></div><div class="tbl-wrap"><table class="tbl">'+
@@ -6096,10 +6116,39 @@ function formStockMove(pid){
     '</div>'+
   '</form>';
 }
+function deliveryOptions(cid, sel){
+  const c = byId.c(cid);
+  if(!c) return '<option value="">Choose the distributor first</option>';
+  const list = allAddrsOf(c);
+  const out = ['<option value="">Head office / billing address</option>'];
+  list.forEach((a,i)=>{
+    const label = [a.main? 'Main address' : (a.label || ('Location '+(i+1))), addrOneLine(a)].filter(Boolean).join(' — ');
+    out.push('<option value="'+esc(label)+'"'+(sel===label? ' selected':'')+'>'+esc(label)+'</option>');
+  });
+  return out.join('');
+}
+function readOrderForm(){
+  const val = function(id){
+    const el = document.getElementById(id);
+    return el ? String(el.value == null? '' : el.value) : '';
+  };
+  const lines = [];
+  const rows = document.querySelectorAll('#so_lines tbody tr');
+  if(rows && rows.length){
+    for(let i=0;i<rows.length;i++){
+      const s2 = rows[i].querySelector('select[name="pid"]');
+      const q = rows[i].querySelector('input[name="qty"]');
+      const pr = rows[i].querySelector('input[name="price"]');
+      lines.push({pid: s2? s2.value : '', qty: q? q.value : '', price: pr? pr.value : ''});
+    }
+  }
+  return {cid:val('so_cd'), status:val('so_st'), createdAt:val('so_cr'), needAt:val('so_nd'), po:val('so_po'), deliverTo:val('so_dl'), note:val('so_nt'), lines:lines};
+}
 function formOrder(o, cid){
   o = o || {};
   const lines = Array.isArray(o.lines) ? o.lines.slice() : [];
-  const n = Math.max(4, lines.length + 1);
+  const base = Math.max(lines.length + 2, 6);
+  const n = Math.max(base, Number(state.orderRows)||0);
   let lineRows = '';
   for(let i=0;i<n;i++){
     const l = lines[i] || {pid:'', qty:'', price:''};
@@ -6111,16 +6160,21 @@ function formOrder(o, cid){
   }
   return '<form data-form="order"'+(o.id? ' data-id="'+esc(o.id)+'"':'')+'>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="so_cd">Distributor</label><select class="inp" id="so_cd" name="cid">'+distOptions(o.cid || cid || '')+'</select></div>'+
+      '<div class="field"><label for="so_cd">Distributor</label><select class="inp" id="so_cd" name="cid" data-role="orderCid">'+distOptions(o.cid || cid || '')+'</select></div>'+
       '<div class="field"><label for="so_st">Status</label><select class="inp" id="so_st" name="status">'+ORDER_STAGES.map(x=> '<option value="'+x+'"'+((o.status||'Draft')===x? ' selected':'')+'>'+x+'</option>').join('')+'</select></div>'+
+    '</div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="so_po">PO number</label><input class="inp" id="so_po" name="po" value="'+esc(o.po||'')+'" placeholder="Distributor PO 4471"></div>'+
+      '<div class="field"><label for="so_dl">Delivery location</label><div id="so_dlWrap"><select class="inp" id="so_dl" name="deliverTo">'+deliveryOptions(o.cid || cid || '', o.deliverTo||'')+'</select></div></div>'+
     '</div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="so_cr">Raised</label><input class="inp" id="so_cr" name="createdAt" type="date" value="'+esc(o.createdAt || todayISO())+'"></div>'+
       '<div class="field"><label for="so_nd">Needed by</label><input class="inp" id="so_nd" name="needAt" type="date" value="'+esc(o.needAt || '')+'"></div>'+
     '</div>'+
     '<div class="field"><label>Lines <span style="font-weight:400;font-size:11px;color:var(--ink3)">leave the price empty to use the pricelist figure</span></label>'+
-      '<table class="tbl" style="table-layout:fixed"><colgroup><col><col style="width:70px"><col style="width:100px"></colgroup>'+
-      '<thead><tr><th>Product</th><th>Qty</th><th>Unit ex GST</th></tr></thead><tbody>'+lineRows+'</tbody></table></div>'+
+      '<table class="tbl" id="so_lines" style="table-layout:fixed"><colgroup><col><col style="width:70px"><col style="width:100px"></colgroup>'+
+      '<thead><tr><th>Product</th><th>Qty</th><th>Unit ex GST</th></tr></thead><tbody>'+lineRows+'</tbody></table>'+
+      '<button type="button" class="btn btn-sm" data-act="orderMoreLines" style="margin-top:8px">+ Add 5 more lines</button></div>'+
     '<div class="field"><label for="so_nt">Notes</label><textarea class="inp" id="so_nt" name="note" placeholder="Delivery window, freight, special terms.">'+esc(o.note||'')+'</textarea></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
