@@ -1267,7 +1267,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -3560,6 +3560,8 @@ function onClick(e){
     return;
   }
   if(act==='stockStage'){ state.stockStage = el.dataset.v || 'Open'; render(); return; }
+  if(act==='stockCat'){ state.stockCat = el.dataset.v || 'All'; render(); return; }
+  if(act==='priceCat'){ state.priceCat = el.dataset.v || 'All'; render(); return; }
   if(act==='priceExport'){
     const rows = [['Product','SKU','Brand','Category','Our price ex GST','EXW ex GST','FCA ex GST','FOB ex GST','CIF ex GST','RRP ex GST','RRP inc GST'].map(csvCell).join(',')];
     products().forEach(p=> rows.push([p.name,p.sku||'',p.brand||'',p.cat||'',Number(p.dist)||0,Number(p.exw)||0,Number(p.fca)||0,Number(p.fob)||0,Number(p.cif)||0,Number(p.rrp)||0,Math.round(inGst(p.rrp))].map(csvCell).join(',')));
@@ -4304,6 +4306,8 @@ function onChange(e){
     });
     return;
   }
+  if(role==='stockSort'){ state.stockSort = e.target.value || 'name'; render(); return; }
+  if(role==='priceSort'){ state.priceSort = e.target.value || 'name'; render(); return; }
   if(role==='orderInc' || role==='orderPid'){
     const incEl = document.getElementById('so_inc');
     const term = role === 'orderInc' ? e.target.value : (incEl ? String(incEl.value) : '');
@@ -5947,6 +5951,82 @@ function applyOrderStock(o){
 }
 
 /* ---------- STOCK VIEWS ---------- */
+function productCats(){
+  const extra = [];
+  products().forEach(p=>{
+    const c = String(p.cat||'').trim();
+    if(c && PRODUCT_CATS.indexOf(c) === -1 && extra.indexOf(c) === -1) extra.push(c);
+  });
+  extra.sort(function(a,b){ return a.localeCompare(b); });
+  return PRODUCT_CATS.concat(extra);
+}
+function catsInStock(){
+  const set = [];
+  products().forEach(p=>{
+    const c = String(p.cat||'').trim();
+    if(c && set.indexOf(c) === -1) set.push(c);
+  });
+  return productCats().filter(c=> set.indexOf(c) > -1);
+}
+function catCount(cat){
+  return products().filter(p=> String(p.cat||'') === cat).length;
+}
+function catBar(act, cur){
+  const role = (act === 'stockCat') ? 'stockSort' : 'priceSort';
+  const sortCur = state[role] || 'name';
+  const cats = catsInStock();
+  const all = products().length;
+  const one = function(v, label, n){
+    const on = (cur === v);
+    return '<button class="fbtn" data-act="'+act+'" data-v="'+esc(v)+'"'+(on? ' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+esc(label)+' <span style="opacity:.55;font-size:10.5px">'+n+'</span></button>';
+  };
+  return '<div class="filterbar">'+
+    one('All','All categories', all)+
+    cats.map(c=> one(c, c, catCount(c))).join('')+
+    '<span style="margin-left:auto;display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--ink3)">Sort'+
+      '<select class="sel" data-role="'+role+'" style="min-width:170px">'+
+        (role==='stockSort'
+          ? [['name','Name A–Z'],['cat','Category'],['alert','Needs attention first'],['at3pl','Most at 3PL'],['avail','Most available'],['alloc','Most allocated'],['dist','Most at distributors']]
+              .map(x=> '<option value="'+x[0]+'"'+((sortCur)===x[0]? ' selected':'')+'>'+x[1]+'</option>').join('')
+          : [['name','Name A–Z'],['cat','Category'],['price','Lowest price'],['rrp','Highest RRP'],['margin','Best margin']]
+              .map(x=> '<option value="'+x[0]+'"'+((sortCur)===x[0]? ' selected':'')+'>'+x[1]+'</option>').join(''))+
+      '</select></span></div>';
+}
+function catPick(list, cur){
+  if(!cur || cur === 'All') return list;
+  return list.filter(p=> String(p.cat||'') === cur);
+}
+function stockRankOf(p){
+  const k = stockLevel(p).k;
+  return k==='out'? 0 : k==='held'? 1 : k==='low'? 2 : k==='none'? 3 : 4;
+}
+function sortStock(list, key){
+  const a = list.slice();
+  const k = key || 'name';
+  const nm = function(x,y){ return String(x.name||'').localeCompare(String(y.name||'')); };
+  if(k==='cat') a.sort(function(x,y){ return String(x.cat||'').localeCompare(String(y.cat||'')) || nm(x,y); });
+  else if(k==='alert') a.sort(function(x,y){ return stockRankOf(x) - stockRankOf(y) || nm(x,y); });
+  else if(k==='at3pl') a.sort(function(x,y){ return qty3pl(y.id) - qty3pl(x.id) || nm(x,y); });
+  else if(k==='avail') a.sort(function(x,y){ return qtyAvailable(y.id) - qtyAvailable(x.id) || nm(x,y); });
+  else if(k==='alloc') a.sort(function(x,y){ return qtyAllocated(y.id) - qtyAllocated(x.id) || nm(x,y); });
+  else if(k==='dist') a.sort(function(x,y){ return qtyAtDistributors(y.id) - qtyAtDistributors(x.id) || nm(x,y); });
+  else a.sort(nm);
+  return a;
+}
+function sortPrices(list, key){
+  const a = list.slice();
+  const k = key || 'name';
+  const nm = function(x,y){ return String(x.name||'').localeCompare(String(y.name||'')); };
+  if(k==='cat') a.sort(function(x,y){ return String(x.cat||'').localeCompare(String(y.cat||'')) || nm(x,y); });
+  else if(k==='price') a.sort(function(x,y){ return (Number(x.dist)||0) - (Number(y.dist)||0) || nm(x,y); });
+  else if(k==='rrp') a.sort(function(x,y){ return (Number(y.rrp)||0) - (Number(x.rrp)||0) || nm(x,y); });
+  else if(k==='margin') a.sort(function(x,y){
+    const gm = function(p){ const d = Number(p.dist)||0, r = Number(p.rrp)||0; return r > 0 ? (r-d)/r : -1; };
+    return gm(y) - gm(x) || nm(x,y);
+  });
+  else a.sort(nm);
+  return a;
+}
 function stockSeg(active){
   const tabs = [['#/stock','Stock on hand'],['#/stock/orders','Distributor orders'],['#/stock/prices','Pricelist']];
   return '<div class="filterbar">' + tabs.map(t=>{
@@ -5963,7 +6043,8 @@ function viewStock(parts){
   return viewStockHome();
 }
 function viewStockHome(){
-  const ps = products().slice().sort((a,b)=> String(a.name||'').localeCompare(String(b.name||'')));
+  const allP = products().slice();
+  const ps = sortStock(catPick(allP, state.stockCat), state.stockSort);
   const on3 = ps.reduce((n,p)=> n + Math.max(0, qty3pl(p.id)), 0);
   const atD = ps.reduce((n,p)=> n + qtyAtDistributors(p.id), 0);
   const open = stockOrders().filter(openOrder);
@@ -5988,7 +6069,7 @@ function viewStockHome(){
       '<td class="mono">'+(oo? oo : '<span style="color:var(--ink3)">0</span>')+'</td>'+
       '<td style="white-space:nowrap">'+stockChip(p)+'</td>'+
     '</tr>';
-  }).join('') : '<tr><td colspan="8">'+emptyBox('No products yet','Open Pricelist to add your products, then receive stock into the 3PL.')+'</td></tr>';
+  }).join('') : '<tr><td colspan="8">'+emptyBox(allP.length? 'Nothing in this category' : 'No products yet', allP.length? 'Pick another category or All categories.' : 'Open Pricelist to add your products, then receive stock into the 3PL.')+'</td></tr>';
 
   const openRows = open.length ? open.slice().sort((a,b)=> String(a.needAt||a.createdAt||'').localeCompare(String(b.needAt||b.createdAt||''))).slice(0,6).map(o=>{
     const c = byId.c(o.cid);
@@ -6026,7 +6107,8 @@ function viewStockHome(){
     kpi('Open order value', moneyShort(openVal), 'ex GST')+
     kpi('Needs attention', String(alerts.length), alerts.length? 'out, low or fully allocated' : 'all covered and above reorder')+
   '</div>'+
-  '<div class="card"><div class="card-h"><h2>Stock on hand</h2><span class="hint">click a product to edit it</span></div><div class="tbl-wrap"><table class="tbl">'+
+  catBar('stockCat', state.stockCat)+
+  '<div class="card"><div class="card-h"><h2>Stock on hand</h2><span class="hint">'+ps.length+' of '+allP.length+' products · click a product to edit it</span></div><div class="tbl-wrap"><table class="tbl">'+
     '<colgroup><col style="width:26%"><col style="width:10%"><col style="width:8%"><col style="width:9%"><col style="width:9%"><col style="width:12%"><col style="width:8%"><col style="width:18%"></colgroup>'+
     '<thead><tr><th>Product</th><th>Category</th><th>At 3PL</th><th>Allocated</th><th>Available</th><th>At distributors</th><th>On order</th><th>Status</th></tr></thead>'+
     '<tbody>'+rows+'</tbody></table></div></div>'+
@@ -6136,7 +6218,8 @@ function termOpts(sel){
   return INCOTERMS.map(k=> '<option value="'+k+'"'+(sel===k? ' selected':'')+'>'+k+'</option>').join('');
 }
 function viewStockPrices(){
-  const ps = products().slice().sort((a,b)=> String(a.name||'').localeCompare(String(b.name||'')));
+  const allP = products().slice();
+  const ps = sortPrices(catPick(allP, state.priceCat), state.priceSort);
   const rows = ps.length ? ps.map(p=>{
     const d = Number(p.dist)||0, r = Number(p.rrp)||0;
     const gm = r > 0 ? Math.round((r - d) / r * 100) : null;
@@ -6149,11 +6232,12 @@ function viewStockPrices(){
       '<td class="mono">'+(gm==null? '—' : gm+'%')+'</td>'+
       '<td class="mono">'+(r? money(inGst(r)) : '—')+'</td>'+
     '</tr>';
-  }).join('') : '<tr><td colspan="7">'+emptyBox('No products yet','Add the first product to start the pricelist.')+'</td></tr>';
-  return '<div class="pg-head"><div><h1>Pricelist</h1><p class="sub">'+ps.length+' products · our price to distributors, optional EXW / FCA / FOB / CIF prices and RRP, all ex GST</p></div>'+
+  }).join('') : '<tr><td colspan="7">'+emptyBox(allP.length? 'Nothing in this category' : 'No products yet', allP.length? 'Pick another category or All categories.' : 'Add the first product to start the pricelist.')+'</td></tr>';
+  return '<div class="pg-head"><div><h1>Pricelist</h1><p class="sub">'+allP.length+' products · our price to distributors, optional EXW / FCA / FOB / CIF prices and RRP, all ex GST</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newProduct">Add product</button><button class="btn" data-act="priceExport">Export CSV</button></div></div>'+
   stockSeg('Pricelist')+
-  '<div class="card"><div class="card-h"><h2>Products</h2><span class="hint">click a row to change price</span></div><div class="tbl-wrap"><table class="tbl">'+
+  catBar('priceCat', state.priceCat)+
+  '<div class="card"><div class="card-h"><h2>Products</h2><span class="hint">'+ps.length+' of '+allP.length+' · click a row to change price</span></div><div class="tbl-wrap"><table class="tbl">'+
     '<colgroup><col style="width:26%"><col style="width:12%"><col style="width:12%"><col style="width:26%"><col style="width:9%"><col style="width:7%"><col style="width:8%"></colgroup>'+
     '<thead><tr><th>Product</th><th>SKU</th><th>Our price ex GST</th><th>Price by Incoterm</th><th>RRP ex GST</th><th>Margin</th><th>RRP inc GST</th></tr></thead>'+
     '<tbody>'+rows+'</tbody></table></div></div>';
