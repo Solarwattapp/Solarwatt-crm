@@ -3561,8 +3561,8 @@ function onClick(e){
   }
   if(act==='stockStage'){ state.stockStage = el.dataset.v || 'Open'; render(); return; }
   if(act==='priceExport'){
-    const rows = [['Product','SKU','Brand','Category','Our price ex GST','RRP ex GST','RRP inc GST'].map(csvCell).join(',')];
-    products().forEach(p=> rows.push([p.name,p.sku||'',p.brand||'',p.cat||'',Number(p.dist)||0,Number(p.rrp)||0,Math.round(inGst(p.rrp))].map(csvCell).join(',')));
+    const rows = [['Product','SKU','Brand','Category','Our price ex GST','EXW ex GST','FCA ex GST','FOB ex GST','CIF ex GST','RRP ex GST','RRP inc GST'].map(csvCell).join(',')];
+    products().forEach(p=> rows.push([p.name,p.sku||'',p.brand||'',p.cat||'',Number(p.dist)||0,Number(p.exw)||0,Number(p.fca)||0,Number(p.fob)||0,Number(p.cif)||0,Number(p.rrp)||0,Math.round(inGst(p.rrp))].map(csvCell).join(',')));
     download('solarwatt-pricelist-'+todayISO()+'.csv', '\ufeff'+rows.join('\r\n'), 'text/csv;charset=utf-8');
     toast('Pricelist exported');
     return;
@@ -4190,6 +4190,10 @@ function onSubmit(e){
     p.reorder = String(v.reorder||'')==='' ? 0 : (Number(v.reorder)||0);
     p.dist = String(v.dist||'')==='' ? 0 : (Number(v.dist)||0);
     p.rrp = String(v.rrp||'')==='' ? 0 : (Number(v.rrp)||0);
+    INCOTERMS.forEach(function(k){
+      const key = k.toLowerCase();
+      p[key] = String(v[key]||'')==='' ? 0 : (Number(v[key])||0);
+    });
     p.active = v.active? true : false;
     delete p.seed;
     save(); clearDraft(); closeModal(); render();
@@ -4234,7 +4238,8 @@ function onSubmit(e){
       if(!pid || !(q > 0)) continue;
       const p = productById(pid);
       const raw = Number(String(prices[i]||'').replace(/[^0-9.]/g,''));
-      const price = (isFinite(raw) && raw > 0) ? raw : (p? (Number(p.dist)||0) : 0);
+      const termWanted = (v.source === 'factory') ? (v.incoterm === 'CIF' ? 'CIF' : 'FOB') : '';
+      const price = (isFinite(raw) && raw > 0) ? raw : termPrice(p, termWanted);
       lines.push({pid:pid, qty:q, price:price});
     }
     if(!lines.length){ toast('Add at least one product line'); return; }
@@ -4297,6 +4302,21 @@ function onChange(e){
       if(row) row.innerHTML = pdfRowHTML();
       if(box) box.value = '';
     });
+    return;
+  }
+  if(role==='orderInc' || role==='orderPid'){
+    const incEl = document.getElementById('so_inc');
+    const term = role === 'orderInc' ? e.target.value : (incEl ? String(incEl.value) : '');
+    const rows = document.querySelectorAll('#so_lines tbody tr');
+    for(let i=0;i<rows.length;i++){
+      const sel = rows[i].querySelector('select[name="pid"]');
+      const inp = rows[i].querySelector('input[name="price"]');
+      if(!inp) continue;
+      const p = sel ? productById(sel.value) : null;
+      const v = termPrice(p, term);
+      if(inp.value === '' && v > 0) inp.value = String(v);
+      if(inp.setAttribute) inp.setAttribute('placeholder', v ? money(v) : 'ex GST');
+    }
     return;
   }
   if(role==='orderCid'){
@@ -6097,6 +6117,24 @@ function viewStockOrder(id){
     '<thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>'+lines+'</tbody></table></div></div>'+
   (o.note? '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Notes</h2></div><div class="card-b">'+esc(o.note)+'</div></div>' : '');
 }
+const INCOTERMS = ['EXW','FCA','FOB','CIF'];
+function termPrice(p, term){
+  if(!p) return 0;
+  const t = String(term||'').toUpperCase();
+  const raw = t ? p[t.toLowerCase()] : null;
+  const n = Number(raw);
+  if(String(raw) !== '' && raw != null && isFinite(n) && n > 0) return n;
+  return Number(p.dist) || 0;
+}
+function termsOneLine(p){
+  return INCOTERMS.map(k=>{
+    const v = Number(p[k.toLowerCase()]) || 0;
+    return v > 0 ? k + ' ' + moneyShort(v) : '';
+  }).filter(Boolean).join(' · ');
+}
+function termOpts(sel){
+  return INCOTERMS.map(k=> '<option value="'+k+'"'+(sel===k? ' selected':'')+'>'+k+'</option>').join('');
+}
 function viewStockPrices(){
   const ps = products().slice().sort((a,b)=> String(a.name||'').localeCompare(String(b.name||'')));
   const rows = ps.length ? ps.map(p=>{
@@ -6106,17 +6144,18 @@ function viewStockPrices(){
       '<td><b>'+esc(p.name)+'</b><span class="sub2">'+esc(p.brand||'')+(p.cat? ' · '+esc(p.cat) : '')+'</span></td>'+
       '<td class="mono">'+esc(p.sku||'—')+'</td>'+
       '<td class="mono">'+money(d)+'</td>'+
+      '<td class="mono" style="font-size:11.5px;color:var(--ink2)">'+(termsOneLine(p) || '—')+'</td>'+
       '<td class="mono">'+(r? money(r) : '—')+'</td>'+
       '<td class="mono">'+(gm==null? '—' : gm+'%')+'</td>'+
       '<td class="mono">'+(r? money(inGst(r)) : '—')+'</td>'+
     '</tr>';
-  }).join('') : '<tr><td colspan="6">'+emptyBox('No products yet','Add the first product to start the pricelist.')+'</td></tr>';
-  return '<div class="pg-head"><div><h1>Pricelist</h1><p class="sub">'+ps.length+' products · our price to distributors and RRP, both ex GST</p></div>'+
+  }).join('') : '<tr><td colspan="7">'+emptyBox('No products yet','Add the first product to start the pricelist.')+'</td></tr>';
+  return '<div class="pg-head"><div><h1>Pricelist</h1><p class="sub">'+ps.length+' products · our price to distributors, optional EXW / FCA / FOB / CIF prices and RRP, all ex GST</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newProduct">Add product</button><button class="btn" data-act="priceExport">Export CSV</button></div></div>'+
   stockSeg('Pricelist')+
   '<div class="card"><div class="card-h"><h2>Products</h2><span class="hint">click a row to change price</span></div><div class="tbl-wrap"><table class="tbl">'+
-    '<colgroup><col style="width:34%"><col style="width:14%"><col style="width:16%"><col style="width:14%"><col style="width:11%"><col style="width:11%"></colgroup>'+
-    '<thead><tr><th>Product</th><th>SKU</th><th>Our price ex GST</th><th>RRP ex GST</th><th>Margin at RRP</th><th>RRP inc GST</th></tr></thead>'+
+    '<colgroup><col style="width:26%"><col style="width:12%"><col style="width:12%"><col style="width:26%"><col style="width:9%"><col style="width:7%"><col style="width:8%"></colgroup>'+
+    '<thead><tr><th>Product</th><th>SKU</th><th>Our price ex GST</th><th>Price by Incoterm</th><th>RRP ex GST</th><th>Margin</th><th>RRP inc GST</th></tr></thead>'+
     '<tbody>'+rows+'</tbody></table></div></div>';
 }
 
@@ -6150,8 +6189,19 @@ function formProduct(p){
       '<div class="field"><label for="sp_ro">Reorder point at 3PL</label><input class="inp" id="sp_ro" name="reorder" inputmode="numeric" value="'+esc(p.reorder==null? '' : String(p.reorder))+'"><div style="font-size:11px;color:var(--ink3);margin-top:3px">Flags Low stock at or below this quantity.</div></div>'+
     '</div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="sp_dp">Our price to distributors — ex GST</label><input class="inp" id="sp_dp" name="dist" inputmode="decimal" value="'+esc(p.dist==null? '' : String(p.dist))+'"></div>'+
+      '<div class="field"><label for="sp_dp">Our price to distributors — ex GST</label><input class="inp" id="sp_dp" name="dist" inputmode="decimal" value="'+esc(p.dist==null? '' : String(p.dist))+'"><div style="font-size:11px;color:var(--ink3);margin-top:3px">The standard price. Used whenever an order asks for a term that has no price of its own.</div></div>'+
       '<div class="field"><label for="sp_rr">RRP — ex GST</label><input class="inp" id="sp_rr" name="rrp" inputmode="decimal" value="'+esc(p.rrp==null? '' : String(p.rrp))+'"><div style="font-size:11px;color:var(--ink3);margin-top:3px">The pricelist also shows it inc GST.</div></div>'+
+    '</div>'+
+    '<div class="field"><label>Price by Incoterm <span style="font-weight:400;font-size:11px;color:var(--ink3)">ex GST · optional</span></label>'+
+      '<div class="frow two">'+
+        '<div class="field"><label for="sp_exw" style="font-size:11.5px;color:var(--ink2)">EXW — ex works, factory gate</label><input class="inp" id="sp_exw" name="exw" inputmode="decimal" value="'+esc(p.exw? String(p.exw) : '')+'"></div>'+
+        '<div class="field"><label for="sp_fca" style="font-size:11.5px;color:var(--ink2)">FCA — free carrier</label><input class="inp" id="sp_fca" name="fca" inputmode="decimal" value="'+esc(p.fca? String(p.fca) : '')+'"></div>'+
+      '</div>'+
+      '<div class="frow two">'+
+        '<div class="field"><label for="sp_fob" style="font-size:11.5px;color:var(--ink2)">FOB — free on board</label><input class="inp" id="sp_fob" name="fob" inputmode="decimal" value="'+esc(p.fob? String(p.fob) : '')+'"></div>'+
+        '<div class="field"><label for="sp_cif" style="font-size:11.5px;color:var(--ink2)">CIF — cost, insurance, freight</label><input class="inp" id="sp_cif" name="cif" inputmode="decimal" value="'+esc(p.cif? String(p.cif) : '')+'"></div>'+
+      '</div>'+
+      '<div style="font-size:11px;color:var(--ink3);margin-top:2px">A factory order priced on FOB or CIF picks that figure automatically. Leave a term blank to fall back to the standard price above.</div>'+
     '</div>'+
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;font-size:12.5px;font-weight:500;color:var(--ink2)"><input type="checkbox" name="active" value="1"'+(p.active===false? '' : ' checked')+'> Available to order</label></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
@@ -6258,13 +6308,14 @@ function formOrder(o, cid){
   const lines = Array.isArray(o.lines) ? o.lines.slice() : [];
   const base = Math.max(lines.length + 2, 6);
   const n = Math.max(base, Number(state.orderRows)||0);
+  const term0 = (o.source === 'factory') ? (o.incoterm === 'CIF' ? 'CIF' : 'FOB') : '';
   let lineRows = '';
   for(let i=0;i<n;i++){
     const l = lines[i] || {pid:'', qty:'', price:''};
     lineRows += '<tr>'+
-      '<td style="padding:3px 4px"><select class="inp" name="pid" style="font-size:12px;padding:6px 7px"><option value="">— none —</option>'+productOptions(l.pid)+'</select></td>'+
+      '<td style="padding:3px 4px"><select class="inp" name="pid" data-role="orderPid" style="font-size:12px;padding:6px 7px"><option value="">— none —</option>'+productOptions(l.pid)+'</select></td>'+
       '<td style="padding:3px 4px;width:70px"><input class="inp" name="qty" inputmode="numeric" value="'+esc(l.qty==null? '' : String(l.qty))+'" style="font-size:12px;padding:6px 7px"></td>'+
-      '<td style="padding:3px 4px;width:100px"><input class="inp" name="price" inputmode="decimal" value="'+esc(l.price==null? '' : String(l.price))+'" style="font-size:12px;padding:6px 7px" placeholder="ex GST"></td>'+
+      '<td style="padding:3px 4px;width:100px"><input class="inp" name="price" inputmode="decimal" value="'+esc(l.price==null? '' : String(l.price))+'" style="font-size:12px;padding:6px 7px" placeholder="'+esc(termPrice(productById(l.pid), term0)? money(termPrice(productById(l.pid), term0)) : 'ex GST')+'"></td>'+
     '</tr>';
   }
   return '<form data-form="order"'+(o.id? ' data-id="'+esc(o.id)+'"':'')+'>'+
@@ -6281,7 +6332,7 @@ function formOrder(o, cid){
         '<option value="3pl"'+((o.source||'3pl')==='3pl'? ' selected':'')+'>Our 3PL warehouse</option>'+
         '<option value="factory"'+(o.source==='factory'? ' selected':'')+'>Factory — direct to distributor</option>'+
       '</select><div style="font-size:11px;color:var(--ink3);margin-top:3px">Factory orders never take stock out of the 3PL.</div></div>'+
-      '<div class="field"><label for="so_inc">Incoterm <span style="font-weight:400;font-size:11px;color:var(--ink3)">factory only</span></label><select class="inp" id="so_inc" name="incoterm">'+
+      '<div class="field"><label for="so_inc">Incoterm <span style="font-weight:400;font-size:11px;color:var(--ink3)">factory only</span></label><select class="inp" id="so_inc" name="incoterm" data-role="orderInc">'+
         '<option value="FOB"'+((o.incoterm||'FOB')==='FOB'? ' selected':'')+'>FOB — free on board</option>'+
         '<option value="CIF"'+(o.incoterm==='CIF'? ' selected':'')+'>CIF — cost, insurance and freight</option>'+
       '</select></div>'+
@@ -6295,7 +6346,7 @@ function formOrder(o, cid){
       '<div class="field"><label for="so_cr">Raised</label><input class="inp" id="so_cr" name="createdAt" type="date" value="'+esc(o.createdAt || todayISO())+'"></div>'+
       '<div class="field"><label for="so_nd">Needed by</label><input class="inp" id="so_nd" name="needAt" type="date" value="'+esc(o.needAt || '')+'"></div>'+
     '</div>'+
-    '<div class="field"><label>Lines <span style="font-weight:400;font-size:11px;color:var(--ink3)">price empty = pricelist figure · set a product back to none to drop that line</span></label>'+
+    '<div class="field"><label>Lines <span style="font-weight:400;font-size:11px;color:var(--ink3)">price empty = pricelist figure for the order&#39;s term · set a product back to none to drop that line</span></label>'+
       '<table class="tbl" id="so_lines" style="table-layout:fixed"><colgroup><col><col style="width:70px"><col style="width:100px"></colgroup>'+
       '<thead><tr><th>Product</th><th>Qty</th><th>Unit ex GST</th></tr></thead><tbody>'+lineRows+'</tbody></table>'+
       '<button type="button" class="btn btn-sm" data-act="orderMoreLines" style="margin-top:8px">+ Add 5 more lines</button></div>'+
