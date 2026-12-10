@@ -414,6 +414,11 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb-mini-d{flex:none;font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
 .kb-mini-d.od{color:var(--rust);font-weight:600}
 .kb-mini:hover .kb-mini-d{color:var(--teal)}
+.kb-own{display:flex;gap:4px;align-items:center}
+.kb-own .inp{flex:1;min-width:0}
+.kb-mail{flex:none;width:25px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink3)}
+.kb-mail.on{color:var(--teal);border-color:var(--teal)}
+.kb-mail:hover{background:var(--teal-soft);border-color:var(--teal)}
 .kb-steps{margin-top:6px;border-top:1px dashed var(--line);padding-top:5px}
 .kb-bar{height:3px;background:var(--line2);border-radius:2px;overflow:hidden;margin-bottom:4px}
 .kb-bar i{display:block;height:3px;background:var(--teal);border-radius:2px}
@@ -1341,7 +1346,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:false, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:false, kbCardCtx:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -2508,6 +2513,48 @@ function viewActivity(cid){
 }
 
 /* ---------- REMINDERS ---------- */
+/* the next n working days, weekends skipped */
+function workdaysAhead(n, fromISO){
+  const d = parseD(fromISO || todayISO());
+  const out = [];
+  if(!d) return out;
+  while(out.length < n){
+    d.setDate(d.getDate() + 1);
+    const w = d.getDay();
+    if(w !== 0 && w !== 6) out.push(isoOf(d));
+  }
+  return out;
+}
+/* project due dates and the open step dates underneath them */
+function kbDueItems(){
+  const doneCols = kbCols().filter(c=> /^done$/i.test(String(c.title||'').trim())).map(c=> c.id);
+  const out = [];
+  kbCards().forEach(function(c){
+    if(doneCols.indexOf(c.col) > -1) return;
+    if(c.due) out.push({card:c, step:null, due:c.due});
+    kbStepsOf(c).forEach(function(st){ if(!st.done && st.due) out.push({card:c, step:st, due:st.due}); });
+  });
+  return out.sort(function(a,b){ return a.due.localeCompare(b.due); });
+}
+function kbDueHorizon(){
+  const w = workdaysAhead(3);
+  return w.length? w[w.length-1] : todayISO();
+}
+function kbDueRow(it){
+  const card = it.card, st = it.step;
+  const co = card.cid? byId.c(card.cid) : null;
+  const late = it.due < todayISO();
+  const meta = [];
+  meta.push(st? 'Step — '+esc(st.title) : 'Project due');
+  if(co) meta.push(esc(co.company));
+  if(st && st.owner) meta.push(esc(st.owner));
+  meta.push('due '+fmtDate(it.due)+(late? ' · '+Math.abs(daysSince(it.due))+'d late':''));
+  return '<div class="row">'+
+    '<span class="avatar" style="background:var(--teal-soft);color:var(--teal)">&#9671;</span>'+
+    '<span class="grow"><b>'+esc(card.title)+'</b><span class="meta">'+meta.join(' · ')+'</span></span>'+
+    '<button class="btn btn-sm" data-act="editKbCard" data-id="'+card.id+'">Open</button>'+
+  '</div>';
+}
 function viewReminders(){
   const open = DB.reminders.filter(r=>!r.done);
   const overdue = open.filter(r=>r.due<todayISO()).sort((a,b)=>a.due<b.due?-1:1);
@@ -2515,17 +2562,27 @@ function viewReminders(){
   const later = open.filter(r=>r.due>todayISO()).sort((a,b)=>a.due<b.due?-1:1);
   const done = DB.reminders.filter(r=>r.done).sort((a,b)=> (a.due||'')<(b.due||'')?1:-1).slice(0,8);
 
+  /* the board feeds this page too — anything dated within the next three working days */
+  const horizon = kbDueHorizon();
+  const kbi = kbDueItems();
+  const kbLate = kbi.filter(it=> it.due < todayISO());
+  const kbToday = kbi.filter(it=> it.due === todayISO());
+  const kbSoon = kbi.filter(it=> it.due > todayISO() && it.due <= horizon);
+  const oCount = overdue.length + kbLate.length;
+  const tCount = today.length + kbToday.length;
+  const uCount = later.length + kbSoon.length;
+
   return ''+
-  '<div class="pg-head"><div><h1>Reminders</h1><p class="sub">'+overdue.length+' overdue · '+today.length+' due today · '+later.length+' upcoming</p></div>'+
+  '<div class="pg-head"><div><h1>Reminders</h1><p class="sub">'+oCount+' overdue · '+tCount+' due today · '+uCount+' upcoming · projects to '+fmtShort(horizon)+'</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newReminder">Add reminder</button></div></div>'+
 
   '<div class="stack">'+
-    '<div class="card"><div class="card-h"><h2 style="color:var(--rust)">Overdue</h2><span class="hint">'+overdue.length+'</span></div>'+
-      '<div class="card-b tight">'+(overdue.length? overdue.map(r=>remRowFull(r)).join('') : emptyBox('Nothing overdue','You are keeping up.'))+'</div></div>'+
+    '<div class="card"><div class="card-h"><h2 style="color:var(--rust)">Overdue</h2><span class="hint">'+oCount+'</span></div>'+
+      '<div class="card-b tight">'+(oCount? kbLate.map(kbDueRow).join('')+overdue.map(r=>remRowFull(r)).join('') : emptyBox('Nothing overdue','You are keeping up.'))+'</div></div>'+
     '<div class="card"><div class="card-h"><h2>Today</h2><span class="hint">'+fmtDate(todayISO())+'</span></div>'+
-      '<div class="card-b tight">'+(today.length? today.map(r=>remRowFull(r)).join('') : emptyBox('Nothing due today','Set a follow-up from your next call.'))+'</div></div>'+
-    '<div class="card"><div class="card-h"><h2>Upcoming</h2><span class="hint">'+later.length+'</span></div>'+
-      '<div class="card-b tight">'+(later.length? later.slice(0,14).map(r=>remRowFull(r)).join('') : emptyBox('Nothing scheduled',''))+'</div></div>'+
+      '<div class="card-b tight">'+(tCount? kbToday.map(kbDueRow).join('')+today.map(r=>remRowFull(r)).join('') : emptyBox('Nothing due today','Set a follow-up from your next call.'))+'</div></div>'+
+    '<div class="card"><div class="card-h"><h2>Upcoming</h2><span class="hint">'+uCount+(kbSoon.length? ' · next 3 working days':'')+'</span></div>'+
+      '<div class="card-b tight">'+(uCount? kbSoon.map(kbDueRow).join('')+later.slice(0,14).map(r=>remRowFull(r)).join('') : emptyBox('Nothing scheduled',''))+'</div></div>'+
     (done.length? '<div class="card"><div class="card-h"><h2>Recently done</h2><span class="hint">last 8</span></div><div class="card-b tight">'+done.map(r=>remRowFull(r,true)).join('')+'</div></div>':'')+
   '</div>';
 }
@@ -3755,6 +3812,18 @@ function onClick(e){
     const i = Number(el.dataset.i);
     if(!isNaN(i)) state.kbSteps.splice(i, 1);
     refreshKbSteps();
+    return;
+  }
+  if(act==='kbStepMail'){
+    readKbSteps();
+    const st = {owner: el.dataset.owner || ''};
+    const row = el.closest? el.closest('tr[data-i]') : null;
+    const idx = row? Number(row.dataset.i) : -1;
+    const live = (idx >= 0 && state.kbSteps[idx])? state.kbSteps[idx] : null;
+    if(live) st.owner = live.owner;
+    const msg = kbStepMailText(st);
+    if(!msg){ toast(st.owner? 'No email on file for '+st.owner : 'Put a name in the owner field first'); return; }
+    mailOpenInClient(msg);
     return;
   }
   if(act==='kbStepToggle'){
@@ -6031,7 +6100,8 @@ function legacyCopy(s){
   }catch(e){ toast('Could not copy — select the text manually'); }
 }
 function mailtoURL(r){
-  return 'mailto:'+encodeURIComponent(String(r.email||''))+
+  /* leave the address itself unescaped — some mail clients reject %40 */
+  return 'mailto:'+String(r.email||'')+
     '?subject='+encodeURIComponent(String(r.subject||''))+
     '&body='+encodeURIComponent(String(r.body||''));
 }
@@ -6415,25 +6485,89 @@ function viewKanban(){
     sortBar+
   '<div class="kb'+(state.kbCompact? ' compact':'')+'">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
 }
+/* ---------- who is holding a step, and reaching them ---------- */
+function kbCtxCid(){
+  const el = document.getElementById('kb_co');
+  if(el && el.value){ return String(el.value); }
+  return (state.kbCardCtx && state.kbCardCtx.cid) || '';
+}
+function kbModalCtx(){
+  const t = document.getElementById('kb_ti');
+  const title = (t && t.value)? String(t.value).trim() : ((state.kbCardCtx && state.kbCardCtx.title) || '');
+  return {title:title, cid:kbCtxCid(), id:(state.kbCardCtx && state.kbCardCtx.id) || ''};
+}
+/* team names first, then the chosen company's contacts — the contact brings its email */
+function kbPeople(){
+  const out = [], seen = {};
+  const cid = kbCtxCid();
+  function add(name, email, co){
+    const n = String(name||'').trim();
+    if(!n) return;
+    const k = n.toLowerCase();
+    if(seen[k]) return;
+    seen[k] = 1;
+    out.push({name:n, email:String(email||''), co:String(co||'')});
+  }
+  (DB.contacts||[]).forEach(function(p){
+    if(cid && p.cid !== cid) return;
+    const c = byId.c(p.cid);
+    add(p.name, p.email, c? c.company : '');
+  });
+  allTeam().forEach(function(n){ add(n, '', ''); });
+  return out;
+}
+function kbOwnerContact(name){
+  const n = String(name||'').trim().toLowerCase();
+  if(!n) return null;
+  const withMail = (DB.contacts||[]).filter(p=> String(p.email||'').trim());
+  const cid = kbCtxCid();
+  const own = cid? withMail.filter(p=> p.cid === cid) : [];
+  const hit = own.filter(p=> String(p.name||'').toLowerCase() === n)[0];
+  if(hit) return hit;
+  return withMail.filter(p=> String(p.name||'').toLowerCase() === n)[0] || null;
+}
+function kbMailIcon(name){
+  const p = kbOwnerContact(name);
+  return '<button type="button" class="kb-mail'+(p? ' on':'')+'" data-act="kbStepMail" data-owner="'+esc(name||'')+'" title="'+
+    (p? 'Email '+esc(p.name)+' — '+esc(p.email) : 'No email on file for this name yet')+'" aria-label="Email the owner">'+
+    '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"></rect><path d="M3.5 7l8.5 6 8.5-6" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg></button>';
+}
+function kbStepMailText(st){
+  const p = kbOwnerContact(st.owner);
+  if(!p) return null;
+  const ctx = kbModalCtx();
+  const co = ctx.cid? byId.c(ctx.cid) : null;
+  const project = ctx.title || 'the project';
+  const first = String(p.name||'').split(' ')[0];
+  const subject = 'Follow-up: '+project+(st.title? ' \u2014 '+st.title : '');
+  const body = 'Hi '+first+',\n\n'+
+    'Following up on '+project+(st.title? ' \u2014 '+st.title : '')+'.'+
+    (st.due? '\nThis step is due '+fmtDate(st.due)+'.':'')+
+    (co? '\n\n'+co.company : '')+
+    '\n\nCould you confirm where it stands?\n\nThanks,\n';
+  return {email:p.email, subject:subject, body:body, name:p.name};
+}
 function kbStepsTable(){
   const rows = state.kbSteps.map(function(st, i){
     return '<tr data-i="'+i+'">'+
       '<td style="width:26px"><button type="button" class="kb-chk'+(st.done? ' on':'')+'" data-act="kbStepToggle" data-i="'+i+'" title="'+(st.done? 'Mark not done':'Mark this step done')+'">'+(st.done? '&#10003;':'')+'</button></td>'+
       '<td><input class="inp" data-f="title" value="'+esc(st.title||'')+'" placeholder="What has to happen"></td>'+
-      '<td style="width:24%"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who"></td>'+
+      '<td style="width:27%"><div class="kb-own"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who">'+kbMailIcon(st.owner)+'</div></td>'+
       '<td style="width:22%"><input class="inp" type="date" data-f="due" value="'+esc(st.due||'')+'"></td>'+
       '<td style="width:22px"><button type="button" class="bstar" data-act="kbStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">×</button></td>'+
     '</tr>';
   }).join('');
-  const team = allTeam().map(function(n){ return '<option value="'+esc(n)+'"></option>'; }).join('');
+  const team = kbPeople().map(function(p){
+    return '<option value="'+esc(p.name)+'"'+(p.email? ' label="'+esc(p.email)+'"':'')+'></option>';
+  }).join('');
   return '<datalist id="kb_team">'+team+'</datalist>'+
     '<div style="max-height:250px;overflow:auto;border:1px solid var(--line2);border-radius:4px">'+
-    '<table class="tbl" id="kb_steps" style="table-layout:fixed"><colgroup><col style="width:26px"><col><col style="width:24%"><col style="width:22%"><col style="width:22px"></colgroup>'+
+    '<table class="tbl" id="kb_steps" style="table-layout:fixed"><colgroup><col style="width:26px"><col><col style="width:27%"><col style="width:21%"><col style="width:22px"></colgroup>'+
     '<thead><tr><th></th><th>Step</th><th>Owner</th><th>Due</th><th></th></tr></thead>'+
     '<tbody>'+(rows || '<tr><td colspan="5"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">No steps yet — add the first one.</div></td></tr>')+'</tbody></table>'+
     '</div>'+
     '<button type="button" class="btn btn-sm" data-act="kbStepAdd" style="margin-top:8px">+ Add step</button>'+
-    '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Tick a step and the next open one becomes the step holding the project. Owners autocomplete from your team list in Settings.</div>';
+    '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Tick a step and the next open one becomes the step holding the project. The owner field suggests this company\'s contacts and your team — the envelope emails them a follow-up.</div>';
 }
 function refreshKbSteps(){
   const box = document.getElementById('kb_stepsWrap');
@@ -6463,6 +6597,7 @@ function formKbCard(c, colId){
   const cols = kbCols();
   const wantCol = c.col || colId || (cols[0] && cols[0].id) || '';
   const key = c.id || 'new';
+  state.kbCardCtx = {id:c.id||'', title:c.title||'', cid:c.cid||''};
   if(state.kbStepsFor !== key){
     state.kbSteps = kbStepsOf(c).map(function(x){ return {id:x.id||uid('ks'), title:x.title||'', owner:x.owner||'', due:x.due||'', done:!!x.done, doneAt:x.doneAt||''}; });
     state.kbStepsFor = key;
@@ -7057,6 +7192,19 @@ window.addEventListener('hashchange', ()=>{ render(); window.scrollTo(0,0); });
 
 
 /* __BOOT__ */
+
+/* the envelope lights up as soon as the typed name matches a contact with an email */
+document.addEventListener('input', function(e){
+  const el = e.target;
+  if(!el || !el.getAttribute || el.getAttribute('data-f') !== 'owner') return;
+  const row = el.closest? el.closest('tr[data-i]') : null;
+  const btn = row? row.querySelector('[data-act="kbStepMail"]') : null;
+  if(!btn) return;
+  const p = kbOwnerContact(el.value);
+  btn.classList.toggle('on', !!p);
+  btn.title = p? 'Email '+p.name+' — '+p.email : 'No email on file for this name yet';
+  btn.dataset.owner = el.value;
+});
 
 /* Kanban drag & drop — delegated once, so it survives every render */
 (function kbDrag(){
