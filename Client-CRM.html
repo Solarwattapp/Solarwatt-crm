@@ -544,56 +544,72 @@ function save(){
   try{ localStorage.setItem(LS, JSON.stringify(DB)); scheduleBackup(); }
   catch(err){ toast('Could not save — storage blocked or full. Use Export in Settings.'); }
 }
+/* the board arrives as saved JSON — keep the well-formed rows, rebuild the rest */
+function kbLoad(v){
+  if(!v || typeof v !== 'object') return null;
+  const cols = (Array.isArray(v.cols)? v.cols : []).filter(c=> c && c.id).map(c=> ({id:c.id, title:String(c.title||'Untitled')}));
+  const cards = (Array.isArray(v.cards)? v.cards : []).filter(c=> c && c.id).map(function(c){
+    const steps = (Array.isArray(c.steps)? c.steps : []).filter(st=> st && typeof st === 'object').map(function(st){
+      return {id: st.id || uid('ks'), title: String(st.title||''), owner: String(st.owner||''), due: String(st.due||''), done: !!st.done, doneAt: st.doneAt || ''};
+    });
+    const out = {id:c.id, col:c.col || (cols[0] && cols[0].id) || '', title:String(c.title||'Untitled'), note:c.note||'', cid:c.cid||'', due:c.due||'', priority:c.priority||'Normal', pos:(typeof c.pos === 'number'? c.pos : 0), created:c.created||'', steps:steps};
+    return out;
+  });
+  return {cols:cols, cards:cards};
+}
+/* one hydration path for the browser store and for a restored backup — the board
+   used to be skipped here, so it came back empty every time the app reopened */
+function hydrate(p){
+  if(!p || !Array.isArray(p.customers)) return false;
+  DB.settings = Object.assign(DB.settings, p.settings||{});
+  /* AUD is the house currency now — a library still on the old USD default moves across once */
+  if(!DB.settings.curMig){ if(!DB.settings.currency || DB.settings.currency==='USD') DB.settings.currency='AUD'; DB.settings.curMig=true; }
+  DB.customers = (p.customers||[]).map(c=>{
+    /* the old four statuses are down to two — anything parked on Dormant/Churned becomes a Prospect */
+    if(c.status==='Dormant' || c.status==='Churned') c.status='Prospect';
+    if(!Array.isArray(c.addrs)) c.addrs=[];
+    return c;
+  }); DB.contacts = p.contacts||[];
+  DB.activities = p.activities||[]; DB.deals = p.deals||[];
+  DB.reminders = p.reminders||[];
+  DB.groups = Array.isArray(p.groups)? p.groups : [];
+  DB.mailouts = (Array.isArray(p.mailouts)? p.mailouts : []).map(j=>{
+    /* early mail stores were one flat batch — give them the job shape */
+    if(!j.sel) j.sel = [];
+    if(!j.q) j.q = '';
+    if(!Array.isArray(j.rows)) j.rows = [];
+    if(!j.name) j.name = j.subject || 'Mail';
+    if(j.pv==null) j.pv = 0;
+    if(!j.createdAt) j.createdAt = String(j.at||'').slice(0,10) || todayISO();
+    if(j.greet==null) j.greet = 'Hi {{first}},';
+    if(j.sign==null) j.sign = true;
+    return j;
+  });
+  DB.products = (Array.isArray(p.products)? p.products : []).map(x=> Object.assign({}, x));
+  DB.stockMoves = Array.isArray(p.stockMoves)? p.stockMoves : [];
+  DB.stockOrders = (Array.isArray(p.stockOrders)? p.stockOrders : []).map(o=>{
+    if(!Array.isArray(o.lines)) o.lines = [];
+    if(!o.no) o.no = 'SO';
+    return o;
+  });
+  DB.leads = (p.leads||[]).map(l=>{
+    /* one assignment per lead is now a list, and received date is tracked separately from created */
+    if(!l.receivedAt) l.receivedAt = l.created || '';
+    if(!Array.isArray(l.assignments)){
+      l.assignments = l.assignedCid? [{cid:l.assignedCid, pid:l.assignedPid||'', at:l.assignedAt||l.created||'', km:(typeof l.assignedKm==='number'? l.assignedKm:null)}] : [];
+    }
+    return l;
+  });
+  const kbBack = kbLoad(p.kanban);
+  if(kbBack) DB.kanban = kbBack;
+  return true;
+}
 function load(){
   let raw=null;
   try{ raw = localStorage.getItem(LS); }catch(err){ raw=null; }
   if(!raw) return false;
-  try{
-    const p = JSON.parse(raw);
-    if(p && Array.isArray(p.customers)){
-      DB.settings = Object.assign(DB.settings, p.settings||{});
-      /* AUD is the house currency now — a library still on the old USD default moves across once */
-      if(!DB.settings.curMig){ if(!DB.settings.currency || DB.settings.currency==='USD') DB.settings.currency='AUD'; DB.settings.curMig=true; }
-      DB.customers = (p.customers||[]).map(c=>{
-        /* the old four statuses are down to two — anything parked on Dormant/Churned becomes a Prospect */
-        if(c.status==='Dormant' || c.status==='Churned') c.status='Prospect';
-        if(!Array.isArray(c.addrs)) c.addrs=[];
-        return c;
-      }); DB.contacts = p.contacts||[];
-      DB.activities = p.activities||[]; DB.deals = p.deals||[];
-      DB.reminders = p.reminders||[];
-      DB.groups = Array.isArray(p.groups)? p.groups : [];
-      DB.mailouts = (Array.isArray(p.mailouts)? p.mailouts : []).map(j=>{
-        /* early mail stores were one flat batch — give them the job shape */
-        if(!j.sel) j.sel = [];
-        if(!j.q) j.q = '';
-        if(!Array.isArray(j.rows)) j.rows = [];
-        if(!j.name) j.name = j.subject || 'Mail';
-        if(j.pv==null) j.pv = 0;
-        if(!j.createdAt) j.createdAt = String(j.at||'').slice(0,10) || todayISO();
-        if(j.greet==null) j.greet = 'Hi {{first}},';
-        if(j.sign==null) j.sign = true;
-        return j;
-      });
-      DB.products = (Array.isArray(p.products)? p.products : []).map(x=> Object.assign({}, x));
-      DB.stockMoves = Array.isArray(p.stockMoves)? p.stockMoves : [];
-      DB.stockOrders = (Array.isArray(p.stockOrders)? p.stockOrders : []).map(o=>{
-        if(!Array.isArray(o.lines)) o.lines = [];
-        if(!o.no) o.no = 'SO';
-        return o;
-      });
-      DB.leads = (p.leads||[]).map(l=>{
-        /* one assignment per lead is now a list, and received date is tracked separately from created */
-        if(!l.receivedAt) l.receivedAt = l.created || '';
-        if(!Array.isArray(l.assignments)){
-          l.assignments = l.assignedCid? [{cid:l.assignedCid, pid:l.assignedPid||'', at:l.assignedAt||l.created||'', km:(typeof l.assignedKm==='number'? l.assignedKm:null)}] : [];
-        }
-        return l;
-      });
-      return true;
-    }
-  }catch(err){ console.warn('stored data unreadable', err); }
-  return false;
+  try{ return hydrate(JSON.parse(raw)); }
+  catch(err){ console.warn('stored data unreadable', err); return false; }
 }
 
 /* ---------- backup: rolling snapshots + folder autosave ---------- */
@@ -745,10 +761,7 @@ function applyRestore(obj, label){
   const d = (obj && obj.data) ? obj.data : obj;
   if(!d || !Array.isArray(d.customers)){ toast('That backup is not readable.'); return false; }
   takeSnapshot('manual');           /* keep what we are about to overwrite */
-  DB.customers = d.customers||[]; DB.contacts = d.contacts||[];
-  DB.activities = d.activities||[]; DB.deals = d.deals||[];
-  DB.reminders = d.reminders||[];
-  DB.settings = Object.assign(DB.settings, d.settings||{});
+  if(!hydrate(d)){ toast('That backup is not readable.'); return false; }
   save(); render();
   toast(label || 'Restored');
   return true;
