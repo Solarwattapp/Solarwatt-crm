@@ -40,6 +40,10 @@ input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 ::selection{background:var(--teal-soft)}
 .num{font-variant-numeric:tabular-nums}
+.stc-rules{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0;padding:9px 12px;background:var(--card);border:1px solid var(--line2);border-radius:var(--r);font-size:11.5px;color:var(--ink2)}
+.stc-rules-l{color:var(--ink3);margin-right:2px}
+.stc-tag{padding:2px 8px;border-radius:20px;background:var(--teal-soft);color:var(--teal);white-space:nowrap}
+.stc-next{margin-left:auto;color:var(--ink3)}
 .stc-pair{display:inline-flex;align-items:center;gap:2px}
 .stc-x{width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;border:0;background:none;color:var(--ink3);font-size:15px;line-height:1;border-radius:50%}
 .stc-x:hover{background:#F6E7E2;color:var(--rust)}
@@ -2622,6 +2626,35 @@ function stcSizeDel(v){
   DB.settings.stcSizes = list; save();
   return stcNum(v)+' kWh removed';
 }
+/* what the rules say on a given install date, in plain words */
+function stcRuleTags(iso){
+  const d = iso || todayISO();
+  const p = stcPeriod(d);
+  if(!(p.f > 0)) return ['program closed — no certificates'];
+  const tags = ['factor '+p.f.toFixed(1)+' per STC', '0–14 kWh at 100%'];
+  if(stcCapped(d)){
+    tags.push('14–25 kWh at '+Math.round(stcPctMid(d)*100)+'%');
+    tags.push('above 25 kWh earns nothing');
+  }else{
+    tags.push('14–28 kWh at '+Math.round(stcPctMid(d)*100)+'%');
+    tags.push('28–50 kWh at 15%');
+  }
+  tags.push(d < '2030-01-01'? 'closes 1 Jan 2030' : 'final period');
+  return tags;
+}
+/* the next date at which anything on this page changes */
+function stcNextChange(iso){
+  const d = iso || todayISO();
+  const cand = [];
+  if(d < '2027-03-01') cand.push({d:'2027-03-01', t:'the 14–28 kWh band drops to 30%'});
+  if(d < '2027-04-01') cand.push({d:'2027-04-01', t:'only the first 25 kWh count'});
+  const fNow = stcPeriod(d).f;
+  STC_PERIODS.forEach(function(p){
+    if(p.a > d && p.f !== fNow) cand.push({d:p.a, t:'the factor steps to '+p.f.toFixed(1)});
+  });
+  cand.sort(function(a,b){ return a.d < b.d? -1 : 1; });
+  return cand.length? cand[0] : null;
+}
 function stcSizeReset(){
   DB.settings.stcSizes = STC_SIZES.slice(); save();
   return 'Back to the standard sizes';
@@ -2655,9 +2688,11 @@ function viewSTC(){
     const r = stcCalc(cap, p.a, state.stcPrice);
     const delta = prevValue == null? '' : (r.value - prevValue);
     prevValue = r.value;
-    const isNow = p === curPeriod;
-    return '<tr'+(isNow? ' style="background:var(--teal-soft)"':'')+'>'+
-      '<td>'+(isNow? '<b>'+esc(p.t)+'</b>' : esc(p.t))+(isNow? ' <span class="hint">installing now</span>':'')+'</td>'+
+    const isYours = p === curPeriod;
+    const isToday = p === stcPeriod(todayISO());
+    const tag = isYours && isToday? 'your date · today' : isYours? 'your date' : isToday? 'today' : '';
+    return '<tr'+(isYours? ' style="background:var(--teal-soft)"':'')+'>'+
+      '<td>'+(isYours? '<b>'+esc(p.t)+'</b>' : esc(p.t))+(tag? ' <span class="hint">'+esc(tag)+'</span>':'')+'</td>'+
       '<td class="num">'+p.f.toFixed(1)+'</td>'+
       '<td class="num">'+r.stcs+'</td>'+
       '<td class="num">'+money(r.value)+'</td>'+
@@ -2666,7 +2701,7 @@ function viewSTC(){
   }).join('');
 
   return ''+
-  '<div class="pg-head"><div><h1>STC rebate</h1><p class="sub">Cheaper Home Batteries · estimate from the DCCEEW factors of 11 Dec 2026 — installs up to 100 kWh</p></div></div>'+
+  '<div class="pg-head"><div><h1>STC rebate</h1><p class="sub">Cheaper Home Batteries · every figure follows the install date you pick — DCCEEW factors of 11 Dec 2026, installs up to 100 kWh</p></div></div>'+
 
   '<div class="card"><div class="card-h"><h2>Your configuration</h2>'+
     '<div style="display:flex;align-items:center;gap:8px"><span class="hint">the date decides the factor</span>'+
@@ -2698,6 +2733,15 @@ function viewSTC(){
     '</div>'+
   '</div></div>'+
 
+  (function(){
+    const nxt = stcNextChange(when);
+    return '<div class="stc-rules">'+
+      '<span class="stc-rules-l">In force on <b>'+esc(fmtDate(when))+'</b></span>'+
+      stcRuleTags(when).map(function(t){ return '<span class="stc-tag">'+esc(t)+'</span>'; }).join('')+
+      (nxt? '<span class="stc-next">Next change '+esc(fmtDate(nxt.d))+': '+esc(nxt.t)+'</span>' : '')+
+    '</div>';
+  })()+
+
   '<div class="kpis" style="margin:14px 0">'+
     kpi('Certificates (STCs)', String(now.stcs), 'factor '+now.period.f.toFixed(1)+' · '+stcNum(now.units)+' kWh count')+
     kpi('Rebate at your STC value', money(now.value), now.rate? money(now.rate)+' per certificate' : 'set the STC value')+
@@ -2705,7 +2749,7 @@ function viewSTC(){
     kpi('Share of system price', sys? Math.round(share)+'%' : '—', sys? 'off '+money(sys)+' ex GST' : 'add a price to compare')+
   '</div>'+
 
-  '<div class="card"><div class="card-h"><h2>Battery sizes at this date</h2><span class="hint">'+esc(curPeriod.t)+' · '+money(now.rate)+' per STC</span></div>'+
+  '<div class="card"><div class="card-h"><h2>Battery sizes at this date</h2><span class="hint">install '+esc(fmtDate(when))+' · factor '+now.period.f.toFixed(1)+' · '+money(now.rate)+' per STC</span></div>'+
     '<div class="card-b tight"><div class="tbl-wrap" style="border:0"><table class="tbl"><colgroup><col style="width:19%"><col style="width:12%"><col style="width:16%"><col style="width:14%"><col></colgroup>'+
       '<thead><tr><th>Usable capacity</th><th class="num">STCs</th><th class="num">Rebate</th><th class="num">Per kWh</th><th>What counts</th></tr></thead>'+
       '<tbody>'+sizes+'</tbody></table></div>'+
