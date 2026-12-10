@@ -70,7 +70,17 @@ input,select,textarea{font:inherit;color:inherit}
 .tab:hover{background:#F4F8F8;color:var(--ink)}
 .tab.on{background:var(--teal);color:#fff;font-weight:600}
 @media(min-width:860px){.tab{height:32px;font-size:12px;padding:0 7px}}
-.tab.gear{width:30px;padding:0;justify-content:center;flex:none}
+.tab.gear{width:32px;padding:0;justify-content:center;flex:none;border:1px solid var(--line);background:#fff;color:var(--ink2)}
+.tab.gear:hover{background:var(--teal-soft);color:var(--teal);border-color:var(--teal-soft)}
+.tab.gear.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.nav-more{position:relative;display:inline-flex;flex:none}
+.tab.more .cnt2{font-family:var(--m);font-size:10px;background:var(--paper);border-radius:999px;padding:1px 5px;color:var(--ink3)}
+.tab.more.open{background:var(--teal-soft);color:var(--teal)}
+.tabs.menu-open{overflow:visible}
+.nav-menu{position:absolute;top:calc(100% + 6px);right:0;min-width:172px;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 14px 30px -12px rgba(7,67,64,.38);padding:4px;display:flex;flex-direction:column;z-index:70}
+.nav-menu a{display:block;padding:7px 10px;border-radius:4px;font-size:12.5px;color:var(--ink2);white-space:nowrap}
+.nav-menu a:hover{background:var(--teal-soft);color:var(--teal)}
+.nav-empty{font-size:11.5px;color:var(--ink3);padding:6px 2px}
 .tab.gear svg{width:15px;height:15px}
 .tab .cnt{font-family:var(--m);font-size:10.5px;padding:1px 5px;border-radius:3px;background:var(--rust);color:#fff}
 .tab.on .cnt{background:rgba(255,255,255,.22);color:#fff}
@@ -432,7 +442,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
       <span class="brand-t" id="brandText"><b>SOLARWATT</b><i>CRM</i></span>
     </a>
     <div class="bar-act">
-      <a class="tab gear" href="#/data" title="Settings — backups, restore folder, brands, team" aria-label="Settings">
+      <a class="tab gear" href="#/data" data-route="data" title="Settings — backups, restore folder, brands, team" aria-label="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <circle cx="12" cy="12" r="3.1"></circle>
           <path d="M19.3 13.4a7.6 7.6 0 0 0 0-2.8l2-1.5-1.9-3.3-2.3.9a7.5 7.5 0 0 0-2.4-1.4L14.3 3h-3.8l-.4 2.3a7.5 7.5 0 0 0-2.4 1.4l-2.3-.9L3.5 9.1l2 1.5a7.6 7.6 0 0 0 0 2.8l-2 1.5 1.9 3.3 2.3-.9a7.5 7.5 0 0 0 2.4 1.4l.4 2.3h3.8l.4-2.3a7.5 7.5 0 0 0 2.4-1.4l2.3.9 1.9-3.3z"></path>
@@ -447,19 +457,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
       </label>
       <button class="btn btn-p" data-act="quicklog">Log activity</button>
     </div>
-    <nav class="tabs" aria-label="Sections">
-      <a href="#/dashboard" class="tab" data-route="dashboard">Dashboard</a>
-      <a href="#/kanban" class="tab" data-route="kanban">Kanban</a>
-      <a href="#/clients" class="tab" data-route="clients">Clients</a>
-      <a href="#/stock" class="tab" data-route="stock">Stock</a>
-      <a href="#/leads" class="tab" data-route="leads">Leads</a>
-      <a href="#/mail" class="tab" data-route="mail">Mail</a>
-      <a href="#/map" class="tab" data-route="map">Map</a>
-      <a href="#/activity" class="tab" data-route="activity">Activity</a>
-      <a href="#/reminders" class="tab" data-route="reminders">Reminders <span class="cnt" id="remCnt" hidden></span></a>
-      <a href="#/reports" class="tab" data-route="reports">Reports</a>
-      <a href="#/data" class="tab" data-route="data">Settings</a>
-    </nav>
+    <nav class="tabs" id="tabs" aria-label="Sections"></nav>
   </div>
 </header>
 
@@ -1322,17 +1320,71 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
 }
 function go(hash){ location.hash = hash; }
 
+const NAV_TABS = [
+  {k:'dashboard', t:'Dashboard', h:'#/dashboard'},
+  {k:'kanban',    t:'Kanban',    h:'#/kanban'},
+  {k:'clients',   t:'Clients',   h:'#/clients'},
+  {k:'stock',     t:'Stock',     h:'#/stock'},
+  {k:'leads',     t:'Leads',     h:'#/leads'},
+  {k:'mail',      t:'Mail',      h:'#/mail'},
+  {k:'map',       t:'Map',       h:'#/map'},
+  {k:'activity',  t:'Activity',  h:'#/activity'},
+  {k:'reminders', t:'Reminders', h:'#/reminders'},
+  {k:'reports',   t:'Reports',   h:'#/reports'}
+];
+function navCfg(){
+  const keys = NAV_TABS.map(function(x){ return x.k; });
+  if(!DB.settings.nav || typeof DB.settings.nav !== 'object') DB.settings.nav = {order:keys.slice(), hidden:[]};
+  const o = Array.isArray(DB.settings.nav.order)? DB.settings.nav.order.filter(function(k){ return keys.indexOf(k) > -1; }) : [];
+  keys.forEach(function(k){ if(o.indexOf(k) === -1) o.push(k); });
+  DB.settings.nav.order = o;
+  if(!Array.isArray(DB.settings.nav.hidden)) DB.settings.nav.hidden = [];
+  DB.settings.nav.hidden = DB.settings.nav.hidden.filter(function(k){ return keys.indexOf(k) > -1; });
+  return DB.settings.nav;
+}
+function navHidden(){ return navCfg().hidden; }
+function navVisible(){ return navCfg().order.filter(function(k){ return navHidden().indexOf(k) === -1; }); }
+function navDef(k){
+  for(let i=0;i<NAV_TABS.length;i++){ if(NAV_TABS[i].k === k) return NAV_TABS[i]; }
+  return null;
+}
+function renderNav(){
+  const box = document.getElementById('tabs');
+  if(!box) return;
+  const cfg = navCfg();
+  const hidden = cfg.hidden;
+  const shown = cfg.order.filter(function(k){ return hidden.indexOf(k) === -1; });
+  let html = shown.map(function(k){
+    const d = navDef(k);
+    return '<a href="'+d.h+'" class="tab" data-route="'+k+'">'+d.t+
+      (k==='reminders'? ' <span class="cnt" id="remCnt" hidden></span>' : '')+'</a>';
+  }).join('');
+  if(hidden.length){
+    html += '<span class="nav-more">'+
+      '<button class="tab more'+(state.navOpen? ' open':'')+'" data-act="navMore" aria-haspopup="true" aria-expanded="'+(state.navOpen? 'true':'false')+'">More <span class="cnt2">'+hidden.length+'</span></button>'+
+      (state.navOpen? '<span class="nav-menu" role="menu">'+cfg.order.filter(function(k){ return hidden.indexOf(k) > -1; }).map(function(k){
+        const d = navDef(k);
+        return '<a href="'+d.h+'" role="menuitem">'+d.t+'</a>';
+      }).join('')+'</span>' : '')+
+    '</span>';
+  }
+  box.innerHTML = html;
+  if(box.classList && box.classList.toggle) box.classList.toggle('menu-open', !!state.navOpen);
+}
 function markTabs(){
+  renderNav();
   const r = currentRoute().split('/')[0];
   const active = r==='client' ? 'clients' : (r==='lead' ? 'leads' : r);
   $$('.tab').forEach(t=> t.classList.toggle('on', t.dataset.route===active));
+  const moreBtn = document.querySelector('[data-act="navMore"]');
+  if(moreBtn) moreBtn.classList.toggle('on', navHidden().indexOf(active) > -1);
   const overdue = DB.reminders.filter(x=>!x.done && x.due < todayISO()).length;
   const dueToday = DB.reminders.filter(x=>!x.done && x.due === todayISO()).length;
   const n = overdue + dueToday;
@@ -1341,6 +1393,7 @@ function markTabs(){
 }
 
 function render(){
+  state.navOpen = false;
   const parts = currentRoute().split('/');
   let html = '';
   if(parts[0]==='client') html = viewProfile(parts[1]);
@@ -1568,7 +1621,7 @@ function viewDashboard(){
   '<div class="pg-head"><div><h1>Dashboard</h1><p class="sub">'+esc(todayStr)+' · '+activeCount+' active clients · '+DB.customers.length+' total</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="quicklog">Log activity</button><a class="btn" href="#/clients">All clients</a></div></div>'+
 
-  (DB.settings.sample? '<div class="notice" style="margin-bottom:12px"><div class="grow"><b>You are looking at sample data.</b> Eight fictional accounts, with calls and deals, are loaded so the screens have something to show. Clear them from the Settings tab before you start for real.</div><a class="btn btn-sm" href="#/data">Settings</a></div>' : '')+
+  (DB.settings.sample? '<div class="notice" style="margin-bottom:12px"><div class="grow"><b>You are looking at sample data.</b> Eight fictional accounts, with calls and deals, are loaded so the screens have something to show. Clear them from Settings (the gear button) before you start for real.</div><a class="btn btn-sm" href="#/data">Settings</a></div>' : '')+
 
   bdayHeaderNotice()+
 
@@ -2951,6 +3004,23 @@ function viewData(){
       '<div class="field" style="max-width:220px;margin:0"><label for="curSel">Currency used on all totals</label>'+
       '<select class="inp" id="curSel" data-role="currency">'+['AUD','USD','EUR','GBP','CNY','SEK'].map(c=>'<option value="'+c+'"'+(DB.settings.currency===c?' selected':'')+'>'+c+'</option>').join('')+'</select></div>'+
       '<p style="margin:9px 0 0;font-size:11.5px;color:var(--ink3)">Only changes the symbol and formatting. Amounts are not converted.</p></div></div>'+
+    '<div class="card"><div class="card-h"><h2>Tabs</h2><span class="hint">'+navVisible().length+' of '+NAV_TABS.length+' in the bar</span></div><div class="card-b">'+
+      '<div class="tbl-wrap" style="border:0;margin-bottom:10px"><table class="tbl" id="navTabList">'+
+        '<colgroup><col style="width:55%"><col style="width:22%"><col style="width:23%"></colgroup>'+
+        '<thead><tr><th>Tab</th><th>Order</th><th>In the bar</th></tr></thead><tbody>'+
+        navCfg().order.map(function(k, i, arr){
+          const d = navDef(k);
+          const on = navCfg().hidden.indexOf(k) === -1;
+          return '<tr><td><b>'+esc(d.t)+'</b></td>'+
+            '<td style="white-space:nowrap">'+
+              '<button class="btn btn-sm" data-act="navUp" data-k="'+k+'"'+(i===0? ' disabled style="opacity:.4"':'')+' title="Move left">&larr;</button> '+
+              '<button class="btn btn-sm" data-act="navDown" data-k="'+k+'"'+(i===arr.length-1? ' disabled style="opacity:.4"':'')+' title="Move right">&rarr;</button>'+
+            '</td>'+
+            '<td><button class="btn btn-sm" data-act="navToggle" data-k="'+k+'"'+(on? ' style="background:var(--teal);color:#fff;border-color:var(--teal)"': '')+'>'+(on? 'Shown':'Hidden')+'</button></td>'+
+          '</tr>';
+        }).join('')+
+      '</tbody></table></div>'+
+      '<p style="margin:0;font-size:11.5px;color:var(--ink3);line-height:1.5">Turn a tab off and it leaves the bar, but it stays reachable under <b>More</b> so nothing is lost. The gear in the top bar always opens this page.</p></div></div>'+
     '<div class="card"><div class="card-h"><h2>Brands</h2><span class="hint">'+allBrands().length+' in the picker</span></div><div class="card-b">'+
       '<div class="bchips" style="margin-top:0">'+allBrands().map(b=>
         '<span class="bchip on" style="cursor:default"><span class="bname">'+esc(b)+'</span>'+
@@ -3579,6 +3649,11 @@ function onClick(e){
     if(hasUnsaved()){ writeDraft(); toast('Still open — your typing is kept. Save, or press Cancel.'); return; }
     closeModal(true); return;
   }
+  if(state.navOpen){
+    const hit = e.target.closest? e.target.closest('[data-act]') : null;
+    const isMore = hit && hit.dataset && hit.dataset.act === 'navMore';
+    if(!isMore){ state.navOpen = false; renderNav(); }
+  }
   const el = e.target.closest('[data-act]');
   if(!el) return;
   /* a click on a dropdown or input inside a clickable row acts on the control, not the row */
@@ -3589,6 +3664,30 @@ function onClick(e){
   const id = el.dataset.id; 
 
   if(act==='closeModal'){ closeModal(); return; }
+  if(act==='navMore'){ state.navOpen = !state.navOpen; renderNav(); return; }
+  if(act==='navUp' || act==='navDown'){
+    const cfg = navCfg();
+    const k = el.dataset.k;
+    const i = cfg.order.indexOf(k);
+    const j = i + (act==='navDown'? 1 : -1);
+    if(i < 0 || j < 0 || j >= cfg.order.length) return;
+    const tmp = cfg.order[i]; cfg.order[i] = cfg.order[j]; cfg.order[j] = tmp;
+    save(); render(); return;
+  }
+  if(act==='navToggle'){
+    const cfg = navCfg();
+    const k = el.dataset.k;
+    if(cfg.hidden.indexOf(k) > -1){
+      cfg.hidden = cfg.hidden.filter(function(x){ return x !== k; });
+      toast('Tab shown again');
+    }else{
+      const vis = cfg.order.filter(function(x){ return cfg.hidden.indexOf(x) === -1; });
+      if(vis.length <= 1){ toast('Keep at least one tab in the bar'); return; }
+      cfg.hidden.push(k);
+      toast('Tab hidden — still under More');
+    }
+    save(); render(); return;
+  }
   if(act==='newKbCard'){ state.kbStepsFor = null; state.kbSteps = []; modal('New project', formKbCard(null, el.dataset.id || '')); return; }
   if(act==='editKbCard'){ state.kbStepsFor = null; const kk = kbCardById(id); if(kk) modal('Project — '+kk.title, formKbCard(kk)); return; }
   if(act==='delKbCard'){
