@@ -1333,7 +1333,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -3702,6 +3702,12 @@ function onClick(e){
     save(); render(); return;
   }
   if(act==='newKbCard'){ state.kbStepsFor = null; state.kbSteps = []; modal('New project', formKbCard(null, el.dataset.id || '')); return; }
+  if(act==='kbSort'){
+    state.kbSort = el.dataset.v || 'board';
+    render();
+    toast(state.kbSort === 'board'? 'Back to your own board order' : 'Sorted by '+kbSortLabel().toLowerCase());
+    return;
+  }
   if(act==='editKbCard'){ state.kbStepsFor = null; const kk = kbCardById(id); if(kk) modal('Project — '+kk.title, formKbCard(kk)); return; }
   if(act==='delKbCard'){
     const kk = kbCardById(id); if(!kk) return;
@@ -6280,10 +6286,29 @@ function kbCardById(id){ const a = kbCards(); for(let i=0;i<a.length;i++){ if(a[
 function kbNextPos(colId, exceptId){
   return kbCards().filter(c=> c.col===colId && c.id !== exceptId).reduce((m,c)=> Math.max(m, Number(c.pos)||0), 0) + 1;
 }
+/* board order is what you dragged; the other two are read-only views of the same cards */
+const KB_PRIO_RANK = {High:0, Normal:1, Low:2};
+const KB_SORTS = [['board','Board order'], ['priority','Priority'], ['due','Due date']];
+function kbSortLabel(){
+  for(let i=0;i<KB_SORTS.length;i++){ if(KB_SORTS[i][0]===state.kbSort) return KB_SORTS[i][1]; }
+  return 'Board order';
+}
+function kbOrder(a, b){
+  const byPos = (Number(a.pos)||0) - (Number(b.pos)||0) || String(a.created||'').localeCompare(String(b.created||''));
+  if(state.kbSort === 'priority'){
+    const pa = KB_PRIO_RANK[a.priority] == null? 1 : KB_PRIO_RANK[a.priority];
+    const pb = KB_PRIO_RANK[b.priority] == null? 1 : KB_PRIO_RANK[b.priority];
+    return pa - pb || byPos;
+  }
+  if(state.kbSort === 'due'){
+    /* anything without a date sinks to the bottom; the rest reads soonest first */
+    const da = a.due || '9999-99-99', db = b.due || '9999-99-99';
+    return da.localeCompare(db) || byPos;
+  }
+  return byPos;
+}
 function kbInCol(colId){
-  return kbCards().filter(c=> c.col===colId).sort(function(a,b){
-    return (Number(a.pos)||0) - (Number(b.pos)||0) || String(a.created||'').localeCompare(String(b.created||''));
-  });
+  return kbCards().filter(c=> c.col===colId).sort(kbOrder);
 }
 function kbShift(id, dir){
   const c = kbCardById(id);
@@ -6349,8 +6374,19 @@ function viewKanban(){
       '<button class="kb-add" data-act="newKbCard" data-id="'+col.id+'">+ Add project</button>'+
     '</div>';
   }).join('');
-  return '<div class="pg-head"><div><h1>Kanban</h1><p class="sub">'+cards.length+' projects · '+cols.length+' columns · drag a card to move it, or use the arrows</p></div>'+
+  const sorted = state.kbSort !== 'board';
+  const sub = cards.length+' projects · '+cols.length+' columns · '+
+    (sorted? 'sorted by '+kbSortLabel().toLowerCase()+' inside each column' : 'drag a card to move it, or use the arrows');
+  const sortBar = '<div class="filterbar" style="margin:0 0 12px">'+
+    '<span style="font-size:11px;color:var(--ink3);text-transform:uppercase;letter-spacing:.05em;margin-right:2px">Sort</span>'+
+    KB_SORTS.map(function(x){
+      return '<button class="fbtn" data-act="kbSort" data-v="'+x[0]+'"'+(state.kbSort===x[0]? ' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+x[1]+'</button>';
+    }).join('')+
+    (sorted? '<button class="fbtn" data-act="kbSort" data-v="board" style="margin-left:2px">Clear sort</button>' : '')+
+    '</div>';
+  return '<div class="pg-head"><div><h1>Kanban</h1><p class="sub">'+sub+'</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button><button class="btn" data-act="newKbCol">Add column</button></div></div>'+
+    sortBar+
   '<div class="kb">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
 }
 function kbStepsTable(){
