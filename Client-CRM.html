@@ -40,6 +40,9 @@ input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 ::selection{background:var(--teal-soft)}
 .num{font-variant-numeric:tabular-nums}
+.stc-pair{display:inline-flex;align-items:center;gap:2px}
+.stc-x{width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;border:0;background:none;color:var(--ink3);font-size:15px;line-height:1;border-radius:50%}
+.stc-x:hover{background:#F6E7E2;color:var(--rust)}
 table.tbl th.num,table.tbl td.num{text-align:right}
 .mono{font-family:var(--m);font-variant-numeric:tabular-nums}
 
@@ -1348,7 +1351,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:false, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:false, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -2592,6 +2595,37 @@ function stcBandNote(cap, iso){
   return parts.join(' · ') || '—';
 }
 const STC_SIZES = [5,10,14,20,25,30,40,50,100];
+/* your own set of standard battery sizes, kept in settings */
+function stcSizes(){
+  let a = DB.settings.stcSizes;
+  if(!Array.isArray(a)) a = STC_SIZES.slice();
+  a = a.map(function(n){ return Math.round((Number(n)||0)*10)/10; })
+       .filter(function(n){ return n > 0 && n <= 100; });
+  a = a.filter(function(n,i){ return a.indexOf(n) === i; }).sort(function(x,y){ return x-y; });
+  if(!a.length) a = STC_SIZES.slice();
+  DB.settings.stcSizes = a;
+  return a;
+}
+function stcSizeAdd(raw){
+  const v = Math.round((Number(raw)||0)*10)/10;
+  if(!(v > 0)) return 'Type a size in kWh';
+  if(v > 100) return 'The program covers up to 100 kWh';
+  const list = stcSizes();
+  for(let i=0;i<list.length;i++){ if(Math.abs(list[i]-v) < 0.01) return stcNum(v)+' kWh is already in your sizes'; }
+  list.push(v); list.sort(function(a,b){ return a-b; });
+  DB.settings.stcSizes = list; save();
+  return stcNum(v)+' kWh added to your sizes';
+}
+function stcSizeDel(v){
+  const list = stcSizes().filter(function(n){ return Math.abs(n-v) > 0.01; });
+  if(!list.length) return 'Keep at least one size';
+  DB.settings.stcSizes = list; save();
+  return stcNum(v)+' kWh removed';
+}
+function stcSizeReset(){
+  DB.settings.stcSizes = STC_SIZES.slice(); save();
+  return 'Back to the standard sizes';
+}
 function viewSTC(){
   const when = state.stcDate || todayISO();
   const cap = Math.max(0, Math.min(100, Number(state.stcCap)||0));
@@ -2601,7 +2635,10 @@ function viewSTC(){
   const share = sys? (now.value / sys * 100) : 0;
   const curPeriod = now.period;
 
-  const sizes = STC_SIZES.map(function(c){
+  const list = stcSizes();
+  const rowSizes = list.slice();
+  if(cap > 0 && rowSizes.indexOf(cap) === -1) rowSizes.push(cap);
+  const sizes = rowSizes.map(function(c){
     const r = stcCalc(c, when, state.stcPrice);
     const hi = Math.abs(c - cap) < 0.01;
     return '<tr'+(hi? ' style="background:var(--teal-soft)"':'')+'>'+
@@ -2631,7 +2668,10 @@ function viewSTC(){
   return ''+
   '<div class="pg-head"><div><h1>STC rebate</h1><p class="sub">Cheaper Home Batteries · estimate from the DCCEEW factors of 11 Dec 2026 — installs up to 100 kWh</p></div></div>'+
 
-  '<div class="card"><div class="card-h"><h2>Your configuration</h2><span class="hint">the date decides the factor</span></div><div class="card-b">'+
+  '<div class="card"><div class="card-h"><h2>Your configuration</h2>'+
+    '<div style="display:flex;align-items:center;gap:8px"><span class="hint">the date decides the factor</span>'+
+      (state.stcEdit? '<button class="fbtn" data-act="stcSizeReset" style="color:var(--ink3)">Reset sizes</button>' : '')+
+      '<button class="fbtn" data-act="stcEdit"'+(state.stcEdit? ' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+(state.stcEdit? 'Done' : 'Edit sizes')+'</button></div></div><div class="card-b">'+
     '<div class="frow four">'+
       '<div class="field"><label for="stc_cap">Usable capacity (kWh)</label>'+
         '<input class="inp" id="stc_cap" data-role="stcCap" type="number" min="0" max="100" step="0.5" value="'+esc(String(cap))+'"></div>'+
@@ -2644,9 +2684,17 @@ function viewSTC(){
     '</div>'+
     '<div class="filterbar" style="margin:2px 0 0">'+
       '<span style="font-size:11px;color:var(--ink3);text-transform:uppercase;letter-spacing:.05em;margin-right:2px">Sizes</span>'+
-      STC_SIZES.map(function(c){
-        return '<button class="fbtn" data-act="stcPick" data-v="'+c+'"'+(Math.abs(c-cap)<0.01? ' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+c+' kWh</button>';
+      list.map(function(c){
+        const on = Math.abs(c-cap) < 0.01;
+        const chip = '<button class="fbtn" data-act="stcPick" data-v="'+c+'"'+(on? ' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+stcNum(c)+' kWh</button>';
+        if(!state.stcEdit) return chip;
+        return '<span class="stc-pair">'+chip+'<button class="stc-x" data-act="stcSizeDel" data-v="'+c+'" title="Remove '+stcNum(c)+' kWh">×</button></span>';
       }).join('')+
+      (state.stcEdit?
+        '<span class="stc-pair" style="margin-left:6px">'+
+          '<input class="inp" id="stc_new" data-role="stcNew" type="number" min="1" max="100" step="0.5" placeholder="kWh" style="width:86px;height:30px;padding:0 8px;font-size:12px">'+
+          '<button class="fbtn" data-act="stcSizeAdd">Add</button>'+
+        '</span>' : '')+
     '</div>'+
   '</div></div>'+
 
@@ -3939,6 +3987,15 @@ function onClick(e){
     render();
     return;
   }
+  if(act==='stcEdit'){ state.stcEdit = !state.stcEdit; render(); return; }
+  if(act==='stcSizeDel'){ toast(stcSizeDel(Number(el.dataset.v)||0)); render(); return; }
+  if(act==='stcSizeAdd'){
+    const box = document.getElementById('stc_new');
+    const msg = stcSizeAdd(box? box.value : '');
+    toast(msg); render();
+    return;
+  }
+  if(act==='stcSizeReset'){ toast(stcSizeReset()); render(); return; }
   if(act==='kbDensity'){
     state.kbCompact = !state.kbCompact;
     render();
@@ -5094,6 +5151,10 @@ function onKeydown(e){
   if((e.metaKey||e.ctrlKey) && e.key==='Enter' && modalOpen){
     const f = $('.modal form');
     if(f && f.requestSubmit) f.requestSubmit();
+  }
+  if(e.key==='Enter' && e.target && e.target.id==='stc_new'){
+    e.preventDefault();
+    toast(stcSizeAdd(e.target.value)); render(); return;
   }
   if(e.key==='Enter' && e.target && e.target.id==='gsearch'){
     state.search = e.target.value;
