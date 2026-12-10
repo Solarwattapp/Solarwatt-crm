@@ -365,6 +365,36 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .hero .hmeta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;font-size:12px;color:var(--ink3)}
 .crumb{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink3);margin-bottom:8px}
 .crumb:hover{color:var(--teal)}
+/* ===== KANBAN ===== */
+.kb{display:flex;gap:12px;align-items:flex-start;overflow-x:auto;padding-bottom:10px;-webkit-overflow-scrolling:touch}
+.kb-col{flex:0 0 248px;width:248px;background:var(--card);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;max-height:calc(100vh - 178px)}
+.kb-col-h{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line2)}
+.kb-col-h b{font-family:var(--d);font-size:12.5px;font-weight:600;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kb-n{font-family:var(--m);font-size:10.5px;color:var(--ink3);background:var(--paper);border-radius:999px;padding:1px 6px;flex:none}
+.kb-ico{margin-left:auto;color:var(--ink3);font-size:13px;line-height:1;padding:2px 5px;border-radius:3px;flex:none}
+.kb-ico:hover{background:var(--teal-soft);color:var(--teal)}
+.kb-drop{flex:1;overflow-y:auto;padding:8px;min-height:46px;display:flex;flex-direction:column;gap:7px}
+.kb-drop.kb-over{background:var(--teal-soft);box-shadow:inset 0 0 0 1px var(--teal);border-radius:4px}
+.kb-card{background:#F7FAF9;border:1px solid var(--line2);border-radius:6px;padding:7px 9px;cursor:pointer;position:relative}
+.kb-card:hover{border-color:var(--teal);background:#fff}
+.kb-card.kb-drag{opacity:.45}
+.kb-card-t{font-size:12.5px;font-weight:600;line-height:1.35;padding-right:36px;word-break:break-word}
+.kb-meta{font-size:10.5px;color:var(--ink3);margin-top:3px;display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.kb-meta .od{color:var(--rust);font-weight:600}
+.kb-ops{position:absolute;top:5px;right:5px;display:flex;gap:2px;opacity:0;transition:opacity .12s}
+.kb-card:hover .kb-ops{opacity:1}
+.kb-ops button{width:16px;height:16px;line-height:1;font-size:12px;color:var(--ink3);border:1px solid var(--line);border-radius:3px;background:#fff;padding:0}
+.kb-ops button:hover{color:var(--teal);border-color:var(--teal)}
+.kb-dot{display:inline-block;width:5px;height:5px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.kb-add{display:block;width:100%;text-align:left;padding:7px 10px;border-top:1px solid var(--line2);font-size:11.5px;color:var(--ink3);border-radius:0 0 8px 8px}
+.kb-add:hover{background:var(--teal-soft);color:var(--teal)}
+.kb-newcol{flex:0 0 148px;padding:10px;border:1px dashed var(--line);border-radius:8px;font-size:12px;color:var(--ink3);background:transparent}
+.kb-newcol:hover{border-color:var(--teal);color:var(--teal);background:#fff}
+.kb-empty{font-size:11px;color:var(--ink3);text-align:center;padding:8px 0}
+@media(max-width:767px){
+  .kb-col{flex:0 0 78vw;width:78vw;max-height:none}
+  .kb-ops{opacity:1}
+}
 .sticky-cta{display:none}
 @media(max-width:767px){
   .sticky-cta{position:fixed;right:14px;bottom:16px;z-index:50;display:flex;box-shadow:0 10px 26px -8px rgba(7,67,64,.5);border-radius:999px;height:48px;padding:0 18px}
@@ -395,6 +425,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
     </div>
     <nav class="tabs" aria-label="Sections">
       <a href="#/dashboard" class="tab" data-route="dashboard">Dashboard</a>
+      <a href="#/kanban" class="tab" data-route="kanban">Kanban</a>
       <a href="#/clients" class="tab" data-route="clients">Clients</a>
       <a href="#/stock" class="tab" data-route="stock">Stock</a>
       <a href="#/leads" class="tab" data-route="leads">Leads</a>
@@ -420,7 +451,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 
 /* ---------- storage ---------- */
 const LS = 'fieldbook.crm.v1';
-const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[], leads:[], groups:[], mailouts:[], products:[], stockMoves:[], stockOrders:[] };
+const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[], leads:[], groups:[], mailouts:[], products:[], stockMoves:[], stockOrders:[], kanban:null };
 
 /* ---------- tool name + logo (set in Data → Tool branding) ---------- */
 const DEFAULT_APP_NAME = 'SOLARWATT CRM';
@@ -1297,6 +1328,7 @@ function render(){
   else if(parts[0]==='map') html = viewMap(parts[1]);
   else if(parts[0]==='activity') html = viewActivity();
   else if(parts[0]==='reminders') html = viewReminders();
+  else if(parts[0]==='kanban') html = viewKanban();
   else if(parts[0]==='reports') html = viewReports();
   else if(parts[0]==='data') html = viewData();
   else html = viewDashboard();
@@ -3523,6 +3555,40 @@ function onClick(e){
   const id = el.dataset.id; 
 
   if(act==='closeModal'){ closeModal(); return; }
+  if(act==='newKbCard'){ modal('New project', formKbCard(null, el.dataset.id || '')); return; }
+  if(act==='editKbCard'){ const kk = kbCardById(id); if(kk) modal('Project — '+kk.title, formKbCard(kk)); return; }
+  if(act==='delKbCard'){
+    const kk = kbCardById(id); if(!kk) return;
+    if(!confirm('Delete "'+kk.title+'"?\n\nThe card leaves the board.')) return;
+    DB.kanban.cards = kbCards().filter(x=> x.id !== kk.id);
+    closeModal(); save(); render(); toast('Project deleted');
+    return;
+  }
+  if(act==='newKbCol'){ modal('New column', formKbCol(null)); return; }
+  if(act==='editKbCol'){ const kc = kbColById(id); if(kc) modal('Column — '+kc.title, formKbCol(kc)); return; }
+  if(act==='delKbCol'){
+    const kc = kbColById(id); if(!kc) return;
+    const cols = kbCols();
+    if(cols.length < 2){ toast('Keep at least one column'); return; }
+    const keep = cols.filter(x=> x.id !== kc.id)[0];
+    const moving = kbCards().filter(c=> c.col === kc.id).length;
+    if(!confirm('Delete the column "'+kc.title+'"?\n\n'+moving+' card(s) move to "'+keep.title+'".')) return;
+    kbCards().forEach(function(c){ if(c.col === kc.id){ c.pos = kbNextPos(keep.id, c.id); c.col = keep.id; } });
+    DB.kanban.cols = cols.filter(x=> x.id !== kc.id);
+    closeModal(); save(); render(); toast('Column deleted');
+    return;
+  }
+  if(act==='kbColLeft' || act==='kbColRight'){
+    const cols = kbCols();
+    const i = cols.findIndex(function(x){ return x.id === id; });
+    const j = i + (act==='kbColRight'? 1 : -1);
+    if(i < 0 || j < 0 || j >= cols.length){ toast(act==='kbColRight'? 'Already the last column' : 'Already the first column'); return; }
+    const tmp = cols[i]; cols[i] = cols[j]; cols[j] = tmp;
+    save(); render(); toast('Column order updated');
+    return;
+  }
+  if(act==='kbLeft'){ kbShift(id, -1); return; }
+  if(act==='kbRight'){ kbShift(id, 1); return; }
   if(act==='newProduct'){ modal('New product', formProduct(null)); return; }
   if(act==='editProduct'){ const pp = productById(id); if(pp) modal('Product — '+pp.name, formProduct(pp)); return; }
   if(act==='delProduct'){
@@ -4177,6 +4243,35 @@ function onSubmit(e){
     r.cid = v.cid||''; r.note=(v.note||'').trim(); r.due=v.due||offISO(3);
     r.priority=v.priority||'Normal'; r.done=false;
     save(); clearDraft(); closeModal(); render(); toast(editing?'Reminder updated':'Reminder set');
+    return;
+  }
+
+  if(kind==='kbcard'){
+    const nm = String(v.title||'').replace(/\s+/g,' ').trim();
+    if(!nm){ toast('Give the project a name'); return; }
+    const cols = kbCols();
+    let c = editing? kbCardById(editing) : null;
+    if(!c){ c = {id:uid('kb'), created:todayISO(), pos:0}; kbCards().push(c); }
+    c.title = nm;
+    c.note = String(v.note||'').trim();
+    c.cid = v.cid || '';
+    c.due = v.due || '';
+    c.priority = KB_PRIORITIES.indexOf(v.priority) > -1 ? v.priority : 'Normal';
+    const wantCol = cols.some(x=> x.id === v.col) ? v.col : (cols[0] ? cols[0].id : '');
+    if(c.col !== wantCol){ c.pos = kbNextPos(wantCol, c.id); c.col = wantCol; }
+    else if(!Number(c.pos)) c.pos = kbNextPos(wantCol, c.id);
+    save(); clearDraft(); closeModal(); render();
+    toast(editing? 'Project updated' : 'Project added');
+    return;
+  }
+
+  if(kind==='kbcol'){
+    const nm = String(v.title||'').replace(/\s+/g,' ').trim();
+    if(!nm){ toast('Name the column'); return; }
+    if(editing){ const k = kbColById(editing); if(k) k.title = nm; }
+    else { kbCols().push({id:uid('kc'), title:nm}); }
+    save(); clearDraft(); closeModal(); render();
+    toast(editing? 'Column renamed' : 'Column added');
     return;
   }
 
@@ -5950,6 +6045,122 @@ function applyOrderStock(o){
   o.moved = true;
 }
 
+/* ---------- KANBAN ---------- */
+const KB_COLS_DEFAULT = ['Backlog','In progress','Waiting','Done'];
+const KB_PRIORITIES = ['Low','Normal','High'];
+function kb(){
+  if(!DB.kanban || typeof DB.kanban !== 'object') DB.kanban = {cols:[], cards:[]};
+  if(!Array.isArray(DB.kanban.cols) || !DB.kanban.cols.length){
+    DB.kanban.cols = KB_COLS_DEFAULT.map(t=> ({id:uid('kc'), title:t}));
+  }
+  if(!Array.isArray(DB.kanban.cards)) DB.kanban.cards = [];
+  return DB.kanban;
+}
+function kbCols(){ return kb().cols; }
+function kbCards(){ return kb().cards; }
+function kbColById(id){ const a = kbCols(); for(let i=0;i<a.length;i++){ if(a[i].id===id) return a[i]; } return null; }
+function kbCardById(id){ const a = kbCards(); for(let i=0;i<a.length;i++){ if(a[i].id===id) return a[i]; } return null; }
+function kbNextPos(colId, exceptId){
+  return kbCards().filter(c=> c.col===colId && c.id !== exceptId).reduce((m,c)=> Math.max(m, Number(c.pos)||0), 0) + 1;
+}
+function kbInCol(colId){
+  return kbCards().filter(c=> c.col===colId).sort(function(a,b){
+    return (Number(a.pos)||0) - (Number(b.pos)||0) || String(a.created||'').localeCompare(String(b.created||''));
+  });
+}
+function kbShift(id, dir){
+  const c = kbCardById(id);
+  if(!c) return;
+  const cols = kbCols();
+  const i = cols.findIndex(x=> x.id === c.col);
+  const j = i + dir;
+  if(i < 0 || j < 0 || j >= cols.length){ toast(dir > 0 ? 'Already in the last column' : 'Already in the first column'); return; }
+  c.pos = kbNextPos(cols[j].id, c.id);
+  c.col = cols[j].id;
+  save(); render();
+  toast('Moved to '+cols[j].title);
+}
+function kbDrop(id, colId){
+  const c = kbCardById(id);
+  const col = kbColById(colId);
+  if(!c || !col) return;
+  if(c.col === colId) return;
+  c.pos = kbNextPos(colId, c.id);
+  c.col = colId;
+  save(); render();
+  toast(c.title+' → '+col.title);
+}
+function kbCardHTML(c){
+  const co = c.cid? byId.c(c.cid) : null;
+  const pr = c.priority || 'Normal';
+  const dot = pr==='High'? 'var(--rust)' : pr==='Low'? 'var(--ink3)' : 'var(--teal)';
+  const late = c.due && c.due < todayISO();
+  const meta = [];
+  if(co) meta.push('<span>'+esc(co.company)+'</span>');
+  if(c.due) meta.push('<span class="'+(late?'od':'')+'">'+esc(fmtShort(c.due))+'</span>');
+  if(pr !== 'Normal') meta.push('<span>'+esc(pr)+'</span>');
+  return '<div class="kb-card" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'">'+
+    '<div class="kb-card-t"><span class="kb-dot" style="background:'+dot+'"></span>'+esc(c.title)+'</div>'+
+    (meta.length? '<div class="kb-meta">'+meta.join('<span>·</span>')+'</div>' : '')+
+    '<div class="kb-ops"><button data-act="kbLeft" data-id="'+c.id+'" title="Move left">‹</button><button data-act="kbRight" data-id="'+c.id+'" title="Move right">›</button></div>'+
+  '</div>';
+}
+function viewKanban(){
+  const cols = kbCols();
+  const cards = kbCards();
+  const board = cols.map(function(col){
+    const list = kbInCol(col.id);
+    const rows = list.length ? list.map(kbCardHTML).join('') : '<div class="kb-empty">Drop a project here</div>';
+    return '<div class="kb-col">'+
+      '<div class="kb-col-h"><b>'+esc(col.title)+'</b><span class="kb-n">'+list.length+'</span>'+
+        '<button class="kb-ico" data-act="editKbCol" data-id="'+col.id+'" title="Rename or delete this column">&#8943;</button></div>'+
+      '<div class="kb-drop" data-drop="'+col.id+'">'+rows+'</div>'+
+      '<button class="kb-add" data-act="newKbCard" data-id="'+col.id+'">+ Add project</button>'+
+    '</div>';
+  }).join('');
+  return '<div class="pg-head"><div><h1>Kanban</h1><p class="sub">'+cards.length+' projects · '+cols.length+' columns · drag a card to move it, or use the arrows</p></div>'+
+    '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button><button class="btn" data-act="newKbCol">Add column</button></div></div>'+
+  '<div class="kb">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
+}
+function formKbCard(c, colId){
+  c = c || {};
+  const cols = kbCols();
+  const wantCol = c.col || colId || (cols[0] && cols[0].id) || '';
+  const colOpts = cols.map(k=> '<option value="'+k.id+'"'+(wantCol===k.id? ' selected':'')+'>'+esc(k.title)+'</option>').join('');
+  const cos = DB.customers.slice().sort((a,b)=> String(a.company||'').localeCompare(String(b.company||'')));
+  const coOpts = ['<option value="">— none —</option>'].concat(cos.map(x=> '<option value="'+x.id+'"'+((c.cid||'')===x.id? ' selected':'')+'>'+esc(x.company)+'</option>')).join('');
+  return '<form data-form="kbcard"'+(c.id? ' data-id="'+esc(c.id)+'"':'')+'>'+
+    '<div class="field"><label for="kb_ti">Project</label><input class="inp" id="kb_ti" name="title" required value="'+esc(c.title||'')+'" placeholder="e.g. H3 certification pack"></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="kb_cl">Column</label><select class="inp" id="kb_cl" name="col">'+colOpts+'</select></div>'+
+      '<div class="field"><label for="kb_pr">Priority</label><select class="inp" id="kb_pr" name="priority">'+KB_PRIORITIES.map(p=> '<option value="'+p+'"'+((c.priority||'Normal')===p? ' selected':'')+'>'+p+'</option>').join('')+'</select></div>'+
+    '</div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="kb_co">Company <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label><select class="inp" id="kb_co" name="cid">'+coOpts+'</select></div>'+
+      '<div class="field"><label for="kb_due">Due</label><input class="inp" id="kb_due" name="due" type="date" value="'+esc(c.due||'')+'"></div>'+
+    '</div>'+
+    '<div class="field"><label for="kb_no">Notes</label><textarea class="inp" id="kb_no" name="note" placeholder="Next step, who is waiting on what.">'+esc(c.note||'')+'</textarea></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      (c.id? '<button type="button" class="btn btn-d" data-act="delKbCard" data-id="'+esc(c.id)+'" style="margin-right:auto">Delete</button>':'')+
+      '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">'+(c.id? 'Save project':'Add project')+'</button>'+
+    '</div>'+
+  '</form>';
+}
+function formKbCol(c){
+  c = c || {};
+  return '<form data-form="kbcol"'+(c.id? ' data-id="'+esc(c.id)+'"':'')+'>'+
+    '<div class="field"><label for="kc_ti">Column name</label><input class="inp" id="kc_ti" name="title" required value="'+esc(c.title||'')+'" placeholder="e.g. Waiting on freight"></div>'+
+    '<div class="dnote" style="border:0;padding:4px 0 0">Columns are yours — rename them, add more, or delete the ones you never use. Cards in a deleted column move to the first column.</div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      (c.id? '<button type="button" class="btn btn-d" data-act="delKbCol" data-id="'+esc(c.id)+'" style="margin-right:auto">Delete column</button>':'')+
+      (c.id? '<button type="button" class="btn" data-act="kbColLeft" data-id="'+esc(c.id)+'">&larr; Move left</button><button type="button" class="btn" data-act="kbColRight" data-id="'+esc(c.id)+'">Move right &rarr;</button>':'')+
+      '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">'+(c.id? 'Save column':'Add column')+'</button>'+
+    '</div>'+
+  '</form>';
+}
+
 /* ---------- STOCK VIEWS ---------- */
 function productCats(){
   const extra = [];
@@ -6503,6 +6714,45 @@ window.addEventListener('hashchange', ()=>{ render(); window.scrollTo(0,0); });
 
 
 /* __BOOT__ */
+
+/* Kanban drag & drop — delegated once, so it survives every render */
+(function kbDrag(){
+  try{
+    if(!document || !document.addEventListener) return;
+    let dragId = '';
+    document.addEventListener('dragstart', function(e){
+      const el = e.target && e.target.closest ? e.target.closest('[data-card]') : null;
+      if(!el) return;
+      dragId = el.dataset.card;
+      el.classList.add('kb-drag');
+      if(e.dataTransfer){ try{ e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); }catch(err){} }
+    });
+    document.addEventListener('dragend', function(e){
+      const el = e.target && e.target.closest ? e.target.closest('[data-card]') : null;
+      if(el) el.classList.remove('kb-drag');
+      dragId = '';
+      document.querySelectorAll('.kb-drop.kb-over').forEach(function(n){ n.classList.remove('kb-over'); });
+    });
+    document.addEventListener('dragover', function(e){
+      const box = e.target && e.target.closest ? e.target.closest('[data-drop]') : null;
+      if(!box) return;
+      e.preventDefault();
+      if(e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      if(!box.classList.contains('kb-over')){
+        document.querySelectorAll('.kb-drop.kb-over').forEach(function(n){ n.classList.remove('kb-over'); });
+        box.classList.add('kb-over');
+      }
+    });
+    document.addEventListener('drop', function(e){
+      const box = e.target && e.target.closest ? e.target.closest('[data-drop]') : null;
+      if(!box) return;
+      e.preventDefault();
+      box.classList.remove('kb-over');
+      const id = dragId || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+      if(id) kbDrop(id, box.dataset.drop);
+    });
+  }catch(err){}
+})();
 
 /* PWA: only when served over http(s) — file:// cannot host a service worker */
 (function pwaShell(){
