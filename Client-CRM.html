@@ -406,6 +406,14 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb-newcol{flex:0 0 148px;padding:10px;border:1px dashed var(--line);border-radius:8px;font-size:12px;color:var(--ink3);background:transparent}
 .kb-newcol:hover{border-color:var(--teal);color:var(--teal);background:#fff}
 .kb-empty{font-size:11px;color:var(--ink3);text-align:center;padding:8px 0}
+.kb.compact .kb-col{flex:0 0 208px;width:208px}
+.kb.compact .kb-drop{gap:4px;padding:6px}
+.kb-mini{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:12px;line-height:1.5}
+.kb-mini .kb-dot{margin:0;flex:none}
+.kb-mini-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.kb-mini-d{flex:none;font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.kb-mini-d.od{color:var(--rust);font-weight:600}
+.kb-mini:hover .kb-mini-d{color:var(--teal)}
 .kb-steps{margin-top:6px;border-top:1px dashed var(--line);padding-top:5px}
 .kb-bar{height:3px;background:var(--line2);border-radius:2px;overflow:hidden;margin-bottom:4px}
 .kb-bar i{display:block;height:3px;background:var(--teal);border-radius:2px}
@@ -1333,7 +1341,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:false, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -3702,6 +3710,12 @@ function onClick(e){
     save(); render(); return;
   }
   if(act==='newKbCard'){ state.kbStepsFor = null; state.kbSteps = []; modal('New project', formKbCard(null, el.dataset.id || '')); return; }
+  if(act==='kbDensity'){
+    state.kbCompact = !state.kbCompact;
+    render();
+    toast(state.kbCompact? 'Compact view — click a project to open it' : 'Detailed view');
+    return;
+  }
   if(act==='kbSort'){
     state.kbSort = el.dataset.v || 'board';
     render();
@@ -6361,12 +6375,23 @@ function kbCardHTML(c){
       '<button data-act="kbLeft" data-id="'+c.id+'" title="Move left">&#8249;</button><button data-act="kbRight" data-id="'+c.id+'" title="Move right">&#8250;</button></div>'+
   '</div>';
 }
+/* compact row: name and due date on one line — everything else lives in the project popup */
+function kbCardCompactHTML(c){
+  const pr = c.priority || 'Normal';
+  const dot = pr==='High'? 'var(--rust)' : pr==='Low'? 'var(--ink3)' : 'var(--teal)';
+  const late = c.due && c.due < todayISO();
+  return '<div class="kb-card kb-mini" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'" title="Click to open this project">'+
+    '<span class="kb-dot" style="background:'+dot+'"></span>'+
+    '<span class="kb-mini-t">'+esc(c.title)+'</span>'+
+    '<span class="kb-mini-d'+(late?' od':'')+'">'+(c.due? esc(fmtShort(c.due)) : '')+'</span>'+
+  '</div>';
+}
 function viewKanban(){
   const cols = kbCols();
   const cards = kbCards();
   const board = cols.map(function(col){
     const list = kbInCol(col.id);
-    const rows = list.length ? list.map(kbCardHTML).join('') : '<div class="kb-empty">Drop a project here</div>';
+    const rows = list.length ? list.map(state.kbCompact? kbCardCompactHTML : kbCardHTML).join('') : '<div class="kb-empty">Drop a project here</div>';
     return '<div class="kb-col">'+
       '<div class="kb-col-h"><b>'+esc(col.title)+'</b><span class="kb-n">'+list.length+'</span>'+
         '<button class="kb-ico" data-act="editKbCol" data-id="'+col.id+'" title="Rename or delete this column">&#8943;</button></div>'+
@@ -6385,9 +6410,10 @@ function viewKanban(){
     (sorted? '<button class="fbtn" data-act="kbSort" data-v="board" style="margin-left:2px">Clear sort</button>' : '')+
     '</div>';
   return '<div class="pg-head"><div><h1>Kanban</h1><p class="sub">'+sub+'</p></div>'+
-    '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button><button class="btn" data-act="newKbCol">Add column</button></div></div>'+
+    '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button><button class="btn" data-act="newKbCol">Add column</button>'+
+      '<button class="btn" data-act="kbDensity" title="'+(state.kbCompact? 'Back to the full cards':'One line per project — click one to open it')+'">'+(state.kbCompact? 'Detailed view':'Compact view')+'</button></div></div>'+
     sortBar+
-  '<div class="kb">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
+  '<div class="kb'+(state.kbCompact? ' compact':'')+'">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
 }
 function kbStepsTable(){
   const rows = state.kbSteps.map(function(st, i){
