@@ -391,6 +391,19 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb-newcol{flex:0 0 148px;padding:10px;border:1px dashed var(--line);border-radius:8px;font-size:12px;color:var(--ink3);background:transparent}
 .kb-newcol:hover{border-color:var(--teal);color:var(--teal);background:#fff}
 .kb-empty{font-size:11px;color:var(--ink3);text-align:center;padding:8px 0}
+.kb-steps{margin-top:6px;border-top:1px dashed var(--line);padding-top:5px}
+.kb-bar{height:3px;background:var(--line2);border-radius:2px;overflow:hidden;margin-bottom:4px}
+.kb-bar i{display:block;height:3px;background:var(--teal);border-radius:2px}
+.kb-step-next{font-size:10.5px;color:var(--ink2);line-height:1.35;word-break:break-word}
+.kb-step-next b{font-family:var(--m);font-size:10px;color:var(--ink3);font-weight:600;margin-right:3px}
+.kb-step-next .od{color:var(--rust);font-weight:600}
+.kb-step-next .all{color:var(--teal);font-weight:600}
+.kb-chk{width:18px;height:18px;border:1px solid var(--line);border-radius:3px;font-size:11px;color:var(--ink3);background:#fff;line-height:1;padding:0}
+.kb-chk.on{background:var(--teal);border-color:var(--teal);color:#fff}
+#kb_steps{margin-top:2px}
+#kb_steps th{font-size:10.5px;padding:4px 5px;color:var(--ink3);font-weight:600}
+#kb_steps td{padding:3px 4px;vertical-align:middle}
+#kb_steps input{font-size:12px;padding:5px 6px}
 @media(max-width:767px){
   .kb-col{flex:0 0 78vw;width:78vw;max-height:none}
   .kb-ops{opacity:1}
@@ -1298,7 +1311,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -2945,6 +2958,16 @@ function viewData(){
         '<button type="button" class="btn btn-sm" data-act="tierAdd">Add tier</button>'+
       '</div>'+
       '<p style="margin:9px 0 0;font-size:11.5px;color:var(--ink3);line-height:1.5">The order here is the order in the pickers — put the strongest level last or first, as you like. A partnership reads on the company page as “Tesla Premium certified partner”.</p></div></div>'+
+    '<div class="card"><div class="card-h"><h2>Team</h2><span class="hint">'+allTeam().length+' people</span></div><div class="card-b">'+
+      '<div class="bchips" style="margin-top:0">'+(allTeam().length? allTeam().map(n=>
+        '<span class="bchip on" style="cursor:default"><span class="bname">'+esc(n)+'</span>'+
+        '<button type="button" class="bstar" data-act="teamDel" data-name="'+esc(n)+'" title="Remove from the team list" style="color:#B4453C">×</button></span>').join('')
+        : '<span style="font-size:11.5px;color:var(--ink3)">Nobody added yet — Kanban step owners stay free text until you list names here.</span>')+'</div>'+
+      '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center">'+
+        '<input class="inp" id="teamNew" data-role="teamNew" placeholder="Name of a colleague" style="max-width:220px;height:34px" autocomplete="off">'+
+        '<button type="button" class="btn btn-sm" data-act="teamAdd">Add person</button>'+
+      '</div>'+
+      '<p style="margin:9px 0 0;font-size:11.5px;color:var(--ink3);line-height:1.5">These names autocomplete Kanban step owners, so you can see who is holding the next step. Anyone typed straight into a step is kept too.</p></div></div>'+
     '<div class="card"><div class="card-h"><h2>Tool name &amp; logo</h2><span class="hint">header + browser tab</span></div><div class="card-b">'+
       '<div class="field" style="margin:0 0 12px"><label for="appNameInp">Name of this tool</label>'+
         '<input class="inp" id="appNameInp" data-role="appName" value="'+esc(appName())+'" placeholder="'+esc(DEFAULT_APP_NAME)+'" maxlength="40">'+
@@ -3555,8 +3578,8 @@ function onClick(e){
   const id = el.dataset.id; 
 
   if(act==='closeModal'){ closeModal(); return; }
-  if(act==='newKbCard'){ modal('New project', formKbCard(null, el.dataset.id || '')); return; }
-  if(act==='editKbCard'){ const kk = kbCardById(id); if(kk) modal('Project — '+kk.title, formKbCard(kk)); return; }
+  if(act==='newKbCard'){ state.kbStepsFor = null; state.kbSteps = []; modal('New project', formKbCard(null, el.dataset.id || '')); return; }
+  if(act==='editKbCard'){ state.kbStepsFor = null; const kk = kbCardById(id); if(kk) modal('Project — '+kk.title, formKbCard(kk)); return; }
   if(act==='delKbCard'){
     const kk = kbCardById(id); if(!kk) return;
     if(!confirm('Delete "'+kk.title+'"?\n\nThe card leaves the board.')) return;
@@ -3576,6 +3599,39 @@ function onClick(e){
     kbCards().forEach(function(c){ if(c.col === kc.id){ c.pos = kbNextPos(keep.id, c.id); c.col = keep.id; } });
     DB.kanban.cols = cols.filter(x=> x.id !== kc.id);
     closeModal(); save(); render(); toast('Column deleted');
+    return;
+  }
+  if(act==='kbStepAdd'){
+    readKbSteps();
+    state.kbSteps.push({id:uid('ks'), title:'', owner:'', due:'', done:false, doneAt:''});
+    refreshKbSteps();
+    return;
+  }
+  if(act==='kbStepDel'){
+    readKbSteps();
+    const i = Number(el.dataset.i);
+    if(!isNaN(i)) state.kbSteps.splice(i, 1);
+    refreshKbSteps();
+    return;
+  }
+  if(act==='kbStepToggle'){
+    const i = Number(el.dataset.i);
+    readKbSteps();
+    const st = state.kbSteps[i];
+    if(!st) return;
+    st.done = !st.done;
+    st.doneAt = st.done ? todayISO() : '';
+    refreshKbSteps();
+    return;
+  }
+  if(act==='kbNextDone'){
+    const c = kbCardById(id);
+    const st = kbNextStep(c);
+    if(!c || !st) return;
+    st.done = true; st.doneAt = todayISO();
+    save(); render();
+    const nx = kbNextStep(c);
+    toast(nx ? 'Step done — now: '+nx.title+(nx.owner? ' ('+nx.owner+')':'') : 'All steps done on '+c.title);
     return;
   }
   if(act==='kbColLeft' || act==='kbColRight'){
@@ -3657,6 +3713,25 @@ function onClick(e){
     list.push(name);
     DB.settings.brandTiers = list;
     save(); render(); toast(name+' added');
+    return;
+  }
+  if(act==='teamAdd'){
+    const box = document.getElementById('teamNew');
+    const name = String((box && box.value) || '').replace(/\s+/g,' ').trim();
+    if(!name){ toast('Type a name first'); return; }
+    const list = allTeam().slice();
+    if(list.some(t=>t.toLowerCase()===name.toLowerCase())){ toast('That person is already on the list'); return; }
+    list.push(name);
+    DB.settings.team = list;
+    save(); render(); toast(name+' added to the team');
+    return;
+  }
+  if(act==='teamDel'){
+    const name = el.dataset.name;
+    const list = allTeam().slice();
+    if(!list.some(t=>t===name)) return;
+    DB.settings.team = list.filter(t=>t!==name);
+    save(); render(); toast(name+' removed');
     return;
   }
   if(act==='tierDel'){
@@ -4257,9 +4332,14 @@ function onSubmit(e){
     c.cid = v.cid || '';
     c.due = v.due || '';
     c.priority = KB_PRIORITIES.indexOf(v.priority) > -1 ? v.priority : 'Normal';
+    readKbSteps();
+    c.steps = state.kbSteps.filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
+      return {id:x.id||uid('ks'), title:String(x.title).replace(/\s+/g,' ').trim(), owner:String(x.owner||'').trim(), due:x.due||'', done:!!x.done, doneAt:x.doneAt||''};
+    });
     const wantCol = cols.some(x=> x.id === v.col) ? v.col : (cols[0] ? cols[0].id : '');
     if(c.col !== wantCol){ c.pos = kbNextPos(wantCol, c.id); c.col = wantCol; }
     else if(!Number(c.pos)) c.pos = kbNextPos(wantCol, c.id);
+    state.kbStepsFor = null;
     save(); clearDraft(); closeModal(); render();
     toast(editing? 'Project updated' : 'Project added');
     return;
@@ -6059,6 +6139,20 @@ function kb(){
 function kbCols(){ return kb().cols; }
 function kbCards(){ return kb().cards; }
 function kbColById(id){ const a = kbCols(); for(let i=0;i<a.length;i++){ if(a[i].id===id) return a[i]; } return null; }
+function kbStepsOf(c){ return (c && Array.isArray(c.steps)) ? c.steps : []; }
+function kbNextStep(c){
+  const a = kbStepsOf(c);
+  for(let i=0;i<a.length;i++){ if(!a[i].done) return a[i]; }
+  return null;
+}
+function kbStepProgress(c){
+  const a = kbStepsOf(c);
+  return {done: a.filter(function(x){ return x.done; }).length, total: a.length};
+}
+function allTeam(){
+  if(!Array.isArray(DB.settings.team)) DB.settings.team = [];
+  return DB.settings.team;
+}
 function kbCardById(id){ const a = kbCards(); for(let i=0;i<a.length;i++){ if(a[i].id===id) return a[i]; } return null; }
 function kbNextPos(colId, exceptId){
   return kbCards().filter(c=> c.col===colId && c.id !== exceptId).reduce((m,c)=> Math.max(m, Number(c.pos)||0), 0) + 1;
@@ -6099,10 +6193,24 @@ function kbCardHTML(c){
   if(co) meta.push('<span>'+esc(co.company)+'</span>');
   if(c.due) meta.push('<span class="'+(late?'od':'')+'">'+esc(fmtShort(c.due))+'</span>');
   if(pr !== 'Normal') meta.push('<span>'+esc(pr)+'</span>');
+  const pg = kbStepProgress(c), nx = kbNextStep(c);
+  let stepsHtml = '';
+  if(pg.total){
+    const pct = Math.round(pg.done / pg.total * 100);
+    const lateStep = nx && nx.due && nx.due < todayISO();
+    stepsHtml = '<div class="kb-steps">'+
+      '<div class="kb-bar"><i style="width:'+pct+'%"></i></div>'+
+      '<div class="kb-step-next">'+(nx
+        ? '<b>'+(pg.done+1)+'/'+pg.total+'</b>'+esc(nx.title)+(nx.owner? ' · '+esc(nx.owner):'')+(nx.due? ' · <span class="'+(lateStep?'od':'')+'">'+esc(fmtShort(nx.due))+'</span>':'')
+        : '<span class="all">All '+pg.total+' steps done</span>')+'</div>'+
+    '</div>';
+  }
   return '<div class="kb-card" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'">'+
     '<div class="kb-card-t"><span class="kb-dot" style="background:'+dot+'"></span>'+esc(c.title)+'</div>'+
     (meta.length? '<div class="kb-meta">'+meta.join('<span>·</span>')+'</div>' : '')+
-    '<div class="kb-ops"><button data-act="kbLeft" data-id="'+c.id+'" title="Move left">‹</button><button data-act="kbRight" data-id="'+c.id+'" title="Move right">›</button></div>'+
+    stepsHtml+
+    '<div class="kb-ops">'+(nx? '<button data-act="kbNextDone" data-id="'+c.id+'" title="Finish this step and move to the next">&#10003;</button>' : '')+
+      '<button data-act="kbLeft" data-id="'+c.id+'" title="Move left">&#8249;</button><button data-act="kbRight" data-id="'+c.id+'" title="Move right">&#8250;</button></div>'+
   '</div>';
 }
 function viewKanban(){
@@ -6122,10 +6230,58 @@ function viewKanban(){
     '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button><button class="btn" data-act="newKbCol">Add column</button></div></div>'+
   '<div class="kb">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
 }
+function kbStepsTable(){
+  const rows = state.kbSteps.map(function(st, i){
+    return '<tr data-i="'+i+'">'+
+      '<td style="width:26px"><button type="button" class="kb-chk'+(st.done? ' on':'')+'" data-act="kbStepToggle" data-i="'+i+'" title="'+(st.done? 'Mark not done':'Mark this step done')+'">'+(st.done? '&#10003;':'')+'</button></td>'+
+      '<td><input class="inp" data-f="title" value="'+esc(st.title||'')+'" placeholder="What has to happen"></td>'+
+      '<td style="width:24%"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who"></td>'+
+      '<td style="width:22%"><input class="inp" type="date" data-f="due" value="'+esc(st.due||'')+'"></td>'+
+      '<td style="width:22px"><button type="button" class="bstar" data-act="kbStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">×</button></td>'+
+    '</tr>';
+  }).join('');
+  const team = allTeam().map(function(n){ return '<option value="'+esc(n)+'"></option>'; }).join('');
+  return '<datalist id="kb_team">'+team+'</datalist>'+
+    '<div style="max-height:250px;overflow:auto;border:1px solid var(--line2);border-radius:4px">'+
+    '<table class="tbl" id="kb_steps" style="table-layout:fixed"><colgroup><col style="width:26px"><col><col style="width:24%"><col style="width:22%"><col style="width:22px"></colgroup>'+
+    '<thead><tr><th></th><th>Step</th><th>Owner</th><th>Due</th><th></th></tr></thead>'+
+    '<tbody>'+(rows || '<tr><td colspan="5"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">No steps yet — add the first one.</div></td></tr>')+'</tbody></table>'+
+    '</div>'+
+    '<button type="button" class="btn btn-sm" data-act="kbStepAdd" style="margin-top:8px">+ Add step</button>'+
+    '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Tick a step and the next open one becomes the step holding the project. Owners autocomplete from your team list in Data.</div>';
+}
+function refreshKbSteps(){
+  const box = document.getElementById('kb_stepsWrap');
+  if(box) box.innerHTML = kbStepsTable();
+}
+function readKbSteps(){
+  const box = document.getElementById('kb_steps');
+  if(!box || !box.querySelectorAll) return state.kbSteps;
+  const rows = box.querySelectorAll('tbody tr[data-i]');
+  if(!rows || !rows.length) return state.kbSteps;
+  const out = [];
+  for(let i=0;i<rows.length;i++){
+    const r = rows[i];
+    const g = function(f){
+      const el = r.querySelector('[data-f="'+f+'"]');
+      return el ? String(el.value == null? '' : el.value) : '';
+    };
+    const idx = Number(r.dataset.i);
+    const old = state.kbSteps[idx] || {};
+    out.push({id: old.id || uid('ks'), title: g('title'), owner: g('owner'), due: g('due'), done: !!old.done, doneAt: old.doneAt || ''});
+  }
+  state.kbSteps = out;
+  return out;
+}
 function formKbCard(c, colId){
   c = c || {};
   const cols = kbCols();
   const wantCol = c.col || colId || (cols[0] && cols[0].id) || '';
+  const key = c.id || 'new';
+  if(state.kbStepsFor !== key){
+    state.kbSteps = kbStepsOf(c).map(function(x){ return {id:x.id||uid('ks'), title:x.title||'', owner:x.owner||'', due:x.due||'', done:!!x.done, doneAt:x.doneAt||''}; });
+    state.kbStepsFor = key;
+  }
   const colOpts = cols.map(k=> '<option value="'+k.id+'"'+(wantCol===k.id? ' selected':'')+'>'+esc(k.title)+'</option>').join('');
   const cos = DB.customers.slice().sort((a,b)=> String(a.company||'').localeCompare(String(b.company||'')));
   const coOpts = ['<option value="">— none —</option>'].concat(cos.map(x=> '<option value="'+x.id+'"'+((c.cid||'')===x.id? ' selected':'')+'>'+esc(x.company)+'</option>')).join('');
@@ -6139,7 +6295,9 @@ function formKbCard(c, colId){
       '<div class="field"><label for="kb_co">Company <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label><select class="inp" id="kb_co" name="cid">'+coOpts+'</select></div>'+
       '<div class="field"><label for="kb_due">Due</label><input class="inp" id="kb_due" name="due" type="date" value="'+esc(c.due||'')+'"></div>'+
     '</div>'+
-    '<div class="field"><label for="kb_no">Notes</label><textarea class="inp" id="kb_no" name="note" placeholder="Next step, who is waiting on what.">'+esc(c.note||'')+'</textarea></div>'+
+    '<div class="field"><label>Steps <span style="font-weight:400;font-size:11px;color:var(--ink3)">the plan inside this project · first open step is the one holding it up</span></label>'+
+      '<div id="kb_stepsWrap">'+kbStepsTable()+'</div></div>'+
+    '<div class="field"><label for="kb_no">Notes</label><textarea class="inp" id="kb_no" name="note" placeholder="Anything else about this project.">'+esc(c.note||'')+'</textarea></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (c.id? '<button type="button" class="btn btn-d" data-act="delKbCard" data-id="'+esc(c.id)+'" style="margin-right:auto">Delete</button>':'')+
       '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
