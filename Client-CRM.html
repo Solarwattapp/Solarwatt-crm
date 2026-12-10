@@ -2552,7 +2552,7 @@ function kbDueRow(it){
   return '<div class="row">'+
     '<span class="avatar" style="background:var(--teal-soft);color:var(--teal)">&#9671;</span>'+
     '<span class="grow"><b>'+esc(card.title)+'</b><span class="meta">'+meta.join(' · ')+'</span></span>'+
-    '<button class="btn btn-sm" data-act="editKbCard" data-id="'+card.id+'">Open</button>'+
+    '<button class="btn btn-sm" data-act="editKbCard" data-id="'+card.id+'" title="Open the project to change its dates, steps or details">Edit</button>'+
   '</div>';
 }
 function viewReminders(){
@@ -2593,6 +2593,7 @@ function remRowFull(r, isDone){
   return '<div class="row"><span class="avatar">'+initials(c?c.company:'')+'</span>'+
     '<span class="grow"><b style="'+(isDone?'color:var(--ink3);text-decoration:line-through':'')+'">'+esc(r.note)+'</b>'+
       '<span class="meta">'+wrap+' · '+(isDone?'done':('due '+fmtDate(r.due)+(late?' · '+Math.abs(daysSince(r.due))+'d late':'')))+(r.priority==='High'?' · high priority':'')+'</span></span>'+
+    '<button class="btn btn-sm" data-act="editReminder" data-id="'+r.id+'">Edit</button>'+
     (isDone? '' : '<button class="btn btn-sm" data-act="remDone" data-id="'+r.id+'">Done</button>'+
       '<button class="btn btn-sm" data-act="remSnooze" data-id="'+r.id+'" data-v="7" title="Snooze one week">+7d</button>'+
       '<button class="btn btn-g btn-ico" data-act="remDelete" data-id="'+r.id+'" aria-label="Delete reminder"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.7"></path></svg></button>')+
@@ -4214,6 +4215,7 @@ function onClick(e){
       break;
     }
     case 'newReminder': modal('Add reminder', formReminder(el.dataset.cid, null)); break;
+    case 'editReminder': { const rr = byId.r(id); if(rr) modal('Edit reminder', formReminder(rr.cid, rr)); break; }
     case 'editActivity': { const a=byId.a(id); if(a){ modal('Edit activity', formActivity(a.cid, a, false)); bindQuickLog(); } break; }
     case 'remDone': { const r=byId.r(id); if(r){ r.done=true; save(); render(); toast('Follow-up closed'); } break; }
     case 'remSnooze': {
