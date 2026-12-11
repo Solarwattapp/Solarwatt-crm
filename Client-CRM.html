@@ -43,6 +43,7 @@ input,select,textarea{font:inherit;color:inherit}
 .stc-rules{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 14px;padding:9px 12px;background:var(--card);border:1px solid var(--line2);border-radius:var(--r);font-size:11.5px;color:var(--ink2)}
 .stc-rules-l{color:var(--ink3);margin-right:2px}
 .stc-band{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stc-band::first-letter{text-transform:uppercase}
 @media(max-width:700px){.stc-band{white-space:normal}}
 .stc-tag{padding:2px 8px;border-radius:20px;background:var(--teal-soft);color:var(--teal);white-space:nowrap}
 .stc-next{margin-left:auto;color:var(--ink3)}
@@ -2752,15 +2753,11 @@ function viewSTC(){
     kpi('Share of system price', sys? Math.round(share)+'%' : '—', sys? 'off '+money(sys)+' ex GST' : 'add a price to compare')+
   '</div>'+
 
-  (function(){
-    const nxt = stcNextChange(when);
-    return '<div class="stc-rules">'+
-      '<span class="stc-band"><b>'+esc(fmtDate(when))+'</b> · factor '+curPeriod.f.toFixed(1)+' per kWh · '+esc(stcBandLine(when))+' · '+(curPeriod.f > 0 && when < '2030-01-01'? 'closes 1 Jan 2030' : 'final period')+'</span>'+
-      (nxt? '<span class="stc-next">Next change '+esc(fmtDate(nxt.d))+': '+esc(nxt.t)+'</span>' : '')+
-    '</div>';
-  })()+
-
-  '<div class="card"><div class="card-h"><h2>Battery sizes at this date</h2><span class="hint">install '+esc(fmtDate(when))+' · factor '+now.period.f.toFixed(1)+' · '+money(now.rate)+' per STC</span></div>'+
+  '<div class="card"><div class="card-h"><h2>Battery sizes at '+esc(fmtDate(when))+'</h2><span class="hint">'+money(now.rate)+' per STC</span></div>'+
+    '<div class="stc-rules" style="margin:0;border:0;border-bottom:1px solid var(--line2);border-radius:0;background:transparent;padding:8px 13px">'+
+      '<span class="stc-band">'+esc(stcBandLine(when))+' · factor '+now.period.f.toFixed(1)+' per kWh · '+(now.period.f > 0 && when < '2030-01-01'? 'closes 1 Jan 2030' : 'final period')+'</span>'+
+      (function(){ const n = stcNextChange(when); return n? '<span class="stc-next">Next change '+esc(fmtDate(n.d))+': '+esc(n.t)+'</span>' : ''; })()+
+    '</div>'+
     '<div class="card-b tight"><div class="tbl-wrap" style="border:0"><table class="tbl"><colgroup><col style="width:19%"><col style="width:12%"><col style="width:16%"><col style="width:14%"><col></colgroup>'+
       '<thead><tr><th>Usable capacity</th><th class="num">STCs</th><th class="num">Rebate</th><th class="num">Per kWh</th><th>What counts</th></tr></thead>'+
       '<tbody>'+sizes+'</tbody></table></div>'+
