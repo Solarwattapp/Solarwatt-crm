@@ -1357,7 +1357,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:false, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -4053,6 +4053,7 @@ function onClick(e){
   if(act==='stcSizeReset'){ toast(stcSizeReset()); render(); return; }
   if(act==='kbDensity'){
     state.kbCompact = !state.kbCompact;
+    DB.settings.kbCompact = state.kbCompact; save();
     render();
     toast(state.kbCompact? 'Compact view — click a project to open it' : 'Detailed view');
     return;
@@ -7475,6 +7476,8 @@ window.addEventListener('hashchange', ()=>{ render(); window.scrollTo(0,0); });
 
 (function boot(){
   const had = load();
+  /* compact board is the default, but a choice made on the board sticks */
+  state.kbCompact = DB.settings.kbCompact !== false;
   if(!had){
     const s = buildSeed();
     DB.settings = Object.assign(DB.settings, s.settings, {sample:true});
