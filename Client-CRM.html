@@ -2579,6 +2579,7 @@ function stcCalc(cap, iso, price){
   return {period:p, units:units, stcs:stcs, rate:rate, value:stcs * rate};
 }
 function stcNum(n){ return String(Math.round((Number(n)||0)*10)/10).replace(/\.0$/,''); }
+function stcNum2(n){ const v = Math.round((Number(n)||0)*100)/100; return String(v).replace(/(\.\d)0$/,''); }
 /* which slice of the battery earns what */
 function stcBandNote(cap, iso){
   const c = Math.max(0, Math.min(100, Number(cap)||0));
@@ -2743,7 +2744,7 @@ function viewSTC(){
   })()+
 
   '<div class="kpis" style="margin:14px 0">'+
-    kpi('Certificates (STCs)', String(now.stcs), 'factor '+now.period.f.toFixed(1)+' · '+stcNum(now.units)+' kWh count')+
+    kpi('Certificates (STCs)', String(now.stcs), 'factor '+now.period.f.toFixed(1)+' · counts as '+stcNum2(now.units)+' kWh')+
     kpi('Rebate at your STC value', money(now.value), now.rate? money(now.rate)+' per certificate' : 'set the STC value')+
     kpi('Rebate per kWh', cap? money(perKwh) : '—', 'on '+stcNum(cap)+' kWh installed')+
     kpi('Share of system price', sys? Math.round(share)+'%' : '—', sys? 'off '+money(sys)+' ex GST' : 'add a price to compare')+
