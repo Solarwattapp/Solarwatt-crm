@@ -421,6 +421,10 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb.compact .kb-col{flex:0 0 208px;width:208px}
 .kb.compact .kb-drop{gap:4px;padding:6px}
 .kb-mini{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:12px;line-height:1.5}
+.kb-swatches{display:flex;align-items:center;gap:8px;padding:2px 0}
+.kb-sw{width:26px;height:26px;border:2px solid var(--line);border-radius:50%;padding:0;cursor:pointer;background:#fff}
+.kb-sw.on{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--teal)}
+.kb-sw.none{color:var(--ink3);font-size:15px;line-height:1}
 .kb-mini .kb-dot{margin:0;flex:none}
 .kb-mini-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .kb-mini-d{flex:none;font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
@@ -4048,6 +4052,18 @@ function onClick(e){
     return;
   }
   if(act==='stcSizeReset'){ toast(stcSizeReset()); render(); return; }
+  if(act==='kbColor'){
+    const pick = el.dataset.v || '';
+    const box = document.getElementById('kb_color');
+    if(box) box.value = pick;
+    const wrap = document.getElementById('kb_colors');
+    if(wrap && wrap.querySelectorAll){
+      const all = wrap.querySelectorAll('.kb-sw');
+      for(let i=0;i<all.length;i++){ all[i].classList.remove('on'); }
+    }
+    if(el.classList) el.classList.add('on');
+    return;
+  }
   if(act==='kbDensity'){
     state.kbCompact = !state.kbCompact;
     DB.settings.kbCompact = state.kbCompact; save();
@@ -4827,6 +4843,7 @@ function onSubmit(e){
     c.cid = v.cid || '';
     c.due = v.due || '';
     c.priority = KB_PRIORITIES.indexOf(v.priority) > -1 ? v.priority : 'Normal';
+    c.color = kbColor(v.color)? v.color : '';
     readKbSteps();
     c.steps = state.kbSteps.filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
       return {id:x.id||uid('ks'), title:String(x.title).replace(/\s+/g,' ').trim(), owner:String(x.owner||'').trim(), due:x.due||'', done:!!x.done, doneAt:x.doneAt||''};
@@ -6632,6 +6649,22 @@ function applyOrderStock(o){
 /* ---------- KANBAN ---------- */
 const KB_COLS_DEFAULT = ['Backlog','In progress','Waiting','Done'];
 const KB_PRIORITIES = ['Low','Normal','High'];
+/* the colour you can hang on a project card */
+const KB_COLORS = [
+  {k:'green',  n:'Green',  bg:'#E4F1E7', bd:'#B5D5C1'},
+  {k:'blue',   n:'Blue',   bg:'#E3EDF7', bd:'#B7CFE6'},
+  {k:'red',    n:'Red',    bg:'#F8E6E3', bd:'#E9BDB5'},
+  {k:'yellow', n:'Yellow', bg:'#FBF2D9', bd:'#E8D4A3'},
+  {k:'purple', n:'Purple', bg:'#EEE8F7', bd:'#CFC3E7'}
+];
+function kbColor(k){
+  for(let i=0;i<KB_COLORS.length;i++){ if(KB_COLORS[i].k === k) return KB_COLORS[i]; }
+  return null;
+}
+function kbCardStyle(c){
+  const t = c && kbColor(c.color);
+  return t? ' style="background:'+t.bg+';border-color:'+t.bd+'"' : '';
+}
 function kb(){
   if(!DB.kanban || typeof DB.kanban !== 'object') DB.kanban = {cols:[], cards:[]};
   if(!Array.isArray(DB.kanban.cols) || !DB.kanban.cols.length){
@@ -6728,7 +6761,7 @@ function kbCardHTML(c){
         : '<span class="all">All '+pg.total+' steps done</span>')+'</div>'+
     '</div>';
   }
-  return '<div class="kb-card" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'">'+
+  return '<div class="kb-card" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'"'+kbCardStyle(c)+'>'+
     '<div class="kb-card-t"><span class="kb-dot" style="background:'+dot+'"></span>'+esc(c.title)+'</div>'+
     (meta.length? '<div class="kb-meta">'+meta.join('<span>·</span>')+'</div>' : '')+
     stepsHtml+
@@ -6741,7 +6774,7 @@ function kbCardCompactHTML(c){
   const pr = c.priority || 'Normal';
   const dot = pr==='High'? 'var(--rust)' : pr==='Low'? 'var(--ink3)' : 'var(--teal)';
   const late = c.due && c.due < todayISO();
-  return '<div class="kb-card kb-mini" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'" title="Click to open this project">'+
+  return '<div class="kb-card kb-mini" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'"'+kbCardStyle(c)+' title="Click to open this project">'+
     '<span class="kb-dot" style="background:'+dot+'"></span>'+
     '<span class="kb-mini-t">'+esc(c.title)+'</span>'+
     '<span class="kb-mini-d'+(late?' od':'')+'">'+(c.due? esc(fmtShort(c.due)) : '')+'</span>'+
@@ -6902,6 +6935,14 @@ function formKbCard(c, colId){
       '<div class="field"><label for="kb_cl">Column</label><select class="inp" id="kb_cl" name="col">'+colOpts+'</select></div>'+
       '<div class="field"><label for="kb_pr">Priority</label><select class="inp" id="kb_pr" name="priority">'+KB_PRIORITIES.map(p=> '<option value="'+p+'"'+((c.priority||'Normal')===p? ' selected':'')+'>'+p+'</option>').join('')+'</select></div>'+
     '</div>'+
+    '<div class="field"><label>Colour <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label>'+
+      '<div class="kb-swatches" id="kb_colors">'+
+        '<button type="button" class="kb-sw none'+(c.color? '':' on')+'" data-act="kbColor" data-v="" title="No colour">×</button>'+
+        KB_COLORS.map(function(t){
+          return '<button type="button" class="kb-sw'+(c.color===t.k? ' on':'')+'" data-act="kbColor" data-v="'+t.k+'" title="'+t.n+'" style="background:'+t.bg+';border-color:'+t.bd+'"></button>';
+        }).join('')+
+        '<input type="hidden" id="kb_color" name="color" value="'+esc(c.color||'')+'">'+
+      '</div></div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="kb_co">Company <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label><select class="inp" id="kb_co" name="cid">'+coOpts+'</select></div>'+
       '<div class="field"><label for="kb_due">Due</label><input class="inp" id="kb_due" name="due" type="date" value="'+esc(c.due||'')+'"></div>'+
