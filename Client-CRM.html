@@ -40,7 +40,7 @@ input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 ::selection{background:var(--teal-soft)}
 .num{font-variant-numeric:tabular-nums}
-.stc-rules{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0;padding:9px 12px;background:var(--card);border:1px solid var(--line2);border-radius:var(--r);font-size:11.5px;color:var(--ink2)}
+.stc-rules{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 14px;padding:9px 12px;background:var(--card);border:1px solid var(--line2);border-radius:var(--r);font-size:11.5px;color:var(--ink2)}
 .stc-rules-l{color:var(--ink3);margin-right:2px}
 .stc-band{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:700px){.stc-band{white-space:normal}}
@@ -2745,6 +2745,13 @@ function viewSTC(){
     '</div>'+
   '</div></div>'+
 
+  '<div class="kpis" style="margin:14px 0">'+
+    kpi('Certificates (STCs)', String(now.stcs), 'factor '+now.period.f.toFixed(1)+' per kWh · counts as '+stcNum2(now.units)+' kWh')+
+    kpi('Rebate at your STC value', money(now.value), now.rate? money(now.rate)+' per certificate' : 'set the STC value')+
+    kpi('Rebate per kWh', cap? money(perKwh) : '—', 'on '+stcNum(cap)+' kWh installed')+
+    kpi('Share of system price', sys? Math.round(share)+'%' : '—', sys? 'off '+money(sys)+' ex GST' : 'add a price to compare')+
+  '</div>'+
+
   (function(){
     const nxt = stcNextChange(when);
     return '<div class="stc-rules">'+
@@ -2752,13 +2759,6 @@ function viewSTC(){
       (nxt? '<span class="stc-next">Next change '+esc(fmtDate(nxt.d))+': '+esc(nxt.t)+'</span>' : '')+
     '</div>';
   })()+
-
-  '<div class="kpis" style="margin:14px 0">'+
-    kpi('Certificates (STCs)', String(now.stcs), 'factor '+now.period.f.toFixed(1)+' per kWh · counts as '+stcNum2(now.units)+' kWh')+
-    kpi('Rebate at your STC value', money(now.value), now.rate? money(now.rate)+' per certificate' : 'set the STC value')+
-    kpi('Rebate per kWh', cap? money(perKwh) : '—', 'on '+stcNum(cap)+' kWh installed')+
-    kpi('Share of system price', sys? Math.round(share)+'%' : '—', sys? 'off '+money(sys)+' ex GST' : 'add a price to compare')+
-  '</div>'+
 
   '<div class="card"><div class="card-h"><h2>Battery sizes at this date</h2><span class="hint">install '+esc(fmtDate(when))+' · factor '+now.period.f.toFixed(1)+' · '+money(now.rate)+' per STC</span></div>'+
     '<div class="card-b tight"><div class="tbl-wrap" style="border:0"><table class="tbl"><colgroup><col style="width:19%"><col style="width:12%"><col style="width:16%"><col style="width:14%"><col></colgroup>'+
