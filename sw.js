@@ -3,7 +3,7 @@
    Network first for the page itself (so an updated HTML shows up on reload),
    cache first for icons and the manifest. Cross-origin requests (fonts, map
    tiles) are left to the browser. */
-const CACHE = 'solarwatt-crm-v58';
+const CACHE = 'solarwatt-crm-v59';
 const CORE = [
   './',
   './Client-CRM.html',

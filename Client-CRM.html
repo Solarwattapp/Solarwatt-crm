@@ -2634,7 +2634,7 @@ function stcRuleTags(iso){
   const d = iso || todayISO();
   const p = stcPeriod(d);
   if(!(p.f > 0)) return ['program closed — no certificates'];
-  const tags = ['factor '+p.f.toFixed(1)+' per STC', '0–14 kWh at 100%'];
+  const tags = ['factor '+p.f.toFixed(1)+' per kWh', '0–14 kWh at 100%'];
   if(stcCapped(d)){
     tags.push('14–25 kWh at '+Math.round(stcPctMid(d)*100)+'%');
     tags.push('above 25 kWh earns nothing');
@@ -2748,13 +2748,13 @@ function viewSTC(){
   (function(){
     const nxt = stcNextChange(when);
     return '<div class="stc-rules">'+
-      '<span class="stc-band"><b>'+esc(fmtDate(when))+'</b> · factor '+curPeriod.f.toFixed(1)+' · '+esc(stcBandLine(when))+' · '+(curPeriod.f > 0 && when < '2030-01-01'? 'closes 1 Jan 2030' : 'final period')+'</span>'+
+      '<span class="stc-band"><b>'+esc(fmtDate(when))+'</b> · factor '+curPeriod.f.toFixed(1)+' per kWh · '+esc(stcBandLine(when))+' · '+(curPeriod.f > 0 && when < '2030-01-01'? 'closes 1 Jan 2030' : 'final period')+'</span>'+
       (nxt? '<span class="stc-next">Next change '+esc(fmtDate(nxt.d))+': '+esc(nxt.t)+'</span>' : '')+
     '</div>';
   })()+
 
   '<div class="kpis" style="margin:14px 0">'+
-    kpi('Certificates (STCs)', String(now.stcs), 'factor '+now.period.f.toFixed(1)+' · counts as '+stcNum2(now.units)+' kWh')+
+    kpi('Certificates (STCs)', String(now.stcs), 'factor '+now.period.f.toFixed(1)+' per kWh · counts as '+stcNum2(now.units)+' kWh')+
     kpi('Rebate at your STC value', money(now.value), now.rate? money(now.rate)+' per certificate' : 'set the STC value')+
     kpi('Rebate per kWh', cap? money(perKwh) : '—', 'on '+stcNum(cap)+' kWh installed')+
     kpi('Share of system price', sys? Math.round(share)+'%' : '—', sys? 'off '+money(sys)+' ex GST' : 'add a price to compare')+
@@ -2769,7 +2769,7 @@ function viewSTC(){
 
   '<div class="card" style="margin-top:14px"><div class="card-h"><h2>How the factor steps down</h2><span class="hint">same '+stcNum(cap)+' kWh battery, installed in each period</span></div>'+
     '<div class="card-b tight"><div class="tbl-wrap" style="border:0"><table class="tbl"><colgroup><col style="width:26%"><col style="width:14%"><col style="width:14%"><col style="width:18%"><col></colgroup>'+
-      '<thead><tr><th>Period</th><th class="num">Factor</th><th class="num">STCs</th><th class="num">Rebate</th><th class="num">Step</th></tr></thead>'+
+      '<thead><tr><th>Period</th><th class="num">STCs / kWh</th><th class="num">STCs</th><th class="num">Rebate</th><th class="num">Step</th></tr></thead>'+
       '<tbody>'+sched+'</tbody></table></div></div></div>'+
 
   '<div class="card" style="margin-top:14px"><div class="card-h"><h2>How the number is worked out</h2><span class="hint">DCCEEW, 11 Dec 2026</span></div><div class="card-b">'+
