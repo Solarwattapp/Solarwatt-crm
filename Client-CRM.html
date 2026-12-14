@@ -581,7 +581,7 @@ function kbLoad(v){
     const steps = (Array.isArray(c.steps)? c.steps : []).filter(st=> st && typeof st === 'object').map(function(st){
       return {id: st.id || uid('ks'), title: String(st.title||''), owner: String(st.owner||''), due: String(st.due||''), done: !!st.done, doneAt: st.doneAt || ''};
     });
-    const out = {id:c.id, col:c.col || (cols[0] && cols[0].id) || '', title:String(c.title||'Untitled'), note:c.note||'', cid:c.cid||'', due:c.due||'', priority:c.priority||'Normal', pos:(typeof c.pos === 'number'? c.pos : 0), created:c.created||'', steps:steps};
+    const out = {id:c.id, col:c.col || (cols[0] && cols[0].id) || '', title:String(c.title||'Untitled'), note:c.note||'', cid:c.cid||'', due:c.due||'', priority:c.priority||'Normal', color:(kbColor(c.color)? c.color : ''), pos:(typeof c.pos === 'number'? c.pos : 0), created:c.created||'', steps:steps};
     return out;
   });
   return {cols:cols, cards:cards};
