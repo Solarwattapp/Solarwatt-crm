@@ -437,6 +437,31 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .cal-ev i{width:3px;height:12px;border-radius:2px;flex:0 0 3px}
 .cal-ev span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cal-more{font-size:10px;color:var(--ink3);padding-left:2px}
+/* the calendar switcher: month, week, fortnight, and Mon-Fri */
+.ev-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ev-tools .fbtn{height:26px;padding:0 9px}
+.fbtn.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:4px;overflow:hidden;background:#fff}
+.seg .fbtn{border:0;border-right:1px solid var(--line2);border-radius:0;height:25px}
+.seg .fbtn:last-child{border-right:0}
+.seg .fbtn.on{background:var(--teal);color:#fff}
+/* wide day columns: week and fortnight */
+.cal.wk .cal-c{min-height:248px}
+.cal.fn .cal-c{min-height:150px}
+.cal-c.wide{overflow:auto;gap:4px}
+.cal-n.wide{display:flex;align-items:baseline;gap:5px;margin-bottom:1px}
+.cal-n.wide b{font-size:11.5px;color:var(--ink);font-weight:600}
+.cal-n.wide span{font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3)}
+.cal-c.today .cal-n.wide b{color:var(--teal)}
+.cal-ev.big{align-items:flex-start;padding:5px 7px 6px;gap:7px;border-radius:4px}
+.cal-ev.big:hover{background:#E9F1EF}
+.cal-ev.big i{height:auto;align-self:stretch;min-height:28px;flex:0 0 3px}
+.cal-ev.big .bk{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1;white-space:normal;overflow:visible;text-overflow:clip}
+.cal-ev.big .tm{font-size:10px;color:var(--ink3);font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap}
+.cal-ev.big .nm{font-size:11.5px;font-weight:600;color:var(--ink);line-height:1.35;white-space:normal;overflow:visible;text-overflow:clip}
+.cal-ev.big .mt{font-size:10px;color:var(--ink3);white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+.cal-empty{font-size:10px;color:#AEB9BE;padding:2px 3px;border-radius:3px;opacity:0;transition:opacity .12s}
+.cal-c.wide:hover .cal-empty{opacity:1;background:#F1F5F4}
 .ev-prev-top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 .ev-type{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink2)}
 .ev-type i{width:3px;height:12px;border-radius:2px;display:block}
@@ -1431,7 +1456,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, evMonth:'', evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, evMonth:'', evAnchor:'', evView:'month', evWork:false, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -2976,7 +3001,106 @@ function evOptions(q){
       '<span class="m">'+esc(tail)+'</span></button>';
   }).join('');
 }
-function evMonthNow(){ return (state.evMonth || todayISO()).slice(0,7); }
+/* ---------- one calendar, three spans ---------- */
+const EV_VIEWS = [['month','Month'], ['week','Week'], ['fortnight','Fortnight']];
+const EV_DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function evView(){
+  const v = state.evView || 'month';
+  for(let i=0;i<EV_VIEWS.length;i++) if(EV_VIEWS[i][0] === v) return v;
+  return 'month';
+}
+function evWorkWeek(){ return !!state.evWork; }
+function evCols(){ return evWorkWeek()? 5 : 7; }
+function evCursor(){
+  if(state.evAnchor) return state.evAnchor;
+  if(state.evMonth) return state.evMonth + '-01';
+  return todayISO();
+}
+function evWeekStart(iso){
+  const d = parseD(iso) || new Date();
+  const back = (d.getDay() + 6) % 7;               /* Monday-first */
+  return isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - back));
+}
+function evViewDays(){
+  const v = evView();
+  if(v === 'month') return evMonthCells(evCursor().slice(0,7));
+  /* a working fortnight is the five working days of two weeks, not ten days in a row */
+  const weeks = v === 'week'? 1 : 2;
+  const start = evWeekStart(evCursor());
+  const out = [];
+  for(let w=0; w<weeks; w++){
+    const mon = evShift(start, w * 7);
+    for(let i=0;i<evCols();i++) out.push(evShift(mon, i));
+  }
+  return out;
+}
+function evViewTitle(){
+  const v = evView(), days = evViewDays();
+  const a = parseD(days[0]), b = parseD(days[days.length-1]);
+  if(v === 'month') return EV_MONTHS[a.getMonth()] + ' ' + a.getFullYear();
+  const yA = a.getFullYear(), yB = b.getFullYear();
+  const lo = a.getDate() + ' ' + MON[a.getMonth()];
+  if(v === 'week'){
+    if(a.getMonth() === b.getMonth()) return a.getDate() + '–' + b.getDate() + ' ' + MON[a.getMonth()] + ' ' + yA;
+    return lo + ' – ' + b.getDate() + ' ' + MON[b.getMonth()] + ' ' + yB;
+  }
+  if(yA !== yB) return lo + ' ' + yA + ' – ' + b.getDate() + ' ' + MON[b.getMonth()] + ' ' + yB;
+  if(a.getMonth() === b.getMonth()) return a.getDate() + ' – ' + b.getDate() + ' ' + MON[a.getMonth()] + ' ' + yA;
+  return lo + ' – ' + b.getDate() + ' ' + MON[b.getMonth()] + ' ' + yA;
+}
+function evStepBy(n){
+  const v = evView();
+  if(v === 'month'){
+    const m = evMonthStep(evCursor().slice(0,7), n);
+    state.evMonth = m;
+    state.evAnchor = m + '-01';
+    return;
+  }
+  state.evAnchor = evShift(evCursor(), n * (v === 'week'? 7 : 14));
+  state.evMonth = state.evAnchor.slice(0,7);
+}
+function evChip(e){
+  return '<button type="button" class="cal-ev" data-act="viewEvent" data-id="'+e.id+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
+    '<i style="background:'+(EV_TONE[e.type||'Other'] || '#7C8A94')+'"></i><span>'+esc(evLabel(e))+'</span></button>';
+}
+function evBigCard(e){
+  const tone = EV_TONE[e.type||'Other'] || '#7C8A94';
+  const clock = e.allday? 'All day' : (evTime(e) || '');
+  const where = [e.city, evStateCode(e.state)].filter(Boolean).join(' ');
+  const meta = [e.type || '', where, e.booth? 'Stand '+e.booth : ''].filter(Boolean).join(' · ');
+  return '<button type="button" class="cal-ev big" data-act="viewEvent" data-id="'+e.id+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
+    '<i style="background:'+tone+'"></i>'+
+    '<span class="bk">'+
+      (clock? '<span class="tm">'+esc(clock)+'</span>' : '')+
+      '<span class="nm">'+esc(evLabel(e))+'</span>'+
+      (meta? '<span class="mt">'+esc(meta)+'</span>' : '')+
+    '</span></button>';
+}
+function evCellHTML(iso, mode){
+  const today = todayISO();
+  const m = evCursor().slice(0,7);
+  const list = events().filter(function(e){ return evCovers(e, iso); }).sort(function(a, b){
+    const ta = a.allday? '' : (a.t1 || '99:99');
+    const tb = b.allday? '' : (b.t1 || '99:99');
+    return ta < tb? -1 : ta > tb? 1 : String(evLabel(a)).localeCompare(String(evLabel(b)));
+  });
+  const out = mode === 'month' && iso.slice(0,7) !== m;
+  let head;
+  if(mode === 'month'){
+    head = '<div class="cal-n">'+Number(iso.slice(8,10))+(iso === today? ' · today' : '')+'</div>';
+  } else {
+    const d = parseD(iso);
+    head = '<div class="cal-n wide"><b>'+EV_DOW[(d.getDay()+6)%7]+' '+d.getDate()+'</b><span>'+MON[d.getMonth()]+'</span></div>';
+  }
+  /* wider columns earn more lines: five across fits four chips, seven across fits two */
+  const cap = mode === 'month'? (evWorkWeek()? 4 : 2) : 0;
+  const body = mode === 'month'
+    ? list.slice(0, cap).map(evChip).join('') + (list.length > cap? '<span class="cal-more">+'+(list.length-cap)+' more</span>' : '')
+    : (list.length? list.map(evBigCard).join('') : '<div class="cal-empty">+ Add event</div>');
+  return '<div class="cal-c'+(out? ' out':'')+(mode === 'month'? '' : ' wide')+(iso === today? ' today' : '')+'" data-act="evDay" data-v="'+iso+'" title="Click to add an event on this day">'+
+    head+body+'</div>';
+}
+function evMonthNow(){ return evCursor().slice(0,7); }
 function evMonthTitle(m){ return EV_MONTHS[Number(m.slice(5,7))-1]+' '+m.slice(0,4); }
 function evMonthStep(m, n){
   const y = Number(m.slice(0,4)), mo = Number(m.slice(5,7)) - 1;
@@ -3019,43 +3143,44 @@ function evRow(e){
   '</div>';
 }
 function viewEvents(){
-  const m = evMonthNow();
-  const cells = evMonthCells(m);
-  const today = todayISO();
-  const all = events();
+  const v = evView();
+  const cols = evCols();
+  const days = evViewDays();
+  const title = evViewTitle();
   const coming = evComing();
   const nxt = state.evMore? coming : coming.slice(0,5);
-  const liveNow = all.filter(evLive);
-  const monthCount = liveNow.filter(function(e){ return e.start.slice(0,7) === m || (e.end||'').slice(0,7) === m; }).length;
-
-  const heads = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(function(d){ return '<div class="cal-h">'+d+'</div>'; }).join('');
-  const grid = cells.map(function(iso){
-    const inM = iso.slice(0,7) === m;
-    const list = all.filter(function(e){ return evCovers(e, iso); });
-    const shown = list.slice(0,2).map(function(e){
-      return '<button type="button" class="cal-ev" data-act="viewEvent" data-id="'+e.id+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
-        '<i style="background:'+(EV_TONE[e.type||'Other'] || '#7C8A94')+'"></i><span>'+esc(evLabel(e))+'</span></button>';
-    }).join('');
-    const more = list.length > 2? '<span class="cal-more">+'+(list.length-2)+' more</span>' : '';
-    return '<div class="cal-c'+(inM? '' : ' out')+(iso === today? ' today' : '')+'" data-act="evDay" data-v="'+iso+'" title="Click to add an event on this day">'+
-      '<div class="cal-n">'+Number(iso.slice(8,10))+(iso === today? ' · today' : '')+'</div>'+shown+more+'</div>';
-  }).join('');
+  const liveNow = events().filter(evLive);
+  const inView = liveNow.filter(function(e){
+    for(let i=0;i<days.length;i++) if(evCovers(e, days[i])) return true;
+    return false;
+  }).length;
+  const scope = v === 'month'? 'touching '+title : 'in this '+(v === 'week'? 'week' : 'fortnight');
+  const heads = EV_DOW.slice(0, cols).map(function(d){ return '<div class="cal-h">'+d+'</div>'; }).join('');
+  const grid = days.map(function(iso){ return evCellHTML(iso, v); }).join('');
+  const gridCls = 'cal'+(v === 'month'? '' : v === 'week'? ' wk' : ' fn');
+  const gridStyle = cols === 5? ' style="grid-template-columns:repeat(5,minmax(0,1fr))"' : '';
 
   return ''+
-  '<div class="pg-head"><div><h1>Events</h1><p class="sub">'+liveNow.length+' to come · '+monthCount+' touching '+evMonthTitle(m)+' · shows, visits and travel, with the prep projects that make them happen</p></div>'+
+  '<div class="pg-head"><div><h1>Events</h1><p class="sub">'+liveNow.length+' to come · '+inView+' '+scope+' · shows, visits and travel, with the prep projects that make them happen</p></div>'+
     '<div class="pg-actions">'+
       '<div class="ev-search"><span class="mag">&#9906;</span>'+
         '<input class="inp" id="ev_search" data-role="evSearch" autocomplete="off" placeholder="Find an event — name, city, state, owner" value="">'+
         '<div class="ev-drop" id="ev_drop">'+evOptions('')+'</div>'+
       '</div>'+
-      '<button class="btn" data-act="evMonth" data-v="today">This month</button><button class="btn btn-p" data-act="newEvent">New event</button></div></div>'+
+      '<button class="btn" data-act="evMonth" data-v="today">Today</button><button class="btn btn-p" data-act="newEvent">New event</button></div></div>'+
 
-  '<div class="card"><div class="card-h"><h2>'+esc(evMonthTitle(m))+'</h2>'+
-    '<div style="display:flex;align-items:center;gap:6px">'+
-      '<button class="fbtn" data-act="evMonth" data-v="-1" title="Previous month" style="padding:0 9px">‹</button>'+
-      '<button class="fbtn" data-act="evMonth" data-v="1" title="Next month" style="padding:0 9px">›</button>'+
+  '<div class="card"><div class="card-h"><h2>'+esc(title)+'</h2>'+
+    '<div class="ev-tools">'+
+      '<div class="seg">'+EV_VIEWS.map(function(x){
+        return '<button class="fbtn'+(v === x[0]? ' on':'')+'" data-act="evViewMode" data-v="'+x[0]+'">'+x[1]+'</button>';
+      }).join('')+'</div>'+
+      '<button class="fbtn'+(state.evWork? ' on':'')+'" data-act="evWork" title="'+
+        (state.evWork? 'Monday to Friday — click for the full week' : 'Full week — click to hide the weekend')+'">'+
+        (state.evWork? 'Mon–Fri' : 'Mon–Sun')+'</button>'+
+      '<button class="fbtn" data-act="evMonth" data-v="-1" title="Previous" style="padding:0 9px">‹</button>'+
+      '<button class="fbtn" data-act="evMonth" data-v="1" title="Next" style="padding:0 9px">›</button>'+
     '</div></div>'+
-    '<div class="card-b tight"><div class="cal-wrap"><div class="cal">'+heads+grid+'</div></div></div>'+
+    '<div class="card-b tight"><div class="cal-wrap"><div class="'+gridCls+'"'+gridStyle+'>'+heads+grid+'</div></div></div>'+
   '</div>'+
 
   '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Next up</h2><span class="hint">'+
@@ -4519,13 +4644,26 @@ function onClick(e){
     return;
   }
   if(act==='stcEdit'){ state.stcEdit = !state.stcEdit; render(); return; }
-  if(act==='newEvent'){ state.evDay = todayISO(); modal('New event', formEvent({start: state.evDay})); return; }
+  if(act==='newEvent'){ state.evDay = evCursor(); modal('New event', formEvent({start: state.evDay})); return; }
   if(act==='viewEvent'){ evPreview(evById(el.dataset.id)); return; }
   if(act==='editEvent'){ const ev = evById(el.dataset.id); if(ev) modal(evLabel(ev), formEvent(ev)); return; }
   if(act==='evMonth'){
     const v = el.dataset.v;
-    state.evMonth = (v === 'today')? '' : evMonthStep(evMonthNow(), Number(v) || 0);
+    if(v === 'today'){ state.evAnchor = ''; state.evMonth = ''; }
+    else evStepBy(Number(v) || 0);
     render(); return;
+  }
+  if(act==='evViewMode'){
+    state.evView = el.dataset.v || 'month';
+    DB.settings.evView = state.evView;
+    save(); render(); return;
+  }
+  if(act==='evWork'){
+    state.evWork = !state.evWork;
+    DB.settings.evWork = state.evWork;
+    save(); render();
+    toast(state.evWork? 'Working week — Monday to Friday' : 'Full week — Monday to Sunday');
+    return;
   }
   if(act==='evDay'){
     state.evDay = el.dataset.v || todayISO();
@@ -8104,6 +8242,9 @@ window.addEventListener('hashchange', ()=>{ render(); window.scrollTo(0,0); });
   const had = load();
   /* compact board is the default, but a choice made on the board sticks */
   state.kbCompact = DB.settings.kbCompact !== false;
+  /* the calendar remembers which span you were looking at */
+  state.evView = DB.settings.evView || 'month';
+  state.evWork = DB.settings.evWork === true;
   if(!had){
     const s = buildSeed();
     DB.settings = Object.assign(DB.settings, s.settings, {sample:true});
