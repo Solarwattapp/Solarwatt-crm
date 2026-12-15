@@ -249,6 +249,7 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 @media(min-width:768px){.modal-back{align-items:center;padding:24px}}
 .modal{background:#fff;width:100%;max-width:620px;max-height:94vh;display:flex;flex-direction:column;border-radius:10px 10px 0 0;box-shadow:0 30px 70px -24px rgba(0,0,0,.45);overflow:hidden}
 @media(min-width:768px){.modal{border-radius:8px;max-height:88vh}}
+.modal.wide{max-width:880px}
 .m-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;border-bottom:1px solid var(--line2);flex:none}
 .m-head h2{font-size:15px}
 .m-body{padding:14px 15px;overflow-y:auto}
@@ -461,6 +462,10 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb-lane.l-mine{background:#DCEFEC;color:#0B5754}
 .kb-lane.l-team{background:#E6EDF9;color:#2F4E8C}
 .kb-lane.l-ext{background:#FAEEDA;color:#8A5A12}
+.kb-mv{display:flex;flex-direction:column;gap:1px;align-items:center}
+.kb-mvb{width:18px;height:11px;padding:0;border:1px solid var(--line2);background:#fff;color:var(--ink3);border-radius:3px;font-size:6.5px;line-height:9px;cursor:pointer;font-family:inherit}
+.kb-mvb:hover:not([disabled]){color:var(--teal);border-color:#9CC9C4}
+.kb-mvb[disabled]{opacity:.28;cursor:default}
 .kb-mini-lane{flex:0 0 auto;font-size:8.5px;font-weight:700;padding:0 3px;border-radius:6px;line-height:13px}
 .kb-mini-lane.l-mine{background:#DCEFEC;color:#0B5754}
 .kb-mini-lane.l-team{background:#E6EDF9;color:#2F4E8C}
@@ -1720,7 +1725,7 @@ function modal(title, bodyHTML, opts){
   const root = $('#modal-root');
   root.innerHTML =
     '<div class="modal-back" data-backdrop="1">'+
-      '<div class="modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
+      '<div class="modal'+(opts.wide? ' wide':'')+'" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
         '<div class="m-head"><h2>'+esc(title)+'</h2>'+
           '<button class="btn btn-g btn-ico" data-act="closeModal" aria-label="Close">'+
             '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.9"></path></svg>'+
@@ -4709,7 +4714,7 @@ function onClick(e){
     }
     save(); render(); return;
   }
-  if(act==='newKbCard'){ state.kbStepsFor = null; state.kbSteps = []; modal('New project', formKbCard(null, el.dataset.id || '')); return; }
+  if(act==='newKbCard'){ state.kbStepsFor = null; state.kbSteps = []; modal('New project', formKbCard(null, el.dataset.id || ''), {wide:true}); return; }
   if(act==='stcPick'){
     state.stcCap = Number(el.dataset.v)||0;
     render();
@@ -4793,7 +4798,7 @@ function onClick(e){
     const ev = evById(state.evId || '');
     if(!ev){ toast('Save the event first, then plan its prep'); return; }
     if(!confirm('Open the project form? Anything not saved on this event will be lost.')) return;
-    modal('Plan a project', formKbCard({title:'Prep — '+evLabel(ev), due: evShift(ev.start, -7), eventId: ev.id}, ''));
+    modal('Plan a project', formKbCard({title:'Prep — '+evLabel(ev), due: evShift(ev.start, -7), eventId: ev.id}, ''), {wide:true});
     return;
   }
   if(act==='delEvent'){
@@ -4837,7 +4842,7 @@ function onClick(e){
     toast(state.kbSort === 'board'? 'Back to your own board order' : 'Sorted by '+kbSortLabel().toLowerCase());
     return;
   }
-  if(act==='editKbCard'){ state.kbStepsFor = null; const kk = kbCardById(id); if(kk) modal('Project — '+kk.title, formKbCard(kk)); return; }
+  if(act==='editKbCard'){ state.kbStepsFor = null; const kk = kbCardById(id); if(kk) modal('Project — '+kk.title, formKbCard(kk), {wide:true}); return; }
   if(act==='delKbCard'){
     const kk = kbCardById(id); if(!kk) return;
     if(!confirm('Delete "'+kk.title+'"?\n\nThe card leaves the board.')) return;
@@ -4865,6 +4870,12 @@ function onClick(e){
     refreshKbSteps();
     return;
   }
+  if(act==='kbStepUp' || act==='kbStepDown'){
+    const i2 = Number(el.dataset.i);
+    if(!isNaN(i2)) kbStepMove(i2, i2 + (act==='kbStepUp'? -1 : 1));
+    return;
+  }
+  if(act==='kbStepSort'){ kbStepSort(); return; }
   if(act==='kbStepDel'){
     readKbSteps();
     const i = Number(el.dataset.i);
@@ -8032,6 +8043,37 @@ function kbStepMailText(st){
     '\n\nCould you confirm where it stands?\n\nThanks,\n';
   return {email:p.email, subject:subject, body:body, name:p.name};
 }
+/* the order you see is the order the project works through, so it has to be yours to set */
+function kbSortSteps(list){
+  return list.map(function(x, i){ return {x:x, i:i}; }).sort(function(a, b){
+    const ad = String(a.x.due || ''), bd = String(b.x.due || '');
+    if(!ad && !bd) return a.i - b.i;
+    if(!ad) return 1;
+    if(!bd) return -1;
+    if(ad !== bd) return ad < bd ? -1 : 1;
+    return a.i - b.i;
+  }).map(function(o){ return o.x; });
+}
+function kbMoveStep(list, from, to){
+  const out = list.slice();
+  if(from < 0 || from >= out.length) return out;
+  const t = Math.max(0, Math.min(out.length - 1, to));
+  if(t === from) return out;
+  const x = out.splice(from, 1)[0];
+  out.splice(t, 0, x);
+  return out;
+}
+function kbStepSort(){
+  readKbSteps();
+  state.kbSteps = kbSortSteps(state.kbSteps);
+  refreshKbSteps();
+  toast('Steps sorted by due date');
+}
+function kbStepMove(from, to){
+  readKbSteps();
+  state.kbSteps = kbMoveStep(state.kbSteps, from, to);
+  refreshKbSteps();
+}
 function kbStepsTable(){
   const rows = state.kbSteps.map(function(st, i){
     return '<tr data-i="'+i+'">'+
@@ -8039,6 +8081,10 @@ function kbStepsTable(){
       '<td><input class="inp" data-f="title" value="'+esc(st.title||'')+'" placeholder="What has to happen"></td>'+
       '<td style="width:27%"><div class="kb-own"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who">'+kbMailIcon(st.owner)+'</div></td>'+
       '<td style="width:22%"><input class="inp" type="date" data-f="due" value="'+esc(st.due||'')+'"></td>'+
+      '<td style="width:30px"><span class="kb-mv">'+
+        '<button type="button" class="kb-mvb" data-act="kbStepUp" data-i="'+i+'" title="Move this step up"'+(i? '':' disabled')+'>&#9650;</button>'+
+        '<button type="button" class="kb-mvb" data-act="kbStepDown" data-i="'+i+'" title="Move this step down"'+(i < state.kbSteps.length-1? '':' disabled')+'>&#9660;</button>'+
+      '</span></td>'+
       '<td style="width:22px"><button type="button" class="bstar" data-act="kbStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">×</button></td>'+
     '</tr>';
   }).join('');
@@ -8051,12 +8097,16 @@ function kbStepsTable(){
   }).join('');
   return '<datalist id="kb_team">'+team+'</datalist>'+
     '<div style="max-height:250px;overflow:auto;border:1px solid var(--line2);border-radius:4px">'+
-    '<table class="tbl" id="kb_steps" style="table-layout:fixed"><colgroup><col style="width:26px"><col><col style="width:27%"><col style="width:21%"><col style="width:22px"></colgroup>'+
-    '<thead><tr><th></th><th>Step</th><th>Owner</th><th>Due</th><th></th></tr></thead>'+
-    '<tbody>'+(rows || '<tr><td colspan="5"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">No steps yet — add the first one.</div></td></tr>')+'</tbody></table>'+
+    '<table class="tbl" id="kb_steps" style="table-layout:fixed"><colgroup><col style="width:26px"><col><col style="width:23%"><col style="width:17%"><col style="width:30px"><col style="width:22px"></colgroup>'+
+    '<thead><tr><th></th><th>Step</th><th>Owner</th><th>Due</th><th></th><th></th></tr></thead>'+
+    '<tbody>'+(rows || '<tr><td colspan="6"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">No steps yet — add the first one.</div></td></tr>')+'</tbody></table>'+
     '</div>'+
-    '<button type="button" class="btn btn-sm" data-act="kbStepAdd" style="margin-top:8px">+ Add step</button>'+
-    '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Tick a step and the next open one becomes the step holding the project. The owner field suggests this company\'s contacts and your team — the envelope emails them a follow-up.</div>';
+    '<div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap">'+
+      '<button type="button" class="btn btn-sm" data-act="kbStepAdd">+ Add step</button>'+
+      '<button type="button" class="btn btn-sm" data-act="kbStepSort" title="Order the steps by their due date, undated ones last">Sort by due date</button>'+
+      '<span style="font-size:11px;color:var(--ink3);margin-left:auto">&#9650;&#9660; puts them in your own order</span>'+
+    '</div>'+
+    '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Tick a step done and the first open one in this list becomes the step holding the project \u2014 so the order here is the order you work through them. The owner field suggests this company\'s contacts and your team \u2014 the envelope emails them a follow-up.</div>';
 }
 function refreshKbSteps(){
   const box = document.getElementById('kb_stepsWrap');
