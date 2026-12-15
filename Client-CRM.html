@@ -455,6 +455,13 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .tk-today{padding:6px 6px 4px;flex:1}
 .tk-grp{font-size:9.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink3);padding:9px 6px 4px;font-weight:600}
 .tk-row{display:flex;align-items:center;gap:7px;padding:5px 6px;border-radius:4px}
+.tk-ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.tk-ctl .sel{max-width:190px}
+.tk-urg{flex:0 0 26px;width:26px;text-align:center;font-weight:800;font-size:12.5px;letter-spacing:.4px;line-height:1}
+.tk-urg i{font-style:normal}
+.tk-urg.u1{color:#1E7A4C}
+.tk-urg.u2{color:#B8720E}
+.tk-urg.u3{color:#B3261E}
 .tk-row.big{padding:9px 8px;border-bottom:1px solid #EFF4F3}
 .tk-row.big:last-child{border-bottom:0}
 .tk-row:hover{background:#F4F9F8}
@@ -5295,6 +5302,10 @@ function onClick(e){
     state.tkLane = el.dataset.v || 'mine';
     render(); return;
   }
+  if(act==='tkCtlReset'){
+    state.tkUrg = 'all'; state.tkSort = 'due';
+    render(); return;
+  }
   if(act==='tkSun'){
     const tk2 = tkByKey(el.dataset.k);
     if(tk2){ tkFocus(tk2.key, !tk2.focus); render(); toast(tk2.focus? 'Back in possible tasks' : 'Planned for today'); }
@@ -6751,6 +6762,8 @@ function onChange(e){
   if(role==='dbNearClient'){ state.dbNearClient = e.target.value || ''; if(state.dbNearClient) state.dbArea = ''; render(); return; }
   if(role==='dbState'){ state.dbState = e.target.value || 'all'; render(); return; }
   if(role==='dbStars'){ state.dbStars = e.target.value || 'any'; render(); return; }
+  if(role==='tkUrg'){ state.tkUrg = e.target.value || 'all'; render(); return; }
+  if(role==='tkSort'){ state.tkSort = e.target.value || 'due'; render(); return; }
   if(role==='actInternal'){ state.actInternal = !!e.target.checked; actRepaintPeople(); return; }
   if(role==='calFeedFile'){
     const fl = e.target.files && e.target.files[0];
@@ -9326,9 +9339,27 @@ function viewKanban(){
   '<div class="kb'+(state.kbCompact? ' compact':'')+'">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
 }
 /* ---------- TASKS: everything that could be done on the left, today on the right ---------- */
-const TK_PRIOS = ['High','Normal','Low'];
+const TK_PRIOS = ['Normal','High','Urgent'];
 const KB_PRIOS = TK_PRIOS;
-function tkPrioRank(p){ return p === 'High'? 0 : p === 'Low'? 2 : 1; }
+/* urgency is read off the priority: one mark normal, two high, three urgent */
+function tkUrg(x){
+  const p = String((x && x.prio) || 'Normal');
+  return p === 'Urgent'? 'Urgent' : (p === 'High'? 'High' : 'Normal');
+}
+function tkUrgRank(p){ return p === 'Urgent'? 0 : (p === 'High'? 1 : 2); }
+function tkUrgMarks(x){
+  const p = tkUrg(x);
+  const n = p === 'Urgent'? 3 : (p === 'High'? 2 : 1);
+  return '<span class="tk-urg u'+n+'" title="'+p+' priority"><i>'+Array(n+1).join('!')+'</i></span>';
+}
+function tkUrgPass(x){
+  const f = state.tkUrg || 'all';
+  if(f === '3') return tkUrg(x) === 'Urgent';
+  if(f === '2') return tkUrgRank(tkUrg(x)) <= 1;
+  if(f === '1') return tkUrg(x) === 'Normal';
+  return true;
+}
+function tkPrioRank(p){ return tkUrgRank(p); }
 function tkTasks(){ if(!Array.isArray(DB.tasks)) DB.tasks = []; return DB.tasks; }
 function tkFocusMap(){
   if(!DB.stepFocus || typeof DB.stepFocus !== 'object' || Array.isArray(DB.stepFocus)) DB.stepFocus = {};
@@ -9386,6 +9417,10 @@ function tkByKey(key){
   return null;
 }
 function tkSort(a, b){
+  if(state.tkSort === 'urg'){
+    const ua = tkUrgRank(tkUrg(a)), ub = tkUrgRank(tkUrg(b));
+    if(ua !== ub) return ua - ub;
+  }
   const da = a.due || '9999-99-99', db = b.due || '9999-99-99';
   if(da !== db) return da < db? -1 : 1;
   const pa = tkPrioRank(a.prio), pb = tkPrioRank(b.prio);
@@ -9488,12 +9523,12 @@ function tkRow(x, side){
   else if(!x.due) meta.push('no date');
   else if(x.due === today) meta.push('due today');
   else meta.push(late? 'due '+fmtShort(x.due)+' · late' : 'due '+fmtShort(x.due));
-  if(x.prio === 'High' && !x.done) meta.push('high');
   if(x.src === 'step' && x.owner) meta.push(x.owner);
   const act = x.src === 'step'? 'editKbCard' : (x.src === 'point'? 'editActivity' : 'tkOpen');
   const oid = x.src === 'step'? x.cardId : (x.src === 'point'? x.actId : x.id);
   return '<div class="tk-row'+(x.done? ' done':'')+(late && !x.done? ' late':'')+(side === 'today'? ' big':'')+'">'+
     '<button type="button" class="tk-chk'+(x.done? ' on':'')+'" data-act="tkDone" data-k="'+esc(x.key)+'" title="'+(x.done? 'Mark not done':'Mark done')+'">'+(x.done? '&#10003;':'')+'</button>'+
+    tkUrgMarks(x)+
     '<button type="button" class="tk-body" data-act="'+act+'" data-id="'+esc(oid)+'" title="'+(x.src === 'step'? 'Open the project this step belongs to' : (x.src === 'point'? 'Open the logged activity this point came from':'Edit this task'))+'">'+
       '<b>'+esc(x.title)+'</b><span class="meta">'+esc(meta.join(' \u00b7 '))+'</span></button>'+
     (side === 'left'
@@ -9508,6 +9543,7 @@ function tkLeftHTML(){
   if(q) list = list.filter(function(x){
     return (x.title+' '+x.note+' '+x.cardTitle+' '+(x.cid && byId.c(x.cid)? byId.c(x.cid).company : '')).toLowerCase().indexOf(q) > -1;
   });
+  list = list.filter(tkUrgPass);
   if(!list.length) return '<div class="tk-empty">'+ (q? 'Nothing matches that filter.'
     : lane === 'later'? 'No later steps \u2014 every project is on its last one.'
     : lane === 'mine'? 'Nothing on you right now.'
@@ -9535,9 +9571,9 @@ function formTask(t){
     '<div class="field"><label for="tk_ti">Task</label><input class="inp" id="tk_ti" name="title" required value="'+esc(t.title||'')+'" placeholder="e.g. Send H3 datasheet to Sam"></div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="tk_du">Due <span class="opt">optional</span></label><input class="inp" id="tk_du" name="due" type="date" value="'+esc(t.due||'')+'"></div>'+
-      '<div class="field"><label for="tk_pr">Priority</label><select class="inp" id="tk_pr" name="prio">'+TK_PRIOS.map(function(p){
-        return '<option value="'+p+'"'+((t.prio||'Normal') === p? ' selected':'')+'>'+p+'</option>';
-      }).join('')+'</select></div>'+
+      '<div class="field"><label for="tk_pr">Urgency</label><select class="inp" id="tk_pr" name="prio">'+TK_PRIOS.map(function(p){
+        return '<option value="'+p+'"'+((t.prio||'Normal') === p? ' selected':'')+'>'+p+(p==='Normal'? '  !':(p==='High'? '  !!':'  !!!'))+'</option>';
+      }).join('')+'</select><div style="font-size:11px;color:var(--ink3);margin-top:3px">Shows as <b style="color:#1E7A4C">!</b> normal, <b style="color:#B8720E">!!</b> high, <b style="color:#B3261E">!!!</b> urgent</div></div>'+
     '</div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="tk_ow">Who <span class="opt">optional</span></label><input class="inp" id="tk_ow" name="owner" list="tk_team" value="'+esc(t.owner||'')+'" placeholder="You, a colleague, or a name"></div>'+
@@ -9555,14 +9591,27 @@ function formTask(t){
 }
 function viewTasks(){
   const today = todayISO();
-  const tod = tkToday(), done = tkDoneToday();
+  const tod = tkToday().filter(tkUrgPass), done = tkDoneToday();
   const open = tkAll().filter(function(x){ return !x.done; }).length;
+  const urgent = tkAll().filter(function(x){ return !x.done && tkUrg(x) === 'Urgent'; }).length;
   const total = tod.length + done.length;
   const pct = total? Math.round(done.length / total * 100) : 0;
   const long = todayD().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   return ''+
   '<div class="pg-head"><div><h1>Tasks</h1><p class="sub">'+tod.length+' planned for today \u00b7 '+open+' open \u00b7 '+tkLaneCount('mine')+' on you, '+tkLaneCount('team')+' with the team, '+tkLaneCount('ext')+' outside \u00b7 '+done.length+' done today</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newTask">New task</button><a class="btn" href="#/kanban">Kanban</a></div></div>'+
+  '<div class="tk-ctl">'+
+    '<select class="sel" data-role="tkUrg" aria-label="Urgency">'+
+      [['all','Any urgency'],['3','!!! urgent'],['2','!! high and up'],['1','! normal']].map(function(x){
+        return '<option value="'+x[0]+'"'+((state.tkUrg||'all')===x[0]?' selected':'')+'>'+x[1]+'</option>';
+      }).join('')+'</select>'+
+    '<select class="sel" data-role="tkSort" aria-label="Order">'+
+      [['due','Due date first'],['urg','Urgency first']].map(function(x){
+        return '<option value="'+x[0]+'"'+((state.tkSort||'due')===x[0]?' selected':'')+'>'+x[1]+'</option>';
+      }).join('')+'</select>'+
+    ((state.tkUrg||'all')!=='all' || state.tkSort==='urg'? '<button class="btn btn-sm btn-g" data-act="tkCtlReset">Clear</button>':'')+
+    '<span class="n" style="margin-left:auto">'+(urgent? urgent+' urgent' : 'nothing urgent')+'</span>'+
+  '</div>'+
   '<div class="tk-shell">'+
     '<div class="tk-pane">'+
       '<div class="tk-h"><b>Waiting on</b><span class="n" style="margin-left:auto">click \u2600 to plan it</span></div>'+
