@@ -449,15 +449,15 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .ev-opt .m{color:var(--ink3);font-size:10.5px;margin-left:auto;padding-left:8px;flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ev-none{padding:8px 8px;font-size:11.5px;color:var(--ink3)}
 .ev-more{padding:9px 13px;border-top:1px solid var(--line2)}
-.ev-date.w{width:auto;min-width:86px;padding:3px 7px}
-.ev-date.w b{font-size:11.5px;white-space:nowrap;letter-spacing:-.01em}
+.ev-date.w{flex:0 0 auto;width:auto;min-width:44px;max-width:100%;padding:3px 6px}
+.ev-date.w b{font-size:11px;white-space:nowrap;letter-spacing:-.01em}
 .field label.ev-ad{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:12.4px;color:var(--ink2);cursor:pointer;font-weight:500}
 .field label.ev-ad input{width:15px;height:15px;margin:0;accent-color:var(--teal);flex:none}
 .ev-row .meta{font-size:11.5px;color:var(--ink3);display:block;overflow:hidden;text-overflow:ellipsis}
 .ev-row{display:flex;align-items:center;gap:11px;padding:9px 13px;border-bottom:1px solid var(--line2);cursor:pointer}
 .ev-row:last-child{border-bottom:0}
 .ev-row:hover{background:#F7FAF9}
-.ev-date-c{width:88px;flex:0 0 88px;display:flex}
+.ev-date-c{width:100px;flex:0 0 100px;display:flex}
 .ev-date{width:44px;flex:0 0 44px;text-align:center;border:1px solid var(--line2);border-radius:var(--rs);padding:3px 0;line-height:1.15}
 .ev-date b{display:block;font-size:15px;font-family:var(--d)}
 .ev-date span{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3)}
@@ -681,6 +681,7 @@ function hydrate(p){
     if(!e.start) e.start = todayISO();
     if(!e.status) e.status = 'Planned';
     e.allday = !!e.allday;
+    e.state = evStateCode(e.state);
     return e;
   });
   const kbBack = kbLoad(p.kanban);
@@ -2846,6 +2847,21 @@ const EV_STATUS = ['Planned','Confirmed','Attending','Done','Cancelled'];
 const EV_LIVE = ['Planned','Confirmed','Attending'];
 const EV_TONE = {'Trade show':'#0B5754','Roadshow':'#25547C','Customer meeting':'#215F45','Site visit':'#9A6714','Training':'#5B4B8A','Webinar':'#25547C','Internal':'#7C8A94','Other':'#7C8A94'};
 const EV_SOON = 14;
+const EV_STATES = [
+  ['ACT','Australian Capital Territory'],
+  ['NSW','New South Wales'],
+  ['NT','Northern Territory'],
+  ['QLD','Queensland'],
+  ['SA','South Australia'],
+  ['TAS','Tasmania'],
+  ['VIC','Victoria'],
+  ['WA','Western Australia']
+];
+function evStateCode(v){
+  const k = String(v||'').toUpperCase().trim();
+  for(let i=0;i<EV_STATES.length;i++){ if(EV_STATES[i][0] === k) return k; }
+  return '';
+}
 const EV_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 function events(){
@@ -2874,7 +2890,7 @@ function evWhenText(e){
   return (e.end && e.end > e.start)? a+' → '+fmtDate(e.end) : a;
 }
 function evPlaceText(e){
-  return [e.place, e.city].filter(function(x){ return x && String(x).trim(); }).join(' · ');
+  return [e.place, e.city, evStateCode(e.state)].filter(function(x){ return x && String(x).trim(); }).join(' · ');
 }
 /* the end picker should open on the month you just chose, so it follows the start date */
 function evEndSuggest(start, end, prev){
@@ -2930,7 +2946,7 @@ function evMatches(q){
   return evSearchPool().filter(function(e){
     if(!q) return true;
     const co = e.cid? byId.c(e.cid) : null;
-    const hay = [evLabel(e), e.type, e.status, e.city, e.place, e.booth, e.owner, co? co.company : '', String(e.start||'').slice(0,4)].join(' ').toLowerCase();
+    const hay = [evLabel(e), e.type, e.status, e.state, e.city, e.place, e.booth, e.owner, co? co.company : '', String(e.start||'').slice(0,4)].join(' ').toLowerCase();
     return hay.indexOf(q) > -1;
   }).slice(0, 40);
 }
@@ -2979,7 +2995,8 @@ function evRow(e){
   const dt = evDaysTo(e);
   const when = dt === 0? 'today' : dt === 1? 'tomorrow' : dt > 1? 'in '+dt+' days' : 'running now';
   const clock = e.allday? 'All day' : evTime(e);
-  const meta = [e.type || '', evPlaceText(e), clock, e.owner || ''].filter(Boolean).join(' · ');
+  const where = [e.city, evStateCode(e.state)].filter(Boolean).join(' ');
+  const meta = [e.type || '', where, clock, e.owner || ''].filter(Boolean).join(' · ');
   const n = evLinkedCards(e.id).length;
   return '<div class="ev-row" data-act="editEvent" data-id="'+e.id+'">'+
     '<div class="ev-date-c">'+evDateTile(e)+'</div>'+
@@ -3014,7 +3031,7 @@ function viewEvents(){
   '<div class="pg-head"><div><h1>Events</h1><p class="sub">'+liveNow.length+' to come · '+monthCount+' touching '+evMonthTitle(m)+' · shows, visits and travel, with the prep projects that make them happen</p></div>'+
     '<div class="pg-actions">'+
       '<div class="ev-search"><span class="mag">&#9906;</span>'+
-        '<input class="inp" id="ev_search" data-role="evSearch" autocomplete="off" placeholder="Find an event — name, city, owner" value="">'+
+        '<input class="inp" id="ev_search" data-role="evSearch" autocomplete="off" placeholder="Find an event — name, city, state, owner" value="">'+
         '<div class="ev-drop" id="ev_drop">'+evOptions('')+'</div>'+
       '</div>'+
       '<button class="btn" data-act="evMonth" data-v="today">This month</button><button class="btn btn-p" data-act="newEvent">New event</button></div></div>'+
@@ -3113,9 +3130,13 @@ function formEvent(ev){
       '<div class="field"><label for="ev_t1">From</label><input class="inp" id="ev_t1" name="t1" type="time" value="'+esc(ev.t1||'')+'"></div>'+
       '<div class="field"><label for="ev_t2">To</label><input class="inp" id="ev_t2" name="t2" type="time" value="'+esc(ev.t2||'')+'"></div>'+
     '</div>'+
+    '<div class="field"><label for="ev_lo">Venue</label><input class="inp" id="ev_lo" name="place" value="'+esc(ev.place||'')+'" placeholder="e.g. ICC Sydney, Hall 4"></div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="ev_lo">Venue</label><input class="inp" id="ev_lo" name="place" value="'+esc(ev.place||'')+'" placeholder="e.g. ICC Sydney, Hall 4"></div>'+
-      '<div class="field"><label for="ev_ci">City</label><input class="inp" id="ev_ci" name="city" value="'+esc(ev.city||'')+'" placeholder="Sydney"></div>'+
+      '<div class="field"><label for="ev_ci">City / town</label><input class="inp" id="ev_ci" name="city" value="'+esc(ev.city||'')+'" placeholder="Sydney"></div>'+
+      '<div class="field"><label for="ev_stt">State</label><select class="inp" id="ev_stt" name="state">'+
+        '<option value="">— none —</option>'+
+        EV_STATES.map(function(x){ return '<option value="'+x[0]+'"'+((evStateCode(ev.state)===x[0])? ' selected':'')+'>'+x[0]+' · '+x[1]+'</option>'; }).join('')+
+      '</select></div>'+
     '</div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="ev_bo">Stand / booth <span class="opt">optional</span></label><input class="inp" id="ev_bo" name="booth" value="'+esc(ev.booth||'')+'" placeholder="B12"></div>'+
@@ -5270,6 +5291,7 @@ function onSubmit(e){
     e.t2 = e.allday? '' : (v.t2 || '');
     e.place = String(v.place||'').trim();
     e.city = String(v.city||'').trim();
+    e.state = evStateCode(v.state);
     e.booth = String(v.booth||'').trim();
     e.cid = v.cid || '';
     e.owner = String(v.owner||'').trim();
