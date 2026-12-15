@@ -1525,7 +1525,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, kbdSteps:[], stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, kbdSteps:[], actPoints:[], actPointsFor:null, actToKb:false, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -2691,6 +2691,7 @@ function viewActivity(cid){
       return '<div class="tl-item '+outcomeClass(a.outcome)+'" style="margin-left:13px;padding-right:13px">'+
         '<div class="tl-body"><b><a href="#/client/'+a.cid+'">'+esc(c?c.company:'Unknown')+'</a>'+who+'</b>'+
         '<div class="tl-meta"><span>'+esc(a.type)+'</span><span>· '+fmtDate(a.date)+'</span>'+(a.event?'<span>· '+esc(a.event)+'</span>':'')+(a.mins?'<span>· '+esc(a.mins)+' min</span>':'')+(a.outcome?'<span>· '+esc(a.outcome)+'</span>':'')+
+          (openPoints(a)? '<span style="color:var(--teal);font-weight:600">· '+openPoints(a)+' action point'+(openPoints(a)>1?'s':'')+'</span>':'')+(a.kbId?'<span>· project</span>':'')+
           '<button class="btn btn-g btn-sm" data-act="editActivity" data-id="'+a.id+'" style="margin-left:auto">Edit</button></div>'+
         '<div class="tl-sum">'+esc(a.summary||'')+'</div>'+
         (a.next? '<div class="tl-next"><span class="nx">Next:</span><span>'+esc(a.next)+(a.nextDate?' · '+fmtShort(a.nextDate):'')+'</span></div>':'')+
@@ -4185,8 +4186,83 @@ function contactPicker(cid, selIds){
       '<span class="dp-t">'+esc(p.name)+(p.primary?' <span class="badge b-teal">Primary</span>':'')+'</span>'+
       '<span class="dp-s">'+esc(p.role||'')+'</span></label>').join('')+'</div>';
 }
+/* one logged call becomes a real project: its action points are the steps */
+function activityToKb(a){
+  if(!a){ return null; }
+  const cols = kbCols();
+  const col = cols[0]? cols[0].id : '';
+  if(!col){ toast('Add a column to the board first'); return null; }
+  const co = a.cid? byId.c(a.cid) : null;
+  const pts = (Array.isArray(a.points)? a.points : []).filter(function(p){ return String(p.text||'').trim(); });
+  const steps = pts.map(function(p){
+    return {id: uid('ks'), title: String(p.text).replace(/\s+/g,' ').trim(), owner:'', due:String(p.due||''), done:!!p.done, doneAt:String(p.doneAt||'')};
+  });
+  if(!steps.length && String(a.next||'').trim()){
+    steps.push({id: uid('ks'), title: String(a.next).trim(), owner:'', due:String(a.nextDate||''), done:false, doneAt:''});
+  }
+  const line = String(a.summary||'').split('\n')[0].replace(/\s+/g,' ').trim();
+  const card = {id: uid('kb'), created: todayISO(), pos: 0,
+    title: co? (co.company+' — follow-up') : (line.slice(0,70) || 'Activity follow-up'),
+    note: (co? co.company+'\n' : '') + String(a.summary||''), cid: a.cid||'',
+    due:'', priority:'Normal', color:'', eventId:'', col: col, steps: steps};
+  card.pos = kbNextPos(col, card.id);
+  kbCards().push(card);
+  a.kbId = card.id;
+  save();
+  go('#/kanban');
+  render();
+  toast('Project created — open a step to give it an owner');
+  modal('Project — '+card.title, formKbCard(card), {wide:true});
+  return card;
+}
+function actPointsTable(){
+  const rows = state.actPoints.map(function(p, i){
+    return '<tr data-i="'+i+'">'+
+      '<td><input class="inp" data-f="text" value="'+esc(p.text||'')+'" placeholder="What you need to do"></td>'+
+      '<td style="width:134px"><input class="inp" type="date" data-f="due" value="'+esc(p.due||'')+'"></td>'+
+      '<td style="width:22px"><button type="button" class="bstar" data-act="actPointDel" data-i="'+i+'" title="Remove this point" style="color:#B4453C">&times;</button></td>'+
+    '</tr>';
+  }).join('');
+  return '<div style="max-height:196px;overflow:auto;border:1px solid var(--line2);border-radius:4px">'+
+    '<table class="tbl" id="ap_points" style="table-layout:fixed"><colgroup><col><col style="width:134px"><col style="width:22px"></colgroup>'+
+    '<thead><tr><th>Action point</th><th>Due</th><th></th></tr></thead>'+
+    '<tbody>'+(rows || '<tr><td colspan="3"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">None yet — add one for each thing you have to do.</div></td></tr>')+'</tbody></table></div>'+
+    '<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">'+
+      '<button type="button" class="btn btn-sm" data-act="actPointAdd">+ Add action point</button>'+
+      '<span style="font-size:11px;color:var(--ink3)">Every point lands in Tasks with its due date</span>'+
+    '</div>';
+}
+function refreshActPoints(){
+  const box = document.getElementById('ap_wrap');
+  if(box) box.innerHTML = actPointsTable();
+}
+function readActPoints(){
+  const box = document.getElementById('ap_points');
+  if(!box || !box.querySelectorAll) return state.actPoints;
+  const rows = box.querySelectorAll('tbody tr[data-i]');
+  if(!rows || !rows.length) return state.actPoints;
+  const out = [];
+  for(let i=0;i<rows.length;i++){
+    const r = rows[i];
+    const g = function(f){
+      const el = r.querySelector('[data-f="'+f+'"]');
+      return el ? String(el.value == null? '' : el.value) : '';
+    };
+    const old = state.actPoints[Number(r.dataset.i)] || {};
+    out.push({id: old.id || '', text: g('text'), due: g('due'), done: !!old.done, doneAt: old.doneAt || ''});
+  }
+  state.actPoints = out;
+  return out;
+}
 function formActivity(cid, a, lock){
   a = a || {};
+  const apKey = a.id || 'new';
+  if(state.actPointsFor !== apKey){
+    state.actPoints = (Array.isArray(a.points)? a.points : []).filter(function(p){ return p && typeof p === 'object'; }).map(function(p){
+      return {id:String(p.id||''), text:String(p.text||''), due:String(p.due||''), done:!!p.done, doneAt:String(p.doneAt||'')};
+    });
+    state.actPointsFor = apKey;
+  }
   const cidv = cid || a.cid || '';
   const locked = !!lock && !!cidv;
   const lc = locked ? byId.c(cidv) : null;
@@ -4228,10 +4304,13 @@ function formActivity(cid, a, lock){
       '<div class="field"><label for="ql_nd">Follow-up date</label><input class="inp" id="ql_nd" type="date" name="nextDate" value="'+esc(a.nextDate||'')+'"></div>'+
     '</div>'+
     '<div class="field"><label for="ql_sum">What was discussed</label><textarea class="inp" id="ql_sum" name="summary" required placeholder="Two lines: what they said, and what it means for the deal.">'+esc(a.summary||'')+'</textarea></div>'+
-    '<div class="field"><label for="ql_next">Next step</label><input class="inp" id="ql_next" name="next" placeholder="Send revised quote" value="'+esc(a.next||'')+'"></div>'+
+    '<div class="field"><label for="ql_next">Next step <span class="opt">one line</span></label><input class="inp" id="ql_next" name="next" placeholder="Send revised quote" value="'+esc(a.next||'')+'"></div>'+
+    '<div class="field"><label>Action points <span class="opt">what you owe them, and by when</span></label>'+
+      '<div id="ap_wrap">'+actPointsTable()+'</div></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (a.id? '<button type="button" class="btn btn-d" data-act="delRecord" data-kind="activity" data-id="'+a.id+'" style="margin-right:auto">Delete</button>':'')+
       '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="button" class="btn" data-act="actToKb" title="Save this activity and start a Kanban project from its action points">Create Kanban project</button>'+
       '<button type="submit" class="btn btn-p">'+(a.id?'Save changes':'Save activity')+'</button>'+
     '</div>'+
   '</form>';
@@ -4873,6 +4952,27 @@ function onClick(e){
     closeModal(); save(); render(); toast('Column deleted');
     return;
   }
+  if(act==='actPointAdd'){
+    readActPoints();
+    state.actPoints.push({id:'', text:'', due:'', done:false, doneAt:''});
+    refreshActPoints();
+    return;
+  }
+  if(act==='actPointDel'){
+    readActPoints();
+    const pi = Number(el.dataset.i);
+    if(!isNaN(pi)) state.actPoints.splice(pi, 1);
+    refreshActPoints();
+    return;
+  }
+  if(act==='actToKb'){
+    state.actToKb = true;
+    const f0 = el.closest? el.closest('form[data-form]') : null;
+    if(f0 && f0.requestSubmit) f0.requestSubmit();
+    else if(f0 && f0.dispatchEvent) f0.dispatchEvent(new Event('submit', {cancelable:true, bubbles:true}));
+    else toast('Save the activity first');
+    return;
+  }
   if(act==='kbDrafts'){ modal('Draft projects', kbDraftsHTML(), {wide:true}); return; }
   if(act==='kbDraftNew'){ modal('New draft', formKbDraft(null)); return; }
   if(act==='kbDraftEdit'){
@@ -5244,6 +5344,7 @@ function onClick(e){
     }
     case 'quicklog': {
       const cid = el.dataset.cid || '';
+      state.actPointsFor = null;
       modal('Log activity', formActivity(cid, null, !!cid));
       bindQuickLog();
       break;
@@ -5342,7 +5443,7 @@ function onClick(e){
     }
     case 'newReminder': modal('Add reminder', formReminder(el.dataset.cid, null)); break;
     case 'editReminder': { const rr = byId.r(id); if(rr) modal('Edit reminder', formReminder(rr.cid, rr)); break; }
-    case 'editActivity': { const a=byId.a(id); if(a){ modal('Edit activity', formActivity(a.cid, a, false)); bindQuickLog(); } break; }
+    case 'editActivity': { const a=byId.a(id); if(a){ state.actPointsFor = null; modal('Edit activity', formActivity(a.cid, a, false)); bindQuickLog(); } break; }
     case 'remDone': { const r=byId.r(id); if(r){ r.done=true; save(); render(); toast('Follow-up closed'); } break; }
     case 'remSnooze': {
       const r=byId.r(id);
@@ -5437,6 +5538,11 @@ function onSubmit(e){
     a.type = v.type||'Call'; a.event = (v.type==='Event') ? (v.event||'').trim() : '';
     a.mins = Number(v.mins)||0; a.outcome = v.outcome||'';
     a.summary = summary; a.next = (v.next||'').trim(); a.nextDate = v.nextDate||'';
+    /* action points belong to the activity — Tasks reads them from here */
+    readActPoints();
+    a.points = state.actPoints.filter(function(p){ return String(p.text||'').trim(); }).map(function(p){
+      return {id: p.id || uid('ap'), text: String(p.text).replace(/\s+/g,' ').trim(), due: String(p.due||''), done: !!p.done, doneAt: p.doneAt || ''};
+    });
     if(a.nextDate && a.next){
       const exists = DB.reminders.find(r=>r.cid===a.cid && !r.done && r.note===a.next);
       if(!exists) DB.reminders.push({id:uid('r'),cid:a.cid,pid:a.pid,due:a.nextDate,note:a.next,priority:'Normal',done:false});
@@ -5444,7 +5550,10 @@ function onSubmit(e){
     DB.settings.lastType = a.type; DB.settings.lastMins = a.mins;
     DB.activities.sort((x,y)=> x.date<y.date?1:-1);
     save(); clearDraft(); closeModal(); render();
-    toast(editing? 'Activity updated' : 'Logged');
+    toast(editing? 'Activity updated' : 'Logged'+(a.points.length? ' · '+a.points.length+' action point'+(a.points.length===1? '':'s') : ''));
+    const wantKb = !!state.actToKb;
+    state.actToKb = false;
+    if(wantKb) activityToKb(a);
     return;
   }
 
@@ -7833,7 +7942,26 @@ function tkFromSteps(){
   });
   return out;
 }
-function tkAll(){ return tkFromTasks().concat(tkFromSteps()); }
+/* an action point on a logged activity is a task too */
+function openPoints(a){
+  return (Array.isArray(a && a.points)? a.points : []).filter(function(p){ return !p.done && String(p.text||'').trim(); }).length;
+}
+function tkFromPoints(){
+  const out = [];
+  (Array.isArray(DB.activities)? DB.activities : []).forEach(function(a){
+    (Array.isArray(a.points)? a.points : []).forEach(function(p, i){
+      const text = String(p.text||'').trim();
+      if(!text) return;
+      out.push({key:'p:'+a.id+':'+(p.id || i), src:'point', id:String(p.id || ''), actId:String(a.id),
+        title:text, note:'', due:String(p.due||''), prio:'Normal',
+        done:!!p.done, doneAt:String(p.doneAt||''), focus:'',
+        cid:String(a.cid||''), owner:'', cardId:'', cardTitle:'',
+        actTitle:String(a.summary||'').replace(/\s+/g,' ').slice(0,70), actDate:String(a.date||'')});
+    });
+  });
+  return out;
+}
+function tkAll(){ return tkFromTasks().concat(tkFromSteps()).concat(tkFromPoints()); }
 function tkByKey(key){
   const a = tkAll();
   for(let i=0;i<a.length;i++) if(a[i].key === key) return a[i];
@@ -7868,7 +7996,13 @@ function tkFocus(key, on){
 function tkSetDone(key, done){
   const x = tkByKey(key);
   if(!x) return false;
-  if(x.src === 'step'){
+  if(x.src === 'point'){
+    const a = DB.activities.filter(function(y){ return y.id === x.actId; })[0];
+    const p = a && (a.points||[]).filter(function(z){ return String(z.id||'') === String(x.id); })[0];
+    if(!p) return false;
+    p.done = !!done;
+    p.doneAt = done? todayISO() : '';
+  } else if(x.src === 'step'){
     const c = kbCardById(x.cardId);
     if(!c) return false;
     const st = kbStepsOf(c).filter(function(s){ return s.id === x.id; })[0];
@@ -7930,6 +8064,7 @@ function tkRow(x, side){
   const late = !!x.due && x.due < today;
   const meta = [];
   if(x.src === 'step') meta.push('\u25c6 '+x.cardTitle);
+  else if(x.src === 'point') meta.push('\u25c6 '+(x.actDate? fmtShort(x.actDate)+' log \u00b7 ':'')+(x.actTitle || 'Logged activity'));
   else if(x.cid && byId.c(x.cid)) meta.push(byId.c(x.cid).company);
   if(x.done) meta.push('done today');
   else if(!x.due) meta.push('no date');
@@ -7937,11 +8072,11 @@ function tkRow(x, side){
   else meta.push(late? 'due '+fmtShort(x.due)+' · late' : 'due '+fmtShort(x.due));
   if(x.prio === 'High' && !x.done) meta.push('high');
   if(x.src === 'step' && x.owner) meta.push(x.owner);
-  const act = x.src === 'step'? 'editKbCard' : 'tkOpen';
-  const oid = x.src === 'step'? x.cardId : x.id;
+  const act = x.src === 'step'? 'editKbCard' : (x.src === 'point'? 'editActivity' : 'tkOpen');
+  const oid = x.src === 'step'? x.cardId : (x.src === 'point'? x.actId : x.id);
   return '<div class="tk-row'+(x.done? ' done':'')+(late && !x.done? ' late':'')+(side === 'today'? ' big':'')+'">'+
     '<button type="button" class="tk-chk'+(x.done? ' on':'')+'" data-act="tkDone" data-k="'+esc(x.key)+'" title="'+(x.done? 'Mark not done':'Mark done')+'">'+(x.done? '&#10003;':'')+'</button>'+
-    '<button type="button" class="tk-body" data-act="'+act+'" data-id="'+esc(oid)+'" title="'+(x.src === 'step'? 'Open the project this step belongs to':'Edit this task')+'">'+
+    '<button type="button" class="tk-body" data-act="'+act+'" data-id="'+esc(oid)+'" title="'+(x.src === 'step'? 'Open the project this step belongs to' : (x.src === 'point'? 'Open the logged activity this point came from':'Edit this task'))+'">'+
       '<b>'+esc(x.title)+'</b><span class="meta">'+esc(meta.join(' \u00b7 '))+'</span></button>'+
     (side === 'left'
       ? '<button type="button" class="tk-sun" data-act="tkSun" data-k="'+esc(x.key)+'" title="Move it to today">&#9728;</button>'
