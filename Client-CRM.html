@@ -437,6 +437,20 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .cal-ev i{width:3px;height:12px;border-radius:2px;flex:0 0 3px}
 .cal-ev span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cal-more{font-size:10px;color:var(--ink3);padding-left:2px}
+.ev-prev-top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.ev-type{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink2)}
+.ev-type i{width:3px;height:12px;border-radius:2px;display:block}
+.ev-clock{font-variant-numeric:tabular-nums}
+.ev-in{color:var(--ink3)}
+.ev-sec{margin-top:15px}
+.ev-sec h3{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink3);margin:0 0 7px;font-weight:600}
+.ev-sec .ev-link{display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;margin-bottom:5px}
+.ev-sec .ev-link:hover{border-color:#9CC9C4;background:#F2F8F7}
+.ev-doc{display:flex;align-items:center;gap:9px;padding:5px 0;border-bottom:1px solid var(--line2);font-size:12.5px}
+.ev-doc:last-child{border-bottom:0}
+.ev-doc b{font-weight:600}
+.ev-doc .btn{margin-left:auto}
+.ev-note{margin:0;font-size:12.5px;color:var(--ink);line-height:1.55;white-space:pre-wrap}
 .ev-search{position:relative;flex:none;display:flex;align-items:center}
 .ev-search .mag{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--ink3);font-size:12px;pointer-events:none}
 .ev-search .inp{width:250px;height:32px;padding-left:27px;font-size:12px}
@@ -2956,7 +2970,7 @@ function evOptions(q){
   return hit.map(function(e){
     const d = parseD(e.start) || new Date();
     const tail = [e.city || e.place || '', e.status || 'Planned'].filter(Boolean).join(' · ');
-    return '<button type="button" class="ev-opt" data-act="editEvent" data-id="'+e.id+'">'+
+    return '<button type="button" class="ev-opt" data-act="viewEvent" data-id="'+e.id+'">'+
       '<span class="d">'+d.getDate()+' '+MON[d.getMonth()]+' '+String(d.getFullYear()).slice(2)+'</span>'+
       '<b>'+esc(evLabel(e))+'</b>'+
       '<span class="m">'+esc(tail)+'</span></button>';
@@ -2998,7 +3012,7 @@ function evRow(e){
   const where = [e.city, evStateCode(e.state)].filter(Boolean).join(' ');
   const meta = [e.type || '', where, clock, e.owner || ''].filter(Boolean).join(' · ');
   const n = evLinkedCards(e.id).length;
-  return '<div class="ev-row" data-act="editEvent" data-id="'+e.id+'">'+
+  return '<div class="ev-row" data-act="viewEvent" data-id="'+e.id+'" title="Open the event">'+
     '<div class="ev-date-c">'+evDateTile(e)+'</div>'+
     '<div class="grow"><b>'+esc(evLabel(e))+'</b><span class="meta">'+esc(meta || evWhenText(e))+'</span></div>'+
     '<div class="ev-right">'+(n? '<span class="hint">'+n+' project'+(n>1?'s':'')+'</span>':'')+evBadge(e.status)+'<span class="hint">'+esc(when)+'</span></div>'+
@@ -3019,7 +3033,7 @@ function viewEvents(){
     const inM = iso.slice(0,7) === m;
     const list = all.filter(function(e){ return evCovers(e, iso); });
     const shown = list.slice(0,2).map(function(e){
-      return '<button type="button" class="cal-ev" data-act="editEvent" data-id="'+e.id+'" title="'+esc(evLabel(e))+'">'+
+      return '<button type="button" class="cal-ev" data-act="viewEvent" data-id="'+e.id+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
         '<i style="background:'+(EV_TONE[e.type||'Other'] || '#7C8A94')+'"></i><span>'+esc(evLabel(e))+'</span></button>';
     }).join('');
     const more = list.length > 2? '<span class="cal-more">+'+(list.length-2)+' more</span>' : '';
@@ -3050,6 +3064,65 @@ function viewEvents(){
     '<div class="card-b tight">'+(nxt.length? nxt.map(evRow).join('') : emptyBox('No events booked','Click a day in the calendar, or New event, and give it a date.'))+
     (coming.length > 5? '<div class="ev-more"><button class="btn btn-sm" data-act="evMore">'+(state.evMore? 'Show the first 5' : 'Show all '+coming.length+' events')+'</button></div>' : '')+
     '</div></div>';
+}
+function evPreview(ev){
+  if(!ev) return;
+  state.evId = ev.id;
+  modal(evLabel(ev), evPreviewHTML(ev));
+}
+function evPreviewHTML(ev){
+  const co = ev.cid? byId.c(ev.cid) : null;
+  const d = evDaysTo(ev);
+  const when = d === 0? 'today' : d === 1? 'tomorrow' : d > 0? 'in '+d+' days' : 'under way';
+  const clock = ev.allday? 'All day' : (evTime(ev) || '');
+  const linked = evLinkedCards(ev.id);
+  const docs = Array.isArray(ev.docs)? ev.docs : [];
+  const where = [ev.place, ev.city, evStateCode(ev.state)].filter(Boolean).join(' · ');
+
+  function row(k, v){
+    return '<div class="kv-row"><dt>'+esc(k)+'</dt><dd>'+(v || '—')+'</dd></div>';
+  }
+  const kv = [
+    row('When', esc(evWhenText(ev)) + (clock? ' · <span class="ev-clock">'+esc(clock)+'</span>' : '') + ' · <span class="ev-in">'+esc(when)+'</span>'),
+    row('Type', esc(ev.type || 'Other')),
+    row('Where', where? esc(where) : ''),
+    ev.booth? row('Stand', esc(ev.booth)) : '',
+    co? row('Customer', esc(co.company)) : '',
+    ev.owner? row('Owner', esc(ev.owner)) : '',
+    ev.people? row('Going', esc(ev.people)) : '',
+    (ev.budget || ev.cost)? row('Budget', esc(money(ev.budget || 0)) + ' · spent ' + esc(money(ev.cost || 0)) +
+      (ev.budget? ' · ' + Math.round((ev.cost || 0) / ev.budget * 100) + '% used' : '')) : ''
+  ].join('');
+
+  const projHtml = linked.length? linked.map(function(c){
+    const col = kbColById(c.col);
+    return '<button type="button" class="ev-link" data-act="editKbCard" data-id="'+c.id+'" title="Open this project on the board">'+
+      esc(c.title)+' · '+esc(col? col.title : '—')+' · '+(c.due? 'due '+esc(fmtShort(c.due)) : 'no date')+'</button>';
+  }).join('') : '<span class="hint">No prep project yet — plan one and its steps land on the board and in Reminders.</span>';
+
+  const docHtml = docs.length? docs.map(function(dd){
+    const isFile = /^data:/.test(dd.url || '');
+    const kb = dd.size? Math.round(dd.size/1024)+' KB' : '';
+    return '<div class="ev-doc"><b>'+esc(dd.name || 'Document')+'</b>'+
+      (kb? '<span class="hint">'+kb+'</span>' : '')+
+      (dd.url? '<a class="btn btn-sm" href="'+esc(dd.url)+'" target="_blank" rel="noopener"'+(isFile? ' download="'+esc(dd.name || 'file')+'"' : '')+'>Open</a>' : '<span class="hint">no link</span>')+
+    '</div>';
+  }).join('') : '<span class="hint">Nothing attached.</span>';
+
+  const html = ''+
+  '<div class="ev-prev">'+
+    '<div class="ev-prev-top">'+evBadge(ev.status)+'<span class="ev-type"><i style="background:'+(EV_TONE[ev.type||'Other']||'#7C8A94')+'"></i>'+esc(ev.type || 'Other')+'</span></div>'+
+    '<dl class="kv">'+kv+'</dl>'+
+    '<div class="ev-sec"><h3>Prep projects</h3>'+projHtml+'</div>'+
+    '<div class="ev-sec"><h3>Documents</h3>'+docHtml+'</div>'+
+    (ev.note? '<div class="ev-sec"><h3>Notes</h3><p class="ev-note">'+esc(ev.note).replace(/\n/g, '<br>')+'</p></div>' : '')+
+  '</div>'+
+  '<div class="m-foot" style="margin:16px -15px -14px">'+
+    '<button type="button" class="btn" data-act="closeModal" style="margin-right:auto">Close</button>'+
+    '<button type="button" class="btn" data-act="evProject">Plan a prep project</button>'+
+    '<button type="button" class="btn btn-p" data-act="editEvent" data-id="'+ev.id+'">Edit event</button>'+
+  '</div>';
+  return html;
 }
 function evDocsTable(){
   const rows = state.evDocs.map(function(d, i){
@@ -3174,7 +3247,7 @@ function evRemRow(e){
   return '<div class="row">'+
     '<span class="avatar" style="background:#EEE8F7;color:#3F2F6B">&#9670;</span>'+
     '<span class="grow"><b>'+esc(evLabel(e))+'</b><span class="meta">'+(e.type? esc(e.type)+' · ':'')+esc(evWhenText(e))+' · '+esc(when)+(place? ' · '+esc(place):'')+'</span></span>'+
-    '<button class="btn btn-sm" data-act="editEvent" data-id="'+e.id+'" title="Open the event to change dates, notes or prep">Edit</button>'+
+    '<button class="btn btn-sm" data-act="viewEvent" data-id="'+e.id+'" title="Open the event">Open</button>'+
   '</div>';
 }
 
@@ -4447,6 +4520,7 @@ function onClick(e){
   }
   if(act==='stcEdit'){ state.stcEdit = !state.stcEdit; render(); return; }
   if(act==='newEvent'){ state.evDay = todayISO(); modal('New event', formEvent({start: state.evDay})); return; }
+  if(act==='viewEvent'){ evPreview(evById(el.dataset.id)); return; }
   if(act==='editEvent'){ const ev = evById(el.dataset.id); if(ev) modal(evLabel(ev), formEvent(ev)); return; }
   if(act==='evMonth'){
     const v = el.dataset.v;
