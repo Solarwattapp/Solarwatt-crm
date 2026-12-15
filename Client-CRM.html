@@ -3081,7 +3081,12 @@ function evViewDays(){
 function evViewTitle(){
   const v = evView(), days = evViewDays();
   const a = parseD(days[0]), b = parseD(days[days.length-1]);
-  if(v === 'month') return EV_MONTHS[a.getMonth()] + ' ' + a.getFullYear();
+  /* the grid starts on the Monday before the 1st, which can belong to the month before —
+     the heading must name the month being shown, never that first cell */
+  if(v === 'month'){
+    const m = evCursor().slice(0,7);
+    return EV_MONTHS[Number(m.slice(5,7)) - 1] + ' ' + m.slice(0,4);
+  }
   const yA = a.getFullYear(), yB = b.getFullYear();
   const lo = a.getDate() + ' ' + MON[a.getMonth()];
   if(v === 'week'){
