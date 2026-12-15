@@ -462,6 +462,9 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .tk-urg.u1{color:#1E7A4C}
 .tk-urg.u2{color:#B8720E}
 .tk-urg.u3{color:#B3261E}
+.tk-urg.auto{opacity:.55;font-style:italic}
+.kb-urg-sel{font-size:11px;padding:3px 2px;height:26px}
+.kb-step-next .tk-urg{flex:0 0 auto;width:auto;margin-right:4px;font-size:11px}
 .tk-row.big{padding:9px 8px;border-bottom:1px solid #EFF4F3}
 .tk-row.big:last-child{border-bottom:0}
 .tk-row:hover{background:#F4F9F8}
@@ -615,7 +618,10 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb-steps{margin-top:6px;border-top:1px dashed var(--line);padding-top:5px}
 .kb-bar{height:3px;background:var(--line2);border-radius:2px;overflow:hidden;margin-bottom:4px}
 .kb-bar i{display:block;height:3px;background:var(--teal);border-radius:2px}
-.kb-step-next{font-size:10.5px;color:var(--ink2);line-height:1.35;word-break:break-word}
+.kb-step-next{font-size:10.5px;color:var(--ink2);line-height:1.35;display:flex;align-items:center;gap:0;white-space:nowrap;overflow:hidden}
+.kb-step-next .kb-step-t{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;min-width:2.5em;margin-right:3px}
+.kb-step-next .kb-lane{flex:0 0 auto;margin-right:3px}
+.kb-step-next .kb-step-rest{flex:0 0 auto;color:var(--ink3);font-size:10px}
 .kb-step-next b{font-family:var(--m);font-size:10px;color:var(--ink3);font-weight:600;margin-right:3px}
 .kb-step-next .od{color:var(--rust);font-weight:600}
 .kb-step-next .all{color:var(--teal);font-weight:600}
@@ -5556,7 +5562,7 @@ function onClick(e){
   }
   if(act==='kbStepAdd'){
     readKbSteps();
-    state.kbSteps.push({id:uid('ks'), title:'', owner:'', due:'', done:false, doneAt:''});
+    state.kbSteps.push({id:uid('ks'), title:'', owner:'', due:'', urg:'', done:false, doneAt:''});
     refreshKbSteps();
     return;
   }
@@ -6597,7 +6603,7 @@ function onSubmit(e){
     c.color = kbColor(v.color)? v.color : '';
     readKbSteps();
     c.steps = state.kbSteps.filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
-      return {id:x.id||uid('ks'), title:String(x.title).replace(/\s+/g,' ').trim(), owner:String(x.owner||'').trim(), due:x.due||'', done:!!x.done, doneAt:x.doneAt||''};
+      return {id:x.id||uid('ks'), title:String(x.title).replace(/\s+/g,' ').trim(), owner:String(x.owner||'').trim(), due:x.due||'', urg:(TK_PRIOS.indexOf(String(x.urg||'')) > -1? String(x.urg) : ''), done:!!x.done, doneAt:x.doneAt||''};
     });
     const wantCol = cols.some(x=> x.id === v.col) ? v.col : (cols[0] ? cols[0].id : '');
     if(c.col !== wantCol){ c.pos = kbNextPos(wantCol, c.id); c.col = wantCol; }
@@ -6982,6 +6988,18 @@ function onInput(e){
     return;
   }
   if(e.target && e.target.id === 'kbd_start'){ syncDraftDates('anchor'); return; }
+  if(e.target && e.target.closest && e.target.closest('#kb_steps')){
+    if(e.target.getAttribute('data-f') === 'due'){
+      const tr = e.target.closest('tr');
+      const sel = tr && tr.querySelector('[data-f="urg"]');
+      if(sel && sel.options && sel.options.length){
+        const lvl = tkUrgByDue(e.target.value);
+        sel.options[0].text = 'Auto \u00b7 '+lvl.toLowerCase();
+        if(!sel.value) sel.title = 'Auto \u2014 from the due date this reads '+lvl.toLowerCase();
+      }
+    }
+    return;
+  }
   if(e.target && e.target.closest && e.target.closest('#kbd_steps')){
     const kf = e.target.getAttribute('data-f');
     syncDraftDates(kf === 'due'? 'date' : 'offset');
@@ -9282,7 +9300,9 @@ function kbCardHTML(c){
     stepsHtml = '<div class="kb-steps">'+
       '<div class="kb-bar"><i style="width:'+pct+'%"></i></div>'+
       '<div class="kb-step-next">'+(nx
-        ? '<b>'+(pg.done+1)+'/'+pg.total+'</b>'+esc(nx.title)+kbLaneChip(nx.owner)+(nx.owner? ' · '+esc(nx.owner):'')+(nx.due? ' · <span class="'+(lateStep?'od':'')+'">'+esc(fmtShort(nx.due))+'</span>':'')
+        ? '<b>'+(pg.done+1)+'/'+pg.total+'</b>'+tkUrgMarks({src:'step', urg:nx.urg, due:nx.due})+
+          '<span class="kb-step-t">'+esc(nx.title)+'</span>'+kbLaneChip(nx.owner)+
+          (nx.due? '<span class="kb-step-rest'+(lateStep?' od':'')+'">'+esc(fmtShort(nx.due))+'</span>' : '')
         : '<span class="all">All '+pg.total+' steps done</span>')+'</div>'+
     '</div>';
   }
@@ -9342,7 +9362,24 @@ function viewKanban(){
 const TK_PRIOS = ['Normal','High','Urgent'];
 const KB_PRIOS = TK_PRIOS;
 /* urgency is read off the priority: one mark normal, two high, three urgent */
+/* a step nobody has graded still has a due date: 10+ days away reads normal,
+   2 to 9 days high, anything closer (or late) urgent */
+function tkUrgByDue(due){
+  const d = String(due || '');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)) return 'Normal';
+  const n = daysBetween(todayISO(), d);
+  if(n === null) return 'Normal';
+  if(n >= 10) return 'Normal';
+  if(n >= 2) return 'High';
+  return 'Urgent';
+}
+function tkUrgAuto(x){ return !!x && x.src === 'step' && TK_PRIOS.indexOf(String(x.urg || '')) === -1; }
 function tkUrg(x){
+  if(x && x.src === 'step'){
+    const m = String(x.urg || '');
+    if(TK_PRIOS.indexOf(m) > -1) return m;
+    return tkUrgByDue(x.due);
+  }
   const p = String((x && x.prio) || 'Normal');
   return p === 'Urgent'? 'Urgent' : (p === 'High'? 'High' : 'Normal');
 }
@@ -9350,7 +9387,8 @@ function tkUrgRank(p){ return p === 'Urgent'? 0 : (p === 'High'? 1 : 2); }
 function tkUrgMarks(x){
   const p = tkUrg(x);
   const n = p === 'Urgent'? 3 : (p === 'High'? 2 : 1);
-  return '<span class="tk-urg u'+n+'" title="'+p+' priority"><i>'+Array(n+1).join('!')+'</i></span>';
+  const tip = p+' priority'+(tkUrgAuto(x)? ' \u2014 read off the due date' : '');
+  return '<span class="tk-urg u'+n+(tkUrgAuto(x)? ' auto':'')+'" title="'+tip+'"><i>'+Array(n+1).join('!')+'</i></span>';
 }
 function tkUrgPass(x){
   const f = state.tkUrg || 'all';
@@ -9383,7 +9421,7 @@ function tkFromSteps(){
       const key = 's:'+c.id+':'+st.id;
       const nx = kbNextStep(c);
       out.push({key:key, src:'step', id:String(st.id||''), title:title, note:String(c.title||''), next:!!(nx && nx.id === st.id),
-        due:String(st.due || c.due || ''), prio:(KB_PRIOS.indexOf(c.priority) > -1? c.priority : 'Normal'),
+        due:String(st.due || c.due || ''), prio:(KB_PRIOS.indexOf(c.priority) > -1? c.priority : 'Normal'), urg:String(st.urg || ''),
         done:!!st.done, doneAt:String(st.doneAt||''), focus:String(f[key]||''),
         cid:String(c.cid||''), owner:String(st.owner||''),
         cardId:c.id, cardTitle:String(c.title||'')});
@@ -9745,18 +9783,33 @@ function kbStepMove(from, to){
   state.kbSteps = kbMoveStep(state.kbSteps, from, to);
   refreshKbSteps();
 }
+function kbStepUrgSelect(st){
+  const cur = String((st && st.urg) || '');
+  const pick = TK_PRIOS.indexOf(cur) > -1? cur : '';
+  const autoLvl = tkUrgByDue(st && st.due);
+  const marks = function(p){ return p === 'Urgent'? '!!!' : (p === 'High'? '!!' : '!'); };
+  return '<select class="inp kb-urg-sel" data-f="urg" title="'+(pick
+      ? 'Set by hand: '+pick
+      : 'Auto \u2014 from the due date this reads '+autoLvl.toLowerCase())+'">'+
+    '<option value=""'+(pick? '':' selected')+'>Auto · '+autoLvl.toLowerCase()+'</option>'+
+    TK_PRIOS.map(function(p){
+      return '<option value="'+p+'"'+(pick === p? ' selected':'')+'>'+marks(p)+' '+p+'</option>';
+    }).join('')+
+  '</select>';
+}
 function kbStepsTable(){
   const rows = state.kbSteps.map(function(st, i){
     return '<tr data-i="'+i+'">'+
       '<td style="width:26px"><button type="button" class="kb-chk'+(st.done? ' on':'')+'" data-act="kbStepToggle" data-i="'+i+'" title="'+(st.done? 'Mark not done':'Mark this step done')+'">'+(st.done? '&#10003;':'')+'</button></td>'+
       '<td><input class="inp" data-f="title" value="'+esc(st.title||'')+'" placeholder="What has to happen"></td>'+
-      '<td style="width:27%"><div class="kb-own"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who">'+kbMailIcon(st.owner)+'</div></td>'+
-      '<td style="width:22%"><input class="inp" type="date" data-f="due" value="'+esc(st.due||'')+'"></td>'+
-      '<td style="width:30px"><span class="kb-mv">'+
+      '<td style="width:21%"><div class="kb-own"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who">'+kbMailIcon(st.owner)+'</div></td>'+
+      '<td style="width:15%"><input class="inp" type="date" data-f="due" value="'+esc(st.due||'')+'"></td>'+
+      '<td style="width:112px;padding:4px">'+kbStepUrgSelect(st)+'</td>'+
+      '<td style="width:34px;padding:2px 1px"><span class="kb-mv">'+
         '<button type="button" class="kb-mvb" data-act="kbStepUp" data-i="'+i+'" title="Move this step up"'+(i? '':' disabled')+'>&#9650;</button>'+
         '<button type="button" class="kb-mvb" data-act="kbStepDown" data-i="'+i+'" title="Move this step down"'+(i < state.kbSteps.length-1? '':' disabled')+'>&#9660;</button>'+
       '</span></td>'+
-      '<td style="width:22px"><button type="button" class="bstar" data-act="kbStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">×</button></td>'+
+      '<td style="width:24px;padding:4px"><button type="button" class="bstar" data-act="kbStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">×</button></td>'+
     '</tr>';
   }).join('');
   const team = allTeam().map(function(n){
@@ -9768,16 +9821,16 @@ function kbStepsTable(){
   }).join('');
   return '<datalist id="kb_team">'+team+'</datalist>'+
     '<div style="max-height:250px;overflow:auto;border:1px solid var(--line2);border-radius:4px">'+
-    '<table class="tbl" id="kb_steps" style="table-layout:fixed"><colgroup><col style="width:26px"><col><col style="width:23%"><col style="width:17%"><col style="width:30px"><col style="width:22px"></colgroup>'+
-    '<thead><tr><th></th><th>Step</th><th>Owner</th><th>Due</th><th></th><th></th></tr></thead>'+
-    '<tbody>'+(rows || '<tr><td colspan="6"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">No steps yet — add the first one.</div></td></tr>')+'</tbody></table>'+
+    '<table class="tbl" id="kb_steps" style="table-layout:fixed"><colgroup><col style="width:26px"><col><col style="width:21%"><col style="width:15%"><col style="width:112px"><col style="width:34px"><col style="width:24px"></colgroup>'+
+    '<thead><tr><th></th><th>Step</th><th>Owner</th><th>Due</th><th title="Leave it on Auto and the due date decides">Urgency</th><th></th><th></th></tr></thead>'+
+    '<tbody>'+(rows || '<tr><td colspan="7"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">No steps yet — add the first one.</div></td></tr>')+'</tbody></table>'+
     '</div>'+
     '<div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap">'+
       '<button type="button" class="btn btn-sm" data-act="kbStepAdd">+ Add step</button>'+
       '<button type="button" class="btn btn-sm" data-act="kbStepSort" title="Order the steps by their due date, undated ones last">Sort by due date</button>'+
       '<span style="font-size:11px;color:var(--ink3);margin-left:auto">&#9650;&#9660; puts them in your own order</span>'+
     '</div>'+
-    '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Tick a step done and the first open one in this list becomes the step holding the project \u2014 so the order here is the order you work through them. The owner field suggests this company\'s contacts and your team \u2014 the envelope emails them a follow-up.</div>';
+    '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Tick a step done and the first open one in this list becomes the step holding the project \u2014 so the order here is the order you work through them. The owner field suggests this company\'s contacts and your team \u2014 the envelope emails them a follow-up. Urgency sits on Auto until you pick one: 10+ days out reads <b style="color:#1E7A4C">!</b>, 2\u20139 days <b style="color:#B8720E">!!</b>, anything closer or late <b style="color:#B3261E">!!!</b>.</div>';
 }
 function refreshKbSteps(){
   const box = document.getElementById('kb_stepsWrap');
@@ -9797,7 +9850,9 @@ function readKbSteps(){
     };
     const idx = Number(r.dataset.i);
     const old = state.kbSteps[idx] || {};
-    out.push({id: old.id || uid('ks'), title: g('title'), owner: g('owner'), due: g('due'), done: !!old.done, doneAt: old.doneAt || ''});
+    const urg = g('urg');
+    out.push({id: old.id || uid('ks'), title: g('title'), owner: g('owner'), due: g('due'),
+      urg: (TK_PRIOS.indexOf(urg) > -1? urg : ''), done: !!old.done, doneAt: old.doneAt || ''});
   }
   state.kbSteps = out;
   return out;
@@ -10101,7 +10156,7 @@ function formKbCard(c, colId){
   const key = c.id || 'new';
   state.kbCardCtx = {id:c.id||'', title:c.title||'', cid:c.cid||''};
   if(state.kbStepsFor !== key){
-    state.kbSteps = kbStepsOf(c).map(function(x){ return {id:x.id||uid('ks'), title:x.title||'', owner:x.owner||'', due:x.due||'', done:!!x.done, doneAt:x.doneAt||''}; });
+    state.kbSteps = kbStepsOf(c).map(function(x){ return {id:x.id||uid('ks'), title:x.title||'', owner:x.owner||'', due:x.due||'', urg:(TK_PRIOS.indexOf(String(x.urg||'')) > -1? String(x.urg) : ''), done:!!x.done, doneAt:x.doneAt||''}; });
     state.kbStepsFor = key;
   }
   const colOpts = cols.map(k=> '<option value="'+k.id+'"'+(wantCol===k.id? ' selected':'')+'>'+esc(k.title)+'</option>').join('');
