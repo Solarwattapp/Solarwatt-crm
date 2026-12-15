@@ -462,6 +462,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb-lane.l-mine{background:#DCEFEC;color:#0B5754}
 .kb-lane.l-team{background:#E6EDF9;color:#2F4E8C}
 .kb-lane.l-ext{background:#FAEEDA;color:#8A5A12}
+.dlink{border:0;background:none;padding:0;font-family:inherit;font-size:11px;color:var(--teal);text-decoration:underline;cursor:pointer}
+.dlink:hover{color:#083F3D}
 .kb-mv{display:flex;flex-direction:column;gap:1px;align-items:center}
 .kb-mvb{width:18px;height:11px;padding:0;border:1px solid var(--line2);background:#fff;color:var(--ink3);border-radius:3px;font-size:6.5px;line-height:9px;cursor:pointer;font-family:inherit}
 .kb-mvb:hover:not([disabled]){color:var(--teal);border-color:#9CC9C4}
@@ -642,7 +644,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 
 /* ---------- storage ---------- */
 const LS = 'fieldbook.crm.v1';
-const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[], leads:[], groups:[], mailouts:[], products:[], stockMoves:[], stockOrders:[], kanban:null, tasks:[], stepFocus:{} };
+const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[], leads:[], groups:[], mailouts:[], products:[], stockMoves:[], stockOrders:[], kanban:null, tasks:[], stepFocus:{}, kbTemplates:[] };
 
 /* ---------- tool name + logo (set in Data → Tool branding) ---------- */
 const DEFAULT_APP_NAME = 'SOLARWATT CRM';
@@ -785,6 +787,13 @@ function hydrate(p){
   DB.stepFocus = (p.stepFocus && typeof p.stepFocus === 'object' && !Array.isArray(p.stepFocus))? p.stepFocus : {};
   const kbBack = kbLoad(p.kanban);
   if(kbBack) DB.kanban = kbBack;
+  DB.kbTemplates = (Array.isArray(p.kbTemplates)? p.kbTemplates : []).filter(t=> t && typeof t === 'object').map(function(t){
+    return {id: t.id || uid('kbt'), name: String(t.name||'Draft'), col: String(t.col||''),
+      priority: t.priority || 'Normal', color: kbColor(t.color)? t.color : '', note: String(t.note||''),
+      steps: (Array.isArray(t.steps)? t.steps : []).filter(x=> x && typeof x === 'object').map(function(x){
+        return {id: x.id || uid('ks'), title: String(x.title||''), owner: String(x.owner||''), offset: x.offset == null? '' : String(x.offset)};
+      })};
+  });
   return true;
 }
 function load(){
@@ -1516,7 +1525,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, kbdSteps:[], stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -4819,9 +4828,9 @@ function onClick(e){
   if(act==='stcSizeReset'){ toast(stcSizeReset()); render(); return; }
   if(act==='kbColor'){
     const pick = el.dataset.v || '';
-    const box = document.getElementById('kb_color');
+    const wrap = (el.closest && el.closest('.kb-swatches')) || document.getElementById('kb_colors');
+    const box = (wrap && wrap.querySelector && wrap.querySelector('input[type=hidden]')) || document.getElementById('kb_color');
     if(box) box.value = pick;
-    const wrap = document.getElementById('kb_colors');
     if(wrap && wrap.querySelectorAll){
       const all = wrap.querySelectorAll('.kb-sw');
       for(let i=0;i<all.length;i++){ all[i].classList.remove('on'); }
@@ -4862,6 +4871,45 @@ function onClick(e){
     kbCards().forEach(function(c){ if(c.col === kc.id){ c.pos = kbNextPos(keep.id, c.id); c.col = keep.id; } });
     DB.kanban.cols = cols.filter(x=> x.id !== kc.id);
     closeModal(); save(); render(); toast('Column deleted');
+    return;
+  }
+  if(act==='kbDrafts'){ modal('Draft projects', kbDraftsHTML(), {wide:true}); return; }
+  if(act==='kbDraftNew'){ modal('New draft', formKbDraft(null)); return; }
+  if(act==='kbDraftEdit'){
+    const tpl = kbDraftById(el.dataset.id);
+    if(tpl) modal('Draft — '+tpl.name, formKbDraft(tpl));
+    return;
+  }
+  if(act==='kbDraftDel'){
+    const tpl = kbDraftById(el.dataset.id);
+    if(!tpl) return;
+    if(!confirm('Delete the draft “'+tpl.name+'”? Projects already made from it stay as they are.')) return;
+    DB.kbTemplates = kbTemplates().filter(function(x){ return x.id !== tpl.id; });
+    save();
+    modal('Draft projects', kbDraftsHTML(), {wide:true});
+    toast('Draft deleted');
+    return;
+  }
+  if(act==='kbDraftUse'){ kbDraftUse(el.dataset.id); return; }
+  if(act==='kbDraftFromCard'){
+    const c0 = kbCardById(el.dataset.id);
+    if(!c0) return;
+    if(!confirm('Start a draft from this plan? Anything not saved on this form is lost.')) return;
+    modal('New draft', formKbDraft({name:c0.title, col:c0.col, priority:c0.priority, color:c0.color,
+      note:'', steps: kbStepsOf(c0).map(function(x){ return {title:x.title, owner:x.owner, offset:''}; })}));
+    return;
+  }
+  if(act==='kbDraftStepAdd'){
+    readKbDraftSteps();
+    state.kbdSteps.push({title:'', owner:'', offset:''});
+    refreshKbDraftSteps();
+    return;
+  }
+  if(act==='kbDraftStepDel'){
+    readKbDraftSteps();
+    const di = Number(el.dataset.i);
+    if(!isNaN(di)) state.kbdSteps.splice(di, 1);
+    refreshKbDraftSteps();
     return;
   }
   if(act==='kbStepAdd'){
@@ -5665,6 +5713,27 @@ function onSubmit(e){
     return;
   }
 
+  if(kind==='kbdraft'){
+    const dn = String(v.name||'').replace(/\s+/g,' ').trim();
+    if(!dn){ toast('Name the draft'); return; }
+    readKbDraftSteps();
+    const steps = state.kbdSteps.filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
+      return {id: uid('ks'), title: String(x.title).replace(/\s+/g,' ').trim(), owner: String(x.owner||'').trim(),
+        offset: String(x.offset == null? '' : x.offset).trim()};
+    });
+    let tpl = editing? kbDraftById(editing) : null;
+    if(!tpl){ tpl = {id: uid('kbt')}; kbTemplates().push(tpl); }
+    tpl.name = dn;
+    tpl.col = String(v.col||'');
+    tpl.priority = KB_PRIORITIES.indexOf(v.priority) > -1? v.priority : 'Normal';
+    tpl.color = kbColor(v.color)? v.color : '';
+    tpl.note = String(v.note||'').trim();
+    tpl.steps = steps;
+    save(); closeModal(); render();
+    toast(editing? 'Draft updated' : 'Draft saved — “'+dn+'”');
+    modal('Draft projects', kbDraftsHTML(), {wide:true});
+    return;
+  }
   if(kind==='kbcard'){
     const nm = String(v.title||'').replace(/\s+/g,' ').trim();
     if(!nm){ toast('Give the project a name'); return; }
@@ -7724,7 +7793,7 @@ function viewKanban(){
     (sorted? '<button class="fbtn" data-act="kbSort" data-v="board" style="margin-left:2px">Clear sort</button>' : '')+
     '</div>';
   return '<div class="pg-head"><div><h1>Kanban</h1><p class="sub">'+sub+'</p></div>'+
-    '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button><button class="btn" data-act="newKbCol">Add column</button>'+
+    '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button><button class="btn" data-act="kbDrafts" title="Plans you use again">Drafts'+(kbTemplates().length? ' <span style="color:var(--ink3)">'+kbTemplates().length+'</span>':'')+'</button><button class="btn" data-act="newKbCol">Add column</button>'+
       '<button class="btn" data-act="kbDensity" title="'+(state.kbCompact? 'Back to the full cards':'One line per project — click one to open it')+'">'+(state.kbCompact? 'Detailed view':'Compact view')+'</button></div></div>'+
     sortBar+
   '<div class="kb'+(state.kbCompact? ' compact':'')+'">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
@@ -8131,6 +8200,154 @@ function readKbSteps(){
   state.kbSteps = out;
   return out;
 }
+/* ---------- drafts: a plan you keep and use again ---------- */
+function kbTemplates(){
+  if(!Array.isArray(DB.kbTemplates)) DB.kbTemplates = [];
+  return DB.kbTemplates;
+}
+function kbDraftById(id){
+  const list = kbTemplates();
+  for(let i=0;i<list.length;i++){ if(list[i].id === id) return list[i]; }
+  return null;
+}
+/* a draft becomes a real card: dates are counted forward from the day you make it */
+function kbDraftCard(tpl){
+  tpl = tpl || {};
+  const steps = (Array.isArray(tpl.steps)? tpl.steps : []).filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
+    const raw = String(x.offset == null? '' : x.offset).trim();
+    const off = raw === '' ? null : Number(raw);
+    return {id: uid('ks'), title: String(x.title).replace(/\s+/g,' ').trim(), owner: String(x.owner||'').trim(),
+      due: (off !== null && isFinite(off)) ? offISO(Math.round(off)) : '', done:false, doneAt:''};
+  });
+  const dues = steps.map(function(x){ return x.due; }).filter(Boolean).sort();
+  const cols = kbCols();
+  const want = String(tpl.col||'');
+  const col = cols.some(function(k){ return k.id === want; })? want : (cols[0]? cols[0].id : '');
+  return {id: uid('kb'), created: todayISO(), pos: 0,
+    title: String(tpl.name||'Draft project').replace(/\s+/g,' ').trim() || 'Draft project',
+    note: String(tpl.note||''), cid: '', due: dues.length? dues[dues.length-1] : '',
+    priority: KB_PRIORITIES.indexOf(tpl.priority) > -1? tpl.priority : 'Normal',
+    color: kbColor(tpl.color)? tpl.color : '', eventId: '', col: col, steps: steps};
+}
+function kbDraftUse(id){
+  const tpl = kbDraftById(id);
+  if(!tpl){ toast('That draft is gone'); return null; }
+  const card = kbDraftCard(tpl);
+  if(!card.col){ toast('Add a column to the board first'); return null; }
+  card.pos = kbNextPos(card.col, card.id);
+  kbCards().push(card);
+  save(); render();
+  const col = kbColById(card.col);
+  toast('“'+tpl.name+'” added to '+(col? col.title : 'the board'));
+  return card;
+}
+function kbDraftStepsTable(){
+  const rows = state.kbdSteps.map(function(st, i){
+    return '<tr data-i="'+i+'">'+
+      '<td><input class="inp" data-f="title" value="'+esc(st.title||'')+'" placeholder="What has to happen"></td>'+
+      '<td style="width:30%"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who"></td>'+
+      '<td style="width:104px"><input class="inp" data-f="offset" type="number" step="1" min="-365" max="365" value="'+esc(st.offset==null? '' : st.offset)+'" placeholder="0"></td>'+
+      '<td style="width:22px"><button type="button" class="bstar" data-act="kbDraftStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">&times;</button></td>'+
+    '</tr>';
+  }).join('');
+  return '<div style="max-height:266px;overflow:auto;border:1px solid var(--line2);border-radius:4px">'+
+    '<table class="tbl" id="kbd_steps" style="table-layout:fixed"><colgroup><col><col style="width:30%"><col style="width:104px"><col style="width:22px"></colgroup>'+
+    '<thead><tr><th>Step</th><th>Owner</th><th>Days after</th><th></th></tr></thead>'+
+    '<tbody>'+(rows || '<tr><td colspan="4"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">No steps yet — add the first one.</div></td></tr>')+'</tbody></table></div>'+
+    '<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">'+
+      '<button type="button" class="btn btn-sm" data-act="kbDraftStepAdd">+ Add step</button>'+
+      '<span style="font-size:11px;color:var(--ink3)">Days counted from the day you create the project · blank means no date</span>'+
+    '</div>';
+}
+function refreshKbDraftSteps(){
+  const box = document.getElementById('kbd_stepsWrap');
+  if(box) box.innerHTML = kbDraftStepsTable();
+}
+function readKbDraftSteps(){
+  const box = document.getElementById('kbd_steps');
+  if(!box || !box.querySelectorAll) return state.kbdSteps;
+  const rows = box.querySelectorAll('tbody tr[data-i]');
+  if(!rows || !rows.length) return state.kbdSteps;
+  const out = [];
+  for(let i=0;i<rows.length;i++){
+    const r = rows[i];
+    const g = function(f){
+      const el = r.querySelector('[data-f="'+f+'"]');
+      return el ? String(el.value == null? '' : el.value) : '';
+    };
+    out.push({title: g('title'), owner: g('owner'), offset: g('offset')});
+  }
+  state.kbdSteps = out;
+  return out;
+}
+function kbTeamOptions(){
+  return allTeam().map(function(n){
+    return '<option value="'+esc(n)+'" label="your team"></option>';
+  }).join('') + kbPeople().filter(function(p){
+    return allTeam().indexOf(p.name) === -1;
+  }).map(function(p){
+    return '<option value="'+esc(p.name)+'"'+(p.email? ' label="'+esc(p.email)+'"':'')+'></option>';
+  }).join('');
+}
+function formKbDraft(t){
+  t = t || {};
+  state.kbdSteps = (Array.isArray(t.steps)? t.steps : []).filter(function(x){ return x && typeof x === 'object'; }).map(function(x){
+    return {title:String(x.title||''), owner:String(x.owner||''), offset:(x.offset == null? '' : String(x.offset))};
+  });
+  if(!state.kbdSteps.length) state.kbdSteps = [{title:'', owner:'', offset:''}];
+  const cols = kbCols();
+  const want = String(t.col||'');
+  const colOpts = ['<option value="">'+(cols.length? 'First column':'—')+'</option>'].concat(cols.map(function(k){
+    return '<option value="'+k.id+'"'+(want===k.id? ' selected':'')+'>'+esc(k.title)+'</option>';
+  })).join('');
+  const c = t.color || '';
+  return '<form data-form="kbdraft"'+(t.id? ' data-id="'+esc(t.id)+'"':'')+'>'+
+    '<datalist id="kb_team">'+kbTeamOptions()+'</datalist>'+
+    '<div class="field"><label for="kbd_n">Draft name</label><input class="inp" id="kbd_n" name="name" required value="'+esc(t.name||'')+'" placeholder="e.g. Standard 10 kWh install"></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="kbd_c">Lands in</label><select class="inp" id="kbd_c" name="col">'+colOpts+'</select></div>'+
+      '<div class="field"><label for="kbd_p">Priority</label><select class="inp" id="kbd_p" name="priority">'+KB_PRIORITIES.map(function(p){ return '<option value="'+p+'"'+((t.priority||'Normal')===p? ' selected':'')+'>'+p+'</option>'; }).join('')+'</select></div>'+
+    '</div>'+
+    '<div class="field"><label>Colour <span class="opt">optional</span></label>'+
+      '<div class="kb-swatches" id="kbd_colors">'+
+        '<button type="button" class="kb-sw none'+(c? '':' on')+'" data-act="kbColor" data-v="" title="No colour">&times;</button>'+
+        KB_COLORS.map(function(x){
+          return '<button type="button" class="kb-sw'+(c===x.k? ' on':'')+'" data-act="kbColor" data-v="'+x.k+'" title="'+x.n+'" style="background:'+x.bg+';border-color:'+x.bd+'"></button>';
+        }).join('')+
+        '<input type="hidden" id="kbd_color" name="color" value="'+esc(c)+'">'+
+      '</div></div>'+
+    '<div class="field"><label>Steps <span style="font-weight:400;font-size:11px;color:var(--ink3)">the plan that gets stamped out each time</span></label>'+
+      '<div id="kbd_stepsWrap">'+kbDraftStepsTable()+'</div></div>'+
+    '<div class="field"><label for="kbd_no">Notes <span class="opt">optional</span></label><textarea class="inp" id="kbd_no" name="note" placeholder="Anything the project should start with.">'+esc(t.note||'')+'</textarea></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      '<button type="button" class="btn" data-act="closeModal" style="margin-right:auto">Cancel</button>'+
+      '<button type="button" class="btn btn-p" data-act="saveForm">'+(t.id? 'Save draft':'Create draft')+'</button>'+
+    '</div></form>';
+}
+function kbDraftsHTML(){
+  const list = kbTemplates();
+  const foot = '<div class="m-foot" style="margin:16px -15px -14px">'+
+      '<button type="button" class="btn" data-act="closeModal" style="margin-right:auto">Close</button>'+
+      '<button type="button" class="btn btn-p" data-act="kbDraftNew">New draft</button>'+
+    '</div>';
+  if(!list.length){
+    return '<p style="margin:0;font-size:12.5px;color:var(--ink3);line-height:1.65">A draft is a plan you use again — the same steps, the same owners, the same gaps between them. Make one for a standard install, a show stand, a warranty swap. Creating a project from it dates every step forward from today.</p>'+foot;
+  }
+  const rows = list.map(function(t){
+    const n = (Array.isArray(t.steps)? t.steps : []).filter(function(x){ return String(x.title||'').trim(); }).length;
+    const col = kbColById(t.col);
+    return '<tr><td><b>'+esc(t.name)+'</b>'+(t.note? '<div style="font-size:10.5px;color:var(--ink3)">'+esc(t.note)+'</div>':'')+'</td>'+
+      '<td>'+n+' step'+(n===1? '':'s')+'</td>'+
+      '<td>'+esc(col? col.title : 'first column')+'</td>'+
+      '<td style="text-align:right;white-space:nowrap">'+
+        '<button type="button" class="btn btn-sm btn-p" data-act="kbDraftUse" data-id="'+esc(t.id)+'">New project</button> '+
+        '<button type="button" class="btn btn-sm" data-act="kbDraftEdit" data-id="'+esc(t.id)+'">Edit</button> '+
+        '<button type="button" class="bstar" data-act="kbDraftDel" data-id="'+esc(t.id)+'" title="Delete this draft">&times;</button>'+
+      '</td></tr>';
+  }).join('');
+  return '<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:64px"><col style="width:118px"><col style="width:208px"></colgroup>'+
+    '<thead><tr><th>Draft</th><th>Steps</th><th>Lands in</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'+foot;
+}
 function formKbCard(c, colId){
   c = c || {};
   const cols = kbCols();
@@ -8163,7 +8380,9 @@ function formKbCard(c, colId){
       '<div class="field"><label for="kb_co">Company <span class="opt">optional</span></label><select class="inp" id="kb_co" name="cid">'+coOpts+'</select></div>'+
       '<div class="field"><label for="kb_due">Due</label><input class="inp" id="kb_due" name="due" type="date" value="'+esc(c.due||'')+'"></div>'+
     '</div>'+
-    '<div class="field"><label>Steps <span style="font-weight:400;font-size:11px;color:var(--ink3)">the plan inside this project · first open step is the one holding it up</span></label>'+
+    '<div class="field"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><label style="margin:0">Steps <span style="font-weight:400;font-size:11px;color:var(--ink3)">the plan inside this project · first open step is the one holding it up</span></label>'+
+      (c.id? '<button type="button" class="dlink" data-act="kbDraftFromCard" data-id="'+esc(c.id)+'">save this plan as a draft</button>':'')+
+    '</div>'+
       '<div id="kb_stepsWrap">'+kbStepsTable()+'</div></div>'+
     '<div class="field"><label for="kb_no">Notes</label><textarea class="inp" id="kb_no" name="note" placeholder="Anything else about this project.">'+esc(c.note||'')+'</textarea></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
