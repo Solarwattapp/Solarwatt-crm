@@ -562,6 +562,9 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .ev-link{font-size:11.5px;color:var(--ink2);background:#F7FAF9;border:1px solid var(--line2);border-radius:3px;padding:4px 7px}
 .kb-ev-dot{color:#7A6BA8;background:#F2EEFA;border-radius:2px;font-size:7.5px;font-weight:700;letter-spacing:.04em;padding:0 2px;line-height:11px;flex:none}
 .kb-ev{color:#3F2F6B;background:#EEE8F7;border-radius:3px;padding:1px 5px}
+.cal-x{font-size:9.5px;color:#4A3F72;background:#F2EEFA;border-radius:2px;padding:1px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+.cal-x.hol{color:#8A5A12;background:#FBF1DE}
+.cal-rp{color:var(--ink3);font-size:9px;margin-left:auto;flex:none;line-height:1}
 @media(max-width:700px){.cal-c{min-height:66px}.cal-ev span{display:none}.cal-ev{padding:2px 4px}}
 .kb-swatches{display:flex;align-items:center;gap:8px;padding:2px 0}
 .kb-sw{width:26px;height:26px;border:2px solid var(--line);border-radius:50%;padding:0;cursor:pointer;background:#fff}
@@ -1537,7 +1540,7 @@ const NAV_TABS = [
   {k:'dashboard', t:'Dashboard', h:'#/dashboard'},
   {k:'tasks',     t:'Tasks',     h:'#/tasks'},
   {k:'kanban',    t:'Kanban',    h:'#/kanban'},
-  {k:'events',    t:'Events',    h:'#/events'},
+  {k:'events',    t:'Calendar',  h:'#/events'},
   {k:'clients',   t:'Clients',   h:'#/clients'},
   {k:'stock',     t:'Stock',     h:'#/stock'},
   {k:'stc',       t:'STC rebate', h:'#/stc'},
@@ -3030,18 +3033,111 @@ function evAllDayToggled(t){
   if(box) box.style.display = t.checked? 'none' : '';
 }
 function evTime(e){ return e.t1? (e.t1 + (e.t2? '\u2013'+e.t2 : '')) : ''; }
+/* ---------- one event, many dates ---------- */
+const EV_REPEATS = [['none','Does not repeat'], ['daily','Every day'], ['weekly','Every week'], ['fortnightly','Every 2 weeks'], ['monthly','Every month']];
+const EV_MODES = [['f2f','Face to face'], ['online','Online meeting']];
+function evRepeatName(k){
+  for(let i=0;i<EV_REPEATS.length;i++){ if(EV_REPEATS[i][0] === k) return EV_REPEATS[i][1]; }
+  return 'Does not repeat';
+}
+function evRepeatKey(e){
+  const k = String((e && e.repeat) || 'none');
+  for(let i=0;i<EV_REPEATS.length;i++){ if(EV_REPEATS[i][0] === k) return k; }
+  return 'none';
+}
+function evModeOf(e){ return String((e && e.mode) || '') === 'online'? 'online' : 'f2f'; }
+function evModeName(k){
+  for(let i=0;i<EV_MODES.length;i++){ if(EV_MODES[i][0] === k) return EV_MODES[i][1]; }
+  return 'Face to face';
+}
+function evRepeatUntil(e){
+  const raw = String((e && e.repeatUntil) || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw)? raw : '';
+}
+function evRepeatText(e){
+  const k = evRepeatKey(e);
+  if(k === 'none') return '';
+  const until = evRepeatUntil(e);
+  return evRepeatName(k) + (until? ' until '+fmtShort(until) : '');
+}
+/* how many nights it runs */
+function evDur(e){
+  const a = e && e.start, b = e && evEnd(e);
+  return (a && b && b > a)? daysBetween(a, b) : 0;
+}
+/* the k-th date of the series — the anchor day is k=0 */
+function evOccStartAt(e, k){
+  if(!e || !e.start) return '';
+  const rep = evRepeatKey(e);
+  if(k === 0) return e.start;
+  if(rep === 'daily') return addDaysISO(e.start, k);
+  if(rep === 'weekly') return addDaysISO(e.start, 7*k);
+  if(rep === 'fortnightly') return addDaysISO(e.start, 14*k);
+  if(rep === 'monthly'){
+    const b = parseD(e.start);
+    if(!b) return '';
+    const y = b.getFullYear(), m = b.getMonth() + k, day = b.getDate();
+    const last = new Date(y, m + 1, 0).getDate();     /* 31 Jan + 1 month lands on 28/29 Feb */
+    return isoOf(new Date(y, m, Math.min(day, last)));
+  }
+  return '';
+}
+/* every date the event lands on between two days, both ends included */
+function evOccDates(e, fromISO, toISO){
+  const out = [];
+  if(!e || !e.start) return out;
+  const dur = evDur(e);
+  const until = evRepeatUntil(e);
+  if(evRepeatKey(e) === 'none'){
+    if(e.start <= toISO && addDaysISO(e.start, dur) >= fromISO) out.push(e.start);
+    return out;
+  }
+  const stop = (until && until < toISO)? until : toISO;
+  for(let k=0; k<600; k++){
+    const d = evOccStartAt(e, k);
+    if(!d) break;
+    if(d > stop) break;
+    if(addDaysISO(d, dur) >= fromISO) out.push(d);
+  }
+  return out;
+}
+/* one date of a repeating event, shaped like an event so every screen can read it */
+function evOcc(e, startISO){
+  const o = Object.assign({}, e);
+  o.start = startISO;
+  o.end = evDur(e)? addDaysISO(startISO, evDur(e)) : '';
+  o.occOf = e.id;
+  return o;
+}
+function evDayOccs(iso){
+  const out = [];
+  events().forEach(function(e){
+    evOccDates(e, iso, iso).forEach(function(d){ out.push(evOcc(e, d)); });
+  });
+  return out.sort(function(a, b){
+    const ta = a.allday? '' : (a.t1 || '99:99');
+    const tb = b.allday? '' : (b.t1 || '99:99');
+    return ta < tb? -1 : ta > tb? 1 : String(evLabel(a)).localeCompare(String(evLabel(b)));
+  });
+}
+/* the next date of everything still live, soonest first */
+function evComingOccs(horizon){
+  const today = todayISO();
+  const to = addDaysISO(today, typeof horizon === 'number'? horizon : 400);
+  const out = [];
+  events().filter(evLive).forEach(function(e){
+    const ds = evOccDates(e, today, to);
+    if(ds.length) out.push(evOcc(e, ds[0]));
+  });
+  return out.sort(function(a, b){ return a.start < b.start? -1 : a.start > b.start? 1 : 0; });
+}
 function evLinkedCards(id){
   return kbCards().filter(function(c){ return c.eventId === id; });
 }
 /* events worth watching: not finished, and starting inside the window */
 function evUpcoming(n){
   const win = (typeof n === 'number')? n : EV_SOON;
-  return events().filter(evLive).filter(function(e){
-    if(!e.start) return false;
-    if(evEnd(e) < todayISO()) return false;
-    const d = evDaysTo(e);
-    return d === null || d <= win;
-  }).sort(function(a,b){ return a.start < b.start? -1 : a.start > b.start? 1 : 0; });
+  return evComingOccs(win + 1);
 }
 /* every live event that has not finished yet, soonest first */
 function evComing(){
@@ -3077,6 +3173,115 @@ function evOptions(q){
       '<b>'+esc(evLabel(e))+'</b>'+
       '<span class="m">'+esc(tail)+'</span></button>';
   }).join('');
+}
+/* ---------- calendars you did not type in ---------- */
+function easterISO(y){
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19*a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2*e + 2*i - h - k) % 7, m = Math.floor((a + 11*h + 22*l) / 304);
+  const mo = Math.floor((h + l - 7*m + 114) / 31), da = ((h + l - 7*m + 114) % 31) + 1;
+  return isoOf(new Date(y, mo - 1, da));
+}
+/* the days the whole country takes off — state show days and school terms come through .ics */
+function auHolidays(y){
+  const east = easterISO(y);
+  return [
+    {iso:y+'-01-01', t:"New Year's Day"},
+    {iso:y+'-01-26', t:'Australia Day'},
+    {iso:east, t:'Good Friday'},
+    {iso:addDaysISO(east, 3), t:'Easter Monday'},
+    {iso:y+'-04-25', t:'Anzac Day'},
+    {iso:y+'-12-25', t:'Christmas Day'},
+    {iso:y+'-12-26', t:'Boxing Day'}
+  ];
+}
+function calFeeds(){
+  if(!Array.isArray(DB.settings.calFeeds)) DB.settings.calFeeds = [];
+  return DB.settings.calFeeds;
+}
+function calHolidaysOn(){ return !!DB.settings.calHol; }
+function calExtra(iso){
+  const out = [];
+  if(calHolidaysOn()){
+    auHolidays(Number(iso.slice(0,4))).forEach(function(h){ if(h.iso === iso) out.push({t:h.t, k:'hol'}); });
+  }
+  calFeeds().forEach(function(f){
+    if(!f || !f.on) return;
+    (f.events||[]).forEach(function(x){
+      if(x && x.s && x.s <= iso && (x.e || x.s) >= iso) out.push({t:x.t, k:'feed', src:f.name});
+    });
+  });
+  return out;
+}
+/* a .ics file is just folded lines; read the dates and forget the rest */
+function icsUnfold(text){
+  return String(text||'').replace(/\r\n/g,'\n').replace(/\r/g,'\n').replace(/\n[ \t]/g,'');
+}
+function icsDate(v){
+  const m = String(v||'').trim().match(/(\d{4})(\d{2})(\d{2})/);
+  return m? m[1]+'-'+m[2]+'-'+m[3] : '';
+}
+function parseICS(text, name){
+  const blocks = icsUnfold(text).split('BEGIN:VEVENT').slice(1);
+  const out = [];
+  blocks.forEach(function(b){
+    const cut = b.indexOf('END:VEVENT');
+    const body = cut > -1? b.slice(0, cut) : b;
+    const sRaw = (body.match(/^DTSTART[^:\n]*:([^\n]+)/m) || [])[1] || '';
+    const eRaw = (body.match(/^DTEND[^:\n]*:([^\n]+)/m) || [])[1] || '';
+    const tRaw = (body.match(/^SUMMARY:(.*)$/m) || [])[1] || '';
+    const iso = icsDate(sRaw);
+    if(!iso) return;
+    let end = icsDate(eRaw);
+    if(end && end > iso) end = addDaysISO(end, -1);     /* DTEND is the day after */
+    out.push({
+      s: iso,
+      e: (end && end >= iso)? end : iso,
+      t: String(tRaw).replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/gi, ' ').replace(/\s+/g,' ').trim() || 'Busy'
+    });
+  });
+  return {id: uid('cf'), name: String(name||'Imported calendar').slice(0,60), on: true, events: out.slice(0, 2000)};
+}
+function calExtraCard(){
+  const feeds = calFeeds();
+  const rows = feeds.map(function(f){
+    return '<div class="ev-row" style="cursor:default">'+
+      '<span class="avatar" style="background:#F2EEFA;color:#3F2F6B">&#9783;</span>'+
+      '<span class="grow"><b>'+esc(f.name)+'</b><span class="meta">'+(f.events||[]).length+' dates · read only</span></span>'+
+      '<button type="button" class="fbtn'+(f.on? ' on':'')+'" data-act="calFeedOn" data-id="'+esc(f.id)+'">'+(f.on? 'On':'Off')+'</button>'+
+      '<button type="button" class="btn btn-sm" data-act="calFeedDel" data-id="'+esc(f.id)+'">Remove</button>'+
+    '</div>';
+  }).join('');
+  return '<div class="card" style="margin-top:14px"><div class="card-h" style="align-items:center;gap:10px;flex-wrap:wrap">'+
+    '<h2>Other calendars</h2>'+
+    '<div class="ev-tools" style="margin-left:auto">'+
+      '<button type="button" class="fbtn'+(calHolidaysOn()? ' on':'')+'" data-act="calHolidays" title="Australia-wide public holidays">AU public holidays</button>'+
+      '<button type="button" class="btn btn-sm" data-act="newCalFeed">Add calendar (.ics)</button>'+
+    '</div></div>'+
+    '<div class="card-b tight">'+(rows || '<div style="padding:10px 13px;font-size:11.5px;color:var(--ink3)">No calendars added yet. School holidays, your team calendar, a customer’s install schedule — export it as an .ics and add it here.</div>')+
+      '<div style="padding:9px 13px;border-top:1px solid var(--line2);font-size:11px;color:var(--ink3);line-height:1.5">'+
+        'These draw on the grid in their own colour and stay read only — they never mix with your own events. '+
+        'A live subscription would need a server to fetch it (this app runs offline), so an .ics is read once: add it again when the source changes.'+
+      '</div>'+
+    '</div></div>';
+}
+function formCalFeed(){
+  state.calIcsText = '';
+  return '<form data-form="calfeed">'+
+    '<div class="field"><label for="cf_n">Name</label><input class="inp" id="cf_n" name="name" required placeholder="QLD school holidays 2027"></div>'+
+    '<div class="field"><label for="cf_u">Link to the .ics <span class="opt">optional</span></label>'+
+      '<input class="inp" id="cf_u" name="url" placeholder="https://…/calendar.ics">'+
+      '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:4px">Only works when the calendar host allows the app to read it. If nothing comes back, download the file and use the button below.</div></div>'+
+    '<div class="field"><label>Or pick the file</label>'+
+      '<div style="display:flex;align-items:center;gap:9px">'+
+        '<label class="btn btn-sm" style="position:relative;overflow:hidden;margin:0">Choose .ics<input type="file" accept=".ics,text/calendar" data-role="calFeedFile" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>'+
+        '<span class="hint" id="cf_pick" style="font-size:11.5px;color:var(--ink3)">nothing picked yet</span>'+
+      '</div></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      '<button type="button" class="btn" data-act="closeModal" style="margin-right:auto">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">Add calendar</button>'+
+    '</div></form>';
 }
 /* ---------- one calendar, three spans ---------- */
 const EV_VIEWS = [['month','Month'], ['week','Week'], ['fortnight','Fortnight']];
@@ -3142,18 +3347,20 @@ function evStepBy(n){
   state.evMonth = state.evAnchor.slice(0,7);
 }
 function evChip(e){
-  return '<button type="button" class="cal-ev" data-act="viewEvent" data-id="'+e.id+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
-    '<i style="background:'+(EV_TONE[e.type||'Other'] || '#7C8A94')+'"></i><span>'+esc(evLabel(e))+'</span></button>';
+  const base = e.occOf || e.id;
+  const rp = evRepeatKey(e) !== 'none'? '<span class="cal-rp" title="'+esc(evRepeatText(e))+'">&#8635;</span>' : '';
+  return '<button type="button" class="cal-ev" data-act="viewEvent" data-id="'+base+'" data-v="'+esc(e.start||'')+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
+    '<i style="background:'+(EV_TONE[e.type||'Other'] || '#7C8A94')+'"></i><span>'+esc(evLabel(e))+'</span>'+rp+'</button>';
 }
 function evBigCard(e){
   const tone = EV_TONE[e.type||'Other'] || '#7C8A94';
   const clock = e.allday? 'All day' : (evTime(e) || '');
   const where = [e.city, evStateCode(e.state)].filter(Boolean).join(' ');
   const meta = [e.type || '', where, e.booth? 'Stand '+e.booth : ''].filter(Boolean).join(' · ');
-  return '<button type="button" class="cal-ev big" data-act="viewEvent" data-id="'+e.id+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
+  return '<button type="button" class="cal-ev big" data-act="viewEvent" data-id="'+(e.occOf || e.id)+'" data-v="'+esc(e.start||'')+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
     '<i style="background:'+tone+'"></i>'+
     '<span class="bk">'+
-      (clock? '<span class="tm">'+esc(clock)+'</span>' : '')+
+      (clock || evRepeatKey(e) !== 'none'? '<span class="tm">'+esc([clock, evRepeatKey(e) !== 'none'? '↻':'', evModeOf(e) === 'online'? 'Online':''].filter(Boolean).join(' · '))+'</span>' : '')+
       '<span class="nm">'+esc(evLabel(e))+'</span>'+
       (meta? '<span class="mt">'+esc(meta)+'</span>' : '')+
     '</span></button>';
@@ -3161,11 +3368,7 @@ function evBigCard(e){
 function evCellHTML(iso, mode){
   const today = todayISO();
   const m = evCursor().slice(0,7);
-  const list = events().filter(function(e){ return evCovers(e, iso); }).sort(function(a, b){
-    const ta = a.allday? '' : (a.t1 || '99:99');
-    const tb = b.allday? '' : (b.t1 || '99:99');
-    return ta < tb? -1 : ta > tb? 1 : String(evLabel(a)).localeCompare(String(evLabel(b)));
-  });
+  const list = evDayOccs(iso);
   const out = mode === 'month' && iso.slice(0,7) !== m;
   let head;
   if(mode === 'month'){
@@ -3179,8 +3382,12 @@ function evCellHTML(iso, mode){
   const body = mode === 'month'
     ? list.slice(0, cap).map(evChip).join('') + (list.length > cap? '<span class="cal-more">+'+(list.length-cap)+' more</span>' : '')
     : (list.length? list.map(evBigCard).join('') : '<div class="cal-empty">+ Add event</div>');
+  const extras = calExtra(iso).slice(0, mode === 'month'? 2 : 4);
+  const xHtml = extras.map(function(x){
+    return '<span class="cal-x'+(x.k === 'hol'? ' hol':'')+'" title="'+esc(x.t + (x.src? ' · '+x.src : ''))+'">'+esc(x.t)+'</span>';
+  }).join('');
   return '<div class="cal-c'+(out? ' out':'')+(mode === 'month'? '' : ' wide')+(iso === today? ' today' : '')+'" data-act="evDay" data-v="'+iso+'" title="Click to add an event on this day">'+
-    head+body+'</div>';
+    head+body+xHtml+'</div>';
 }
 function evMonthNow(){ return evCursor().slice(0,7); }
 function evMonthTitle(m){ return EV_MONTHS[Number(m.slice(5,7))-1]+' '+m.slice(0,4); }
@@ -3215,8 +3422,10 @@ function evRow(e){
   const dt = evDaysTo(e);
   const when = dt === 0? 'today' : dt === 1? 'tomorrow' : dt > 1? 'in '+dt+' days' : 'running now';
   const clock = e.allday? 'All day' : evTime(e);
+  const online = evModeOf(e) === 'online';
   const where = [e.city, evStateCode(e.state)].filter(Boolean).join(' ');
-  const meta = [e.type || '', where, clock, e.owner || ''].filter(Boolean).join(' · ');
+  const rep = evRepeatKey(e) !== 'none'? '↻ '+evRepeatName(evRepeatKey(e)).toLowerCase() : '';
+  const meta = [e.type || '', online? 'Online' : where, clock, e.owner || '', rep].filter(Boolean).join(' · ');
   const n = evLinkedCards(e.id).length;
   return '<div class="ev-row" data-act="viewEvent" data-id="'+e.id+'" title="Open the event">'+
     '<div class="ev-date-c">'+evDateTile(e)+'</div>'+
@@ -3229,13 +3438,17 @@ function viewEvents(){
   const cols = evCols();
   const days = evViewDays();
   const title = evViewTitle();
-  const coming = evComing();
+  const coming = evComingOccs();
   const nxt = state.evMore? coming : coming.slice(0,5);
   const liveNow = events().filter(evLive);
-  const inView = liveNow.filter(function(e){
-    for(let i=0;i<days.length;i++) if(evCovers(e, days[i])) return true;
-    return false;
-  }).length;
+  const seenOcc = {};
+  let inView = 0;
+  days.forEach(function(iso){
+    evDayOccs(iso).forEach(function(o){
+      const key = (o.occOf || o.id) + '@' + o.start;
+      if(!seenOcc[key]){ seenOcc[key] = 1; inView++; }
+    });
+  });
   const scope = v === 'month'? 'touching '+title : 'in this '+(v === 'week'? 'week' : 'fortnight');
   const heads = EV_DOW.slice(0, cols).map(function(d){ return '<div class="cal-h">'+d+'</div>'; }).join('');
   const grid = days.map(function(iso){ return evCellHTML(iso, v); }).join('');
@@ -3243,7 +3456,7 @@ function viewEvents(){
   const gridStyle = cols === 5? ' style="grid-template-columns:repeat(5,minmax(0,1fr))"' : '';
 
   return ''+
-  '<div class="pg-head"><div><h1>Events</h1><p class="sub">'+liveNow.length+' to come · '+inView+' '+scope+' · shows, visits and travel, with the prep projects that make them happen</p></div>'+
+  '<div class="pg-head"><div><h1>Calendar</h1><p class="sub">'+events().length+' events · '+liveNow.length+' to come · '+inView+' '+scope+' · meetings, site visits and shows, with the prep projects that make them happen</p></div>'+
     '<div class="pg-actions">'+
       '<div class="ev-search"><span class="mag">&#9906;</span>'+
         '<input class="inp" id="ev_search" data-role="evSearch" autocomplete="off" placeholder="Find an event — name, city, state, owner" value="">'+
@@ -3259,11 +3472,13 @@ function viewEvents(){
       '<button class="fbtn'+(state.evWork? ' on':'')+'" data-act="evWork" title="'+
         (state.evWork? 'Monday to Friday — click for the full week' : 'Full week — click to hide the weekend')+'">'+
         (state.evWork? 'Mon–Fri' : 'Mon–Sun')+'</button>'+
+      '<button class="fbtn'+(calHolidaysOn()? ' on':'')+'" data-act="calHolidays" title="Australia-wide public holidays">Holidays</button>'+
       '<button class="fbtn" data-act="evMonth" data-v="-1" title="Previous" style="padding:0 9px">‹</button>'+
       '<button class="fbtn" data-act="evMonth" data-v="1" title="Next" style="padding:0 9px">›</button>'+
     '</div></div>'+
     '<div class="card-b tight"><div class="cal-wrap"><div class="'+gridCls+'"'+gridStyle+'>'+heads+grid+'</div></div></div>'+
   '</div>'+
+  calExtraCard()+
 
   '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Next up</h2><span class="hint">'+
       (coming.length? (state.evMore? 'all '+coming.length+' · soonest first' : nxt.length+' of '+coming.length+' · soonest first') : 'nothing booked')+
@@ -3272,13 +3487,23 @@ function viewEvents(){
     (coming.length > 5? '<div class="ev-more"><button class="btn btn-sm" data-act="evMore">'+(state.evMore? 'Show the first 5' : 'Show all '+coming.length+' events')+'</button></div>' : '')+
     '</div></div>';
 }
-function evPreview(ev){
+function evPreview(ev, occISO){
   if(!ev) return;
-  state.evId = ev.id;
-  modal(evLabel(ev), evPreviewHTML(ev));
+  const base = ev.occOf? (evById(ev.occOf) || ev) : ev;
+  state.evId = base.id;
+  const iso = String(occISO || '');
+  const show = (/^\d{4}-\d{2}-\d{2}$/.test(iso) && iso !== base.start)? evOcc(base, iso) : base;
+  modal(evLabel(base), evPreviewHTML(show));
 }
 function evPreviewHTML(ev){
   const co = ev.cid? byId.c(ev.cid) : null;
+  const baseId = ev.occOf || ev.id;
+  const online = evModeOf(ev) === 'online';
+  const link = String(ev.link||'').trim();
+  const addr = String(ev.addrLine||'').trim() || (co? (function(){
+    const l = allAddrsOf(co);
+    return l.length? addrOneLine(l[0]) : '';
+  })() : '');
   const d = evDaysTo(ev);
   const when = d === 0? 'today' : d === 1? 'tomorrow' : d > 0? 'in '+d+' days' : 'under way';
   const clock = ev.allday? 'All day' : (evTime(ev) || '');
@@ -3291,8 +3516,12 @@ function evPreviewHTML(ev){
   }
   const kv = [
     row('When', esc(evWhenText(ev)) + (clock? ' · <span class="ev-clock">'+esc(clock)+'</span>' : '') + ' · <span class="ev-in">'+esc(when)+'</span>'),
+    ev.occOf? row('This date', esc(fmtDate(ev.start)) + (evRepeatKey(ev) !== 'none'? ' · <span class="ev-in">one date of the series</span>' : '')) : '',
+    row('Repeats', esc(evRepeatText(ev) || 'Does not repeat') + (evRepeatKey(ev) !== 'none'? ' · <span class="ev-in">editing changes every date</span>' : '')),
     row('Type', esc(ev.type || 'Other')),
-    row('Where', where? esc(where) : ''),
+    row('How', online? 'Online meeting' : 'Face to face'),
+    row('Where', online? (link? 'Online — the link is below' : 'Online') : (where? esc(where) : '')),
+    (!online && addr)? row('Address', esc(addr)) : '',
     ev.booth? row('Stand', esc(ev.booth)) : '',
     co? row('Customer', esc(co.company)) : '',
     ev.owner? row('Owner', esc(ev.owner)) : '',
@@ -3327,7 +3556,8 @@ function evPreviewHTML(ev){
   '<div class="m-foot" style="margin:16px -15px -14px">'+
     '<button type="button" class="btn" data-act="closeModal" style="margin-right:auto">Close</button>'+
     '<button type="button" class="btn" data-act="evProject">Plan a prep project</button>'+
-    '<button type="button" class="btn btn-p" data-act="editEvent" data-id="'+ev.id+'">Edit event</button>'+
+    (online && link? '<a class="btn btn-p" href="'+esc(link)+'" target="_blank" rel="noopener">Join meeting</a>' : '')+
+    '<button type="button" class="btn'+(online && link? '':' btn-p')+'" data-act="editEvent" data-id="'+baseId+'">Edit event</button>'+
   '</div>';
   return html;
 }
@@ -3373,6 +3603,47 @@ function refreshEvDocs(){
   const box = document.getElementById('ev_docsWrap');
   if(box) box.innerHTML = evDocsTable();
 }
+/* the address picks itself off the customer record */
+function evAddrOptions(cid, pick){
+  const c = cid? byId.c(cid) : null;
+  const list = c? allAddrsOf(c) : [];
+  if(!list.length) return '<option value="">No address on file</option>';
+  return ['<option value="">— the address on file —</option>'].concat(list.map(function(a){
+    return '<option value="'+esc(a.id||'')+'"'+(String(pick||'')===String(a.id||'')? ' selected':'')+'>'+
+      esc(addrOneLine(a) || (a.main? 'Billing address' : 'Site'))+'</option>';
+  })).join('');
+}
+function evAddrPicked(a){
+  if(!a) return;
+  const place = document.getElementById('ev_lo');
+  const city = document.getElementById('ev_ci');
+  const st = document.getElementById('ev_stt');
+  if(place) place.value = String(a.addr||'').trim();
+  if(city) city.value = String(a.city||'').trim();
+  if(st) st.value = evStateCode(a.state);
+}
+function evCompanyPicked(){
+  const co = document.getElementById('ev_co');
+  const cid = co? String(co.value||'') : '';
+  const c = cid? byId.c(cid) : null;
+  const list = c? allAddrsOf(c) : [];
+  const sel = document.getElementById('ev_addr');
+  if(sel) sel.innerHTML = evAddrOptions(cid, '');
+  const hint = document.getElementById('ev_addrhint');
+  if(hint) hint.textContent = !c? 'Pick a company and its addresses come across.'
+    : (list.length? 'Pick the site — street, suburb and state fill in from the record.' : 'This company has no address on file yet — type it in below.');
+  if(list.length) evAddrPicked(list[0]);
+}
+function evAddrSelectPicked(){
+  const co = document.getElementById('ev_co');
+  const c = co && co.value? byId.c(co.value) : null;
+  if(!c) return;
+  const sel = document.getElementById('ev_addr');
+  const id = sel? String(sel.value||'') : '';
+  const list = allAddrsOf(c);
+  const a = list.filter(function(x){ return String(x.id||'') === id; })[0] || list[0] || null;
+  evAddrPicked(a);
+}
 function formEvent(ev){
   ev = ev || {};
   const id = ev.id || '';
@@ -3410,17 +3681,37 @@ function formEvent(ev){
       '<div class="field"><label for="ev_t1">From</label><input class="inp" id="ev_t1" name="t1" type="time" value="'+esc(ev.t1||'')+'"></div>'+
       '<div class="field"><label for="ev_t2">To</label><input class="inp" id="ev_t2" name="t2" type="time" value="'+esc(ev.t2||'')+'"></div>'+
     '</div>'+
-    '<div class="field"><label for="ev_lo">Venue</label><input class="inp" id="ev_lo" name="place" value="'+esc(ev.place||'')+'" placeholder="e.g. ICC Sydney, Hall 4"></div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="ev_ci">City / town</label><input class="inp" id="ev_ci" name="city" value="'+esc(ev.city||'')+'" placeholder="Sydney"></div>'+
-      '<div class="field"><label for="ev_stt">State</label><select class="inp" id="ev_stt" name="state">'+
-        '<option value="">— none —</option>'+
-        EV_STATES.map(function(x){ return '<option value="'+x[0]+'"'+((evStateCode(ev.state)===x[0])? ' selected':'')+'>'+x[0]+' · '+x[1]+'</option>'; }).join('')+
+      '<div class="field"><label for="ev_rp">Repeats</label><select class="inp" id="ev_rp" name="repeat">'+
+        EV_REPEATS.map(function(x){ return '<option value="'+x[0]+'"'+(evRepeatKey(ev)===x[0]? ' selected':'')+'>'+x[1]+'</option>'; }).join('')+
       '</select></div>'+
+      '<div class="field"><label for="ev_ru">Repeat until <span class="opt">optional</span></label><input class="inp" id="ev_ru" name="repeatUntil" type="date" value="'+esc(evRepeatUntil(ev))+'"></div>'+
+    '</div>'+
+    '<div class="field"><label>How you meet</label>'+
+      '<div class="seg" id="ev_modes">'+EV_MODES.map(function(m){
+        return '<button type="button" class="fbtn'+(evModeOf(ev)===m[0]? ' on':'')+'" data-act="evMode" data-v="'+m[0]+'">'+m[1]+'</button>';
+      }).join('')+'</div>'+
+      '<input type="hidden" id="ev_mode" name="mode" value="'+evModeOf(ev)+'"></div>'+
+    '<div id="ev_online"'+(evModeOf(ev)==='online'? '':' style="display:none"')+'>'+
+      '<div class="field"><label for="ev_lk">Meeting link</label><input class="inp" id="ev_lk" name="link" value="'+esc(ev.link||'')+'" placeholder="https://teams.microsoft.com/l/meetup-join/…">'+
+        '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:4px">Paste the Teams / Zoom / Meet link — the preview gets a Join button.</div></div>'+
+    '</div>'+
+    '<div id="ev_f2f"'+(evModeOf(ev)==='online'? ' style="display:none"':'')+'>'+
+      '<div class="field"><label for="ev_addr">Address on file <span class="opt">from the customer record</span></label>'+
+        '<select class="inp" id="ev_addr" name="addrId" data-role="evAddr">'+evAddrOptions(ev.cid||'', ev.addrId||'')+'</select>'+
+        '<div class="hint" id="ev_addrhint" style="font-size:11px;color:var(--ink3);margin-top:4px">Pick a company and its addresses come across.</div></div>'+
+      '<div class="field"><label for="ev_lo">Venue</label><input class="inp" id="ev_lo" name="place" value="'+esc(ev.place||'')+'" placeholder="e.g. ICC Sydney, Hall 4"></div>'+
+      '<div class="frow two">'+
+        '<div class="field"><label for="ev_ci">City / town</label><input class="inp" id="ev_ci" name="city" value="'+esc(ev.city||'')+'" placeholder="Sydney"></div>'+
+        '<div class="field"><label for="ev_stt">State</label><select class="inp" id="ev_stt" name="state">'+
+          '<option value="">— none —</option>'+
+          EV_STATES.map(function(x){ return '<option value="'+x[0]+'"'+((evStateCode(ev.state)===x[0])? ' selected':'')+'>'+x[0]+' · '+x[1]+'</option>'; }).join('')+
+        '</select></div>'+
+      '</div>'+
     '</div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="ev_bo">Stand / booth <span class="opt">optional</span></label><input class="inp" id="ev_bo" name="booth" value="'+esc(ev.booth||'')+'" placeholder="B12"></div>'+
-      '<div class="field"><label for="ev_co">Customer <span class="opt">optional</span></label><select class="inp" id="ev_co" name="cid">'+coOpts+'</select></div>'+
+      '<div class="field"><label for="ev_co">Customer <span class="opt">optional</span></label><select class="inp" id="ev_co" name="cid" data-role="evCompany">'+coOpts+'</select></div>'+
     '</div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="ev_ow">Owner</label><input class="inp" id="ev_ow" name="owner" list="kb_team_ev" value="'+esc(ev.owner||'')+'" placeholder="Who is running it"><datalist id="kb_team_ev"></datalist></div>'+
@@ -4912,8 +5203,32 @@ function onClick(e){
     return;
   }
   if(act==='newEvent'){ state.evDay = evCursor(); modal('New event', formEvent({start: state.evDay})); return; }
-  if(act==='viewEvent'){ evPreview(evById(el.dataset.id)); return; }
+  if(act==='viewEvent'){ evPreview(evById(el.dataset.id), el.dataset.v || ''); return; }
+  if(act==='evMode'){
+    const v = String(el.dataset.v||'') === 'online'? 'online' : 'f2f';
+    state.evMode = v;
+    const hid = document.getElementById('ev_mode'); if(hid) hid.value = v;
+    const on = document.getElementById('ev_online'); if(on) on.style.display = v === 'online'? '' : 'none';
+    const f2 = document.getElementById('ev_f2f'); if(f2) f2.style.display = v === 'online'? 'none' : '';
+    Array.prototype.slice.call(document.querySelectorAll('[data-act="evMode"]')).forEach(function(b){
+      b.classList.toggle('on', String(b.dataset.v||'') === v);
+    });
+    queueDraft();
+    return;
+  }
   if(act==='editEvent'){ const ev = evById(el.dataset.id); if(ev) modal(evLabel(ev), formEvent(ev)); return; }
+  if(act==='calHolidays'){ DB.settings.calHol = !DB.settings.calHol; save(); render(); return; }
+  if(act==='calFeedOn'){
+    const f = calFeeds().filter(function(x){ return x.id === el.dataset.id; })[0];
+    if(f){ f.on = !f.on; save(); render(); }
+    return;
+  }
+  if(act==='calFeedDel'){
+    DB.settings.calFeeds = calFeeds().filter(function(x){ return x.id !== el.dataset.id; });
+    save(); render(); toast('Calendar removed');
+    return;
+  }
+  if(act==='newCalFeed'){ modal('Add a calendar', formCalFeed()); return; }
   if(act==='evMonth'){
     const v = el.dataset.v;
     if(v === 'today'){ state.evAnchor = ''; state.evMonth = ''; }
@@ -5848,6 +6163,24 @@ function onSubmit(e){
     return;
   }
 
+  if(kind==='calfeed'){
+    const nm = String(v.name||'').trim() || 'Imported calendar';
+    const url = String(v.url||'').trim();
+    const addFeed = function(txt){
+      const f = parseICS(txt, nm);
+      if(!f.events.length){ toast('No dates found in that calendar'); return; }
+      calFeeds().push(f);
+      state.calIcsText = '';
+      save(); clearDraft(); closeModal(); render();
+      toast(f.events.length+' dates added from “'+nm+'”');
+    };
+    if(state.calIcsText){ addFeed(state.calIcsText); return; }
+    if(!url){ toast('Paste a link or pick the .ics file'); return; }
+    fetch(url).then(function(r){ return r.text(); }).then(addFeed).catch(function(){
+      toast('Could not read that link — download the .ics and pick the file instead');
+    });
+    return;
+  }
   if(kind==='event'){
     const nm = String(v.title||'').replace(/\s+/g,' ').trim();
     if(!nm){ toast('Give the event a name'); return; }
@@ -5867,6 +6200,19 @@ function onSubmit(e){
     e.state = evStateCode(v.state);
     e.booth = String(v.booth||'').trim();
     e.cid = v.cid || '';
+    e.mode = (String(v.mode||'') === 'online')? 'online' : 'f2f';
+    e.link = (e.mode === 'online')? String(v.link||'').trim() : '';
+    e.repeat = evRepeatKey({repeat:v.repeat});
+    e.repeatUntil = (e.repeat === 'none')? '' : (/^\d{4}-\d{2}-\d{2}$/.test(String(v.repeatUntil||''))? String(v.repeatUntil) : '');
+    e.addrId = String(v.addrId||'');
+    e.addrLine = '';
+    if(e.mode === 'f2f' && e.cid){
+      const co = byId.c(e.cid);
+      const list = co? allAddrsOf(co) : [];
+      const pick = list.filter(function(a){ return String(a.id||'') === e.addrId; })[0] || list[0] || null;
+      e.addrLine = pick? addrOneLine(pick) : '';
+    }
+    if(e.mode === 'online') e.addrId = '';
     e.owner = String(v.owner||'').trim();
     e.people = String(v.people||'').trim();
     e.budget = Number(v.budget) || 0;
@@ -6091,6 +6437,23 @@ function onChange(e){
     return;
   }
   if(role==='actInternal'){ state.actInternal = !!e.target.checked; actRepaintPeople(); return; }
+  if(role==='calFeedFile'){
+    const fl = e.target.files && e.target.files[0];
+    if(!fl) return;
+    const fr = new FileReader();
+    fr.onload = function(){
+      state.calIcsText = String(fr.result || '');
+      const lab = document.getElementById('cf_pick');
+      if(lab) lab.textContent = fl.name + ' · ' + Math.max(1, Math.round(fl.size/1024)) + ' KB';
+      const nm = document.getElementById('cf_n');
+      if(nm && !String(nm.value||'').trim()) nm.value = fl.name.replace(/\.ics$/i, '');
+      queueDraft();
+    };
+    fr.readAsText(fl);
+    return;
+  }
+  if(role==='evCompany'){ evCompanyPicked(); queueDraft(); return; }
+  if(role==='evAddr'){ evAddrSelectPicked(); queueDraft(); return; }
   if(role==='evStart'){ evStartChanged(e.target); return; }
   if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
   if(role==='orderPdf'){
