@@ -5406,11 +5406,6 @@ function onChange(e){
     });
     return;
   }
-  if(role==='evSearch'){
-    const drop = document.getElementById('ev_drop');
-    if(drop) drop.innerHTML = evOptions(e.target.value);
-    return;
-  }
   if(role==='evFile'){
     const fl = e.target.files && e.target.files[0];
     if(!fl) return;
@@ -5581,6 +5576,11 @@ let searchDebounce = null;
 function onInput(e){
   if(modalOpen) queueDraft();
   const role = e.target.dataset.role;
+  if(role==='evSearch'){
+    const drop = document.getElementById('ev_drop');
+    if(drop) drop.innerHTML = evOptions(e.target.value);
+    return;
+  }
   if(role==='groupName'){ const g = groupById(e.target.dataset.id); if(g){ const n=String(e.target.value||'').replace(/\s+/g,' ').trim(); if(n) g.name=n; clearTimeout(searchDebounce); searchDebounce=setTimeout(()=>save(),500); } return; }
   if(role==='groupSearch'){
     state.groupQ = e.target.value;
