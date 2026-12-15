@@ -57,7 +57,7 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 .bar{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .bar-in{max-width:1180px;margin:0 auto;padding:9px 14px;display:grid;grid-template-columns:1fr auto;grid-template-areas:"brand act" "tabs tabs";gap:8px 12px;align-items:center}
 @media(min-width:860px){
-  .bar-in{grid-template-columns:auto 1fr auto;grid-template-areas:"brand tabs act";gap:16px;padding:6px 22px;min-height:58px}
+  .bar-in{grid-template-columns:auto 1fr auto;grid-template-areas:"brand tabs act";gap:14px;padding:6px 22px;min-height:58px;max-width:1300px}
   /* wide screens wrap the tabs instead of hiding the last one off the edge */
   .tabs{overflow-x:visible;flex-wrap:wrap;row-gap:2px;align-content:center}
 }
@@ -70,7 +70,7 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 .bar-act{grid-area:act;display:flex;align-items:center;gap:8px;justify-self:end}
 .gsearch{display:none}
 @media(min-width:860px){
-  .gsearch{display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;width:178px}
+  .gsearch{display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;width:158px}
   .gsearch input{border:0;outline:0;width:100%;background:none;font-size:13px}
   .gsearch input::placeholder{color:var(--ink3)}
 }
@@ -80,7 +80,7 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 .tab{position:relative;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border-radius:var(--rs);font-size:13px;font-weight:500;color:var(--ink2);white-space:nowrap;flex:none;transition:background .14s,color .14s}
 .tab:hover{background:#F4F8F8;color:var(--ink)}
 .tab.on{background:var(--teal);color:#fff;font-weight:600}
-@media(min-width:860px){.tab{height:32px;font-size:12px;padding:0 7px}}
+@media(min-width:860px){.tab{height:32px;font-size:12px;padding:0 6px}}
 .tab.gear{width:32px;padding:0;justify-content:center;flex:none;border:1px solid var(--line);background:#fff;color:var(--ink2)}
 .tab.gear:hover{background:var(--teal-soft);color:var(--teal);border-color:var(--teal-soft)}
 .tab.gear.on{background:var(--teal);color:#fff;border-color:var(--teal)}
@@ -421,6 +421,36 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb.compact .kb-col{flex:0 0 208px;width:208px}
 .kb.compact .kb-drop{gap:4px;padding:6px}
 .kb-mini{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:12px;line-height:1.5}
+/* events */
+.cal-wrap{border:1px solid var(--line2);border-radius:4px;overflow:hidden}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line2)}
+.cal-h{background:#F7FAF9;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);padding:6px 4px;text-align:center}
+.cal-c{background:#fff;min-height:80px;padding:5px 6px;display:flex;flex-direction:column;gap:3px;cursor:pointer;overflow:hidden}
+.cal-c:hover{background:#F4F9F8}
+.cal-c.out{background:#FBFCFC}
+.cal-c.out .cal-n{color:#B9C4CA}
+.cal-c.today{background:var(--teal-soft)}
+.cal-n{font-size:11px;color:var(--ink3)}
+.cal-c.today .cal-n{color:var(--teal);font-weight:600}
+.cal-ev{display:flex;align-items:center;gap:5px;border:0;background:#F1F5F4;border-radius:3px;padding:2px 5px;font-size:10.5px;text-align:left;color:var(--ink);cursor:pointer;overflow:hidden;width:100%;font-family:inherit}
+.cal-ev:hover{background:#E6EEEC}
+.cal-ev i{width:3px;height:12px;border-radius:2px;flex:0 0 3px}
+.cal-ev span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-more{font-size:10px;color:var(--ink3);padding-left:2px}
+.ev-row .meta{font-size:11.5px;color:var(--ink3);display:block;overflow:hidden;text-overflow:ellipsis}
+.ev-row{display:flex;align-items:center;gap:11px;padding:9px 13px;border-bottom:1px solid var(--line2);cursor:pointer}
+.ev-row:last-child{border-bottom:0}
+.ev-row:hover{background:#F7FAF9}
+.ev-date{width:44px;flex:0 0 44px;text-align:center;border:1px solid var(--line2);border-radius:var(--rs);padding:3px 0;line-height:1.15}
+.ev-date b{display:block;font-size:15px;font-family:var(--d)}
+.ev-date span{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3)}
+.ev-right{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.field label .opt{font-weight:400;font-size:10.5px;color:var(--ink3);margin-left:6px}
+.ev-links{display:flex;flex-direction:column;gap:4px;margin-bottom:7px}
+.ev-link{font-size:11.5px;color:var(--ink2);background:#F7FAF9;border:1px solid var(--line2);border-radius:3px;padding:4px 7px}
+.kb-ev-dot{color:#7A6BA8;background:#F2EEFA;border-radius:2px;font-size:7.5px;font-weight:700;letter-spacing:.04em;padding:0 2px;line-height:11px;flex:none}
+.kb-ev{color:#3F2F6B;background:#EEE8F7;border-radius:3px;padding:1px 5px}
+@media(max-width:700px){.cal-c{min-height:66px}.cal-ev span{display:none}.cal-ev{padding:2px 4px}}
 .kb-swatches{display:flex;align-items:center;gap:8px;padding:2px 0}
 .kb-sw{width:26px;height:26px;border:2px solid var(--line);border-radius:50%;padding:0;cursor:pointer;background:#fff}
 .kb-sw.on{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--teal)}
@@ -581,7 +611,7 @@ function kbLoad(v){
     const steps = (Array.isArray(c.steps)? c.steps : []).filter(st=> st && typeof st === 'object').map(function(st){
       return {id: st.id || uid('ks'), title: String(st.title||''), owner: String(st.owner||''), due: String(st.due||''), done: !!st.done, doneAt: st.doneAt || ''};
     });
-    const out = {id:c.id, col:c.col || (cols[0] && cols[0].id) || '', title:String(c.title||'Untitled'), note:c.note||'', cid:c.cid||'', due:c.due||'', priority:c.priority||'Normal', color:(kbColor(c.color)? c.color : ''), pos:(typeof c.pos === 'number'? c.pos : 0), created:c.created||'', steps:steps};
+    const out = {id:c.id, col:c.col || (cols[0] && cols[0].id) || '', title:String(c.title||'Untitled'), note:c.note||'', cid:c.cid||'', due:c.due||'', priority:c.priority||'Normal', color:(kbColor(c.color)? c.color : ''), eventId:String(c.eventId||''), pos:(typeof c.pos === 'number'? c.pos : 0), created:c.created||'', steps:steps};
     return out;
   });
   return {cols:cols, cards:cards};
@@ -628,6 +658,12 @@ function hydrate(p){
       l.assignments = l.assignedCid? [{cid:l.assignedCid, pid:l.assignedPid||'', at:l.assignedAt||l.created||'', km:(typeof l.assignedKm==='number'? l.assignedKm:null)}] : [];
     }
     return l;
+  });
+  DB.events = (Array.isArray(p.events)? p.events : []).map(function(e){
+    if(!Array.isArray(e.docs)) e.docs = [];
+    if(!e.start) e.start = todayISO();
+    if(!e.status) e.status = 'Planned';
+    return e;
   });
   const kbBack = kbLoad(p.kanban);
   if(kbBack) DB.kanban = kbBack;
@@ -1362,7 +1398,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, evMonth:'', evDay:'', evId:'', evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -1372,6 +1408,7 @@ function go(hash){ location.hash = hash; }
 const NAV_TABS = [
   {k:'dashboard', t:'Dashboard', h:'#/dashboard'},
   {k:'kanban',    t:'Kanban',    h:'#/kanban'},
+  {k:'events',    t:'Events',    h:'#/events'},
   {k:'clients',   t:'Clients',   h:'#/clients'},
   {k:'stock',     t:'Stock',     h:'#/stock'},
   {k:'stc',       t:'STC rebate', h:'#/stc'},
@@ -1450,6 +1487,7 @@ function render(){
   else if(parts[0]==='reminders') html = viewReminders();
   else if(parts[0]==='kanban') html = viewKanban();
   else if(parts[0]==='stc') html = viewSTC();
+  else if(parts[0]==='events') html = viewEvents();
   else if(parts[0]==='reports') html = viewReports();
   else if(parts[0]==='data') html = viewData();
   else html = viewDashboard();
@@ -2441,7 +2479,7 @@ function formAddress(cid, a){
       '<div class="field"><label for="ad_pc">Postcode</label><input class="inp" id="ad_pc" name="postcode" value="'+esc(a.postcode||'')+'"></div>'+
     '</div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="ad_ph">Phone at this site <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label><input class="inp" id="ad_ph" name="phone" value="'+esc(a.phone||'')+'" placeholder="Leave blank to use the HQ number" autocomplete="off"></div>'+
+      '<div class="field"><label for="ad_ph">Phone at this site <span class="opt">optional</span></label><input class="inp" id="ad_ph" name="phone" value="'+esc(a.phone||'')+'" placeholder="Leave blank to use the HQ number" autocomplete="off"></div>'+
       '<div class="field"><label for="ad_co">Country</label>'+countryControl(a.country || (c && c.country) || 'Australia')+'</div>'+
     '</div>'+
     '<div class="field"><label for="ad_no">Note</label><input class="inp" id="ad_no" name="note" value="'+esc(a.note||'')+'" placeholder="Key access, opening hours, who to ask for"></div>'+
@@ -2731,7 +2769,7 @@ function viewSTC(){
         '<input class="inp" id="stc_date" data-role="stcDate" type="date" value="'+esc(when)+'"></div>'+
       '<div class="field"><label for="stc_price">STC value ($ each)</label>'+
         '<input class="inp" id="stc_price" data-role="stcPrice" type="number" min="0" step="0.5" value="'+esc(String(Number(state.stcPrice)||0))+'"></div>'+
-      '<div class="field"><label for="stc_sys">System price ex GST <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label>'+
+      '<div class="field"><label for="stc_sys">System price ex GST <span class="opt">optional</span></label>'+
         '<input class="inp" id="stc_sys" data-role="stcSys" type="number" min="0" step="50" placeholder="e.g. 9500" value="'+esc(state.stcSys===''? '' : String(state.stcSys))+'"></div>'+
     '</div>'+
     '<div class="filterbar" style="margin:2px 0 0">'+
@@ -2780,6 +2818,245 @@ function viewSTC(){
       '<div><b>3.</b> Multiply that tapered capacity by the STC factor for the install month, round down to whole certificates, then multiply by your STC value.</div>'+
       '<div style="margin-top:8px;color:var(--ink3)">The program closes on 1 Jan 2030 — nothing is created after that. This is an estimate for quoting: the <a href="https://www.rec-registry.gov.au/rec-registry/app/calculators/sgu-stc-calculator" target="_blank" rel="noopener" style="color:var(--teal)">REC Registry calculator</a> is the figure that gets paid.</div>'+
     '</div></div></div>';
+}
+
+/* ---------- EVENTS ---------- */
+/* A show, a roadshow, a customer visit. Each one can carry its own prep projects
+   on the board (a project points back here through card.eventId), notes and links. */
+const EV_TYPES = ['Trade show','Roadshow','Customer meeting','Site visit','Training','Webinar','Internal','Other'];
+const EV_STATUS = ['Planned','Confirmed','Attending','Done','Cancelled'];
+const EV_LIVE = ['Planned','Confirmed','Attending'];
+const EV_TONE = {'Trade show':'#0B5754','Roadshow':'#25547C','Customer meeting':'#215F45','Site visit':'#9A6714','Training':'#5B4B8A','Webinar':'#25547C','Internal':'#7C8A94','Other':'#7C8A94'};
+const EV_SOON = 14;
+const EV_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+function events(){
+  if(!Array.isArray(DB.events)) DB.events = [];
+  return DB.events;
+}
+function evById(id){
+  const l = events();
+  for(let i=0;i<l.length;i++){ if(l[i].id === id) return l[i]; }
+  return null;
+}
+function evLabel(e){ return (e && e.title) || 'Untitled event'; }
+function evEnd(e){ return (e.end && e.end >= e.start)? e.end : e.start; }
+function evCovers(e, iso){ return !!e.start && e.start <= iso && evEnd(e) >= iso; }
+function evLive(e){ return EV_LIVE.indexOf(e.status || 'Planned') > -1; }
+function evDaysTo(e){ return daysBetween(todayISO(), e.start); }
+function evShift(iso, n){ const d = parseD(iso); if(!d) return iso; d.setDate(d.getDate()+n); return isoOf(d); }
+function evBadge(s){
+  s = s || 'Planned';
+  const kind = s==='Done'? 'good' : s==='Cancelled'? 'risk' : s==='Confirmed'? 'blue' : s==='Attending'? 'teal' : 'watch';
+  return badge(kind, s);
+}
+function evWhenText(e){
+  if(!e.start) return 'no date';
+  const a = fmtDate(e.start);
+  return (e.end && e.end > e.start)? a+' → '+fmtDate(e.end) : a;
+}
+function evPlaceText(e){
+  return [e.place, e.city].filter(function(x){ return x && String(x).trim(); }).join(' · ');
+}
+function evLinkedCards(id){
+  return kbCards().filter(function(c){ return c.eventId === id; });
+}
+/* events worth watching: not finished, and starting inside the window */
+function evUpcoming(n){
+  const win = (typeof n === 'number')? n : EV_SOON;
+  return events().filter(evLive).filter(function(e){
+    if(!e.start) return false;
+    if(evEnd(e) < todayISO()) return false;
+    const d = evDaysTo(e);
+    return d === null || d <= win;
+  }).sort(function(a,b){ return a.start < b.start? -1 : a.start > b.start? 1 : 0; });
+}
+function evMonthNow(){ return (state.evMonth || todayISO()).slice(0,7); }
+function evMonthTitle(m){ return EV_MONTHS[Number(m.slice(5,7))-1]+' '+m.slice(0,4); }
+function evMonthStep(m, n){
+  const y = Number(m.slice(0,4)), mo = Number(m.slice(5,7)) - 1;
+  return isoOf(new Date(y, mo + n, 1)).slice(0,7);
+}
+function evMonthCells(m){
+  const y = Number(m.slice(0,4)), mo = Number(m.slice(5,7)) - 1;
+  const first = new Date(y, mo, 1);
+  const back = (first.getDay() + 6) % 7;          /* Monday-first grid */
+  const start = new Date(y, mo, 1 - back);
+  const out = [];
+  for(let i=0;i<42;i++) out.push(isoOf(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)));
+  /* a sixth row that belongs entirely to the next month is noise */
+  const lastRow = out.slice(35);
+  if(lastRow.every(function(d){ return d.slice(0,7) !== m; })) return out.slice(0,35);
+  return out;
+}
+function evRow(e){
+  const d = parseD(e.start) || new Date();
+  const dt = evDaysTo(e);
+  const when = dt === 0? 'today' : dt === 1? 'tomorrow' : dt > 1? 'in '+dt+' days' : 'running now';
+  const meta = [e.type || '', evPlaceText(e), e.owner || ''].filter(Boolean).join(' · ');
+  const n = evLinkedCards(e.id).length;
+  return '<div class="ev-row" data-act="editEvent" data-id="'+e.id+'">'+
+    '<div class="ev-date"><b>'+d.getDate()+'</b><span>'+MON[d.getMonth()]+'</span></div>'+
+    '<div class="grow"><b>'+esc(evLabel(e))+'</b><span class="meta">'+esc(meta || evWhenText(e))+'</span></div>'+
+    '<div class="ev-right">'+(n? '<span class="hint">'+n+' project'+(n>1?'s':'')+'</span>':'')+evBadge(e.status)+'<span class="hint">'+esc(when)+'</span></div>'+
+  '</div>';
+}
+function viewEvents(){
+  const m = evMonthNow();
+  const cells = evMonthCells(m);
+  const today = todayISO();
+  const all = events();
+  const nxt = evUpcoming(120).slice(0,6);
+  const liveNow = all.filter(evLive);
+  const monthCount = liveNow.filter(function(e){ return e.start.slice(0,7) === m || (e.end||'').slice(0,7) === m; }).length;
+
+  const heads = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(function(d){ return '<div class="cal-h">'+d+'</div>'; }).join('');
+  const grid = cells.map(function(iso){
+    const inM = iso.slice(0,7) === m;
+    const list = all.filter(function(e){ return evCovers(e, iso); });
+    const shown = list.slice(0,2).map(function(e){
+      return '<button type="button" class="cal-ev" data-act="editEvent" data-id="'+e.id+'" title="'+esc(evLabel(e))+'">'+
+        '<i style="background:'+(EV_TONE[e.type||'Other'] || '#7C8A94')+'"></i><span>'+esc(evLabel(e))+'</span></button>';
+    }).join('');
+    const more = list.length > 2? '<span class="cal-more">+'+(list.length-2)+' more</span>' : '';
+    return '<div class="cal-c'+(inM? '' : ' out')+(iso === today? ' today' : '')+'" data-act="evDay" data-v="'+iso+'" title="Click to add an event on this day">'+
+      '<div class="cal-n">'+Number(iso.slice(8,10))+(iso === today? ' · today' : '')+'</div>'+shown+more+'</div>';
+  }).join('');
+
+  return ''+
+  '<div class="pg-head"><div><h1>Events</h1><p class="sub">'+liveNow.length+' to come · '+monthCount+' touching '+evMonthTitle(m)+' · shows, visits and travel, with the prep projects that make them happen</p></div>'+
+    '<div class="pg-actions"><button class="btn" data-act="evMonth" data-v="today">This month</button><button class="btn btn-p" data-act="newEvent">New event</button></div></div>'+
+
+  '<div class="card"><div class="card-h"><h2>'+esc(evMonthTitle(m))+'</h2>'+
+    '<div style="display:flex;align-items:center;gap:6px">'+
+      '<button class="fbtn" data-act="evMonth" data-v="-1" title="Previous month" style="padding:0 9px">‹</button>'+
+      '<button class="fbtn" data-act="evMonth" data-v="1" title="Next month" style="padding:0 9px">›</button>'+
+    '</div></div>'+
+    '<div class="card-b tight"><div class="cal-wrap"><div class="cal">'+heads+grid+'</div></div></div>'+
+  '</div>'+
+
+  '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Next up</h2><span class="hint">'+(nxt.length? 'soonest first':'nothing booked')+'</span></div>'+
+    '<div class="card-b tight">'+(nxt.length? nxt.map(evRow).join('') : emptyBox('No events booked','Click a day in the calendar, or New event, and give it a date.'))+'</div></div>';
+}
+function evDocsTable(){
+  const rows = state.evDocs.map(function(d, i){
+    const isFile = /^data:/.test(d.url || '');
+    const kb = d.size? Math.round(d.size/1024)+' KB' : 'file';
+    return '<tr data-i="'+i+'">'+
+      '<td><input class="inp" data-f="name" value="'+esc(d.name||'')+'" placeholder="Name — agenda, floor plan, quote"></td>'+
+      '<td>'+(isFile
+        ? '<span class="hint">attached file · '+kb+'</span><input type="hidden" data-f="url" value="">'
+        : '<input class="inp" data-f="url" value="'+esc(d.url||'')+'" placeholder="https://…">')+'</td>'+
+      '<td style="width:52px">'+(d.url? '<a class="btn btn-sm" href="'+esc(d.url)+'" target="_blank" rel="noopener"'+(isFile? ' download="'+esc(d.name||'file')+'"':'')+'>Open</a>' : '')+'</td>'+
+      '<td style="width:22px"><button type="button" class="bstar" data-act="evDocDel" data-i="'+i+'" style="color:#B4453C" title="Remove">×</button></td>'+
+    '</tr>';
+  }).join('');
+  return '<div style="border:1px solid var(--line2);border-radius:4px;overflow:hidden">'+
+    '<table class="tbl" id="ev_docs"><colgroup><col><col><col style="width:52px"><col style="width:22px"></colgroup>'+
+    '<thead><tr><th>Document</th><th>Link or file</th><th></th><th></th></tr></thead><tbody>'+
+    (rows || '<tr><td colspan="4"><div style="font-size:11.5px;color:var(--ink3);padding:6px 8px">Nothing attached yet.</div></td></tr>')+
+    '</tbody></table></div>';
+}
+function readEvDocs(){
+  const box = document.getElementById('ev_docs');
+  if(!box || !box.querySelectorAll) return state.evDocs;
+  const rows = box.querySelectorAll('tbody tr[data-i]');
+  if(!rows || !rows.length) return state.evDocs;
+  const out = [];
+  for(let i=0;i<rows.length;i++){
+    const r = rows[i];
+    const idx = Number(r.dataset.i);
+    const old = state.evDocs[idx] || {};
+    const nm = r.querySelector('[data-f="name"]');
+    const ur = r.querySelector('[data-f="url"]');
+    let url = ur? String(ur.value||'').trim() : (old.url||'');
+    if(!url && /^data:/.test(old.url||'')) url = old.url;   /* a kept file survives a re-read */
+    out.push({id: old.id || uid('evd'), name: nm? String(nm.value||'').trim() : (old.name||''),
+              url: url, size: old.size || 0});
+  }
+  return out;
+}
+function refreshEvDocs(){
+  const box = document.getElementById('ev_docsWrap');
+  if(box) box.innerHTML = evDocsTable();
+}
+function formEvent(ev){
+  ev = ev || {};
+  const id = ev.id || '';
+  state.evId = id;
+  state.evDay = ev.start || state.evDay || todayISO();
+  state.evDocs = (Array.isArray(ev.docs)? ev.docs : []).map(function(d){ return {id:d.id||uid('evd'), name:d.name||'', url:d.url||'', size:d.size||0}; });
+  state.evDocsFor = id || 'new';
+  const cos = DB.customers.slice().sort(function(a,b){ return String(a.company||'').localeCompare(String(b.company||'')); });
+  const coOpts = ['<option value="">— none —</option>'].concat(cos.map(function(x){
+    return '<option value="'+x.id+'"'+((ev.cid||'')===x.id? ' selected':'')+'>'+esc(x.company)+'</option>';
+  })).join('');
+  const typeOpts = EV_TYPES.map(function(t){ return '<option value="'+t+'"'+((ev.type||'Trade show')===t? ' selected':'')+'>'+t+'</option>'; }).join('');
+  const statOpts = EV_STATUS.map(function(t){ return '<option value="'+t+'"'+((ev.status||'Planned')===t? ' selected':'')+'>'+t+'</option>'; }).join('');
+  const linked = id? evLinkedCards(id) : [];
+  const linkedHtml = linked.length
+    ? linked.map(function(c){
+        const col = kbColById(c.col);
+        return '<span class="ev-link">'+esc(c.title)+' · '+esc(col? col.title : '—')+' · '+(c.due? 'due '+esc(fmtShort(c.due)) : 'no date')+'</span>';
+      }).join('')
+    : '<span class="hint">No prep project yet. A project carries the steps, owners and dates, and shows up on the board and in Reminders.</span>';
+
+  return '<form data-form="event"'+(id? ' data-id="'+esc(id)+'"':'')+'>'+
+    '<div class="field"><label for="ev_ti">Event</label><input class="inp" id="ev_ti" name="title" required value="'+esc(ev.title||'')+'" placeholder="e.g. Solar &amp; Storage Live 2027"></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="ev_ty">Type</label><select class="inp" id="ev_ty" name="type">'+typeOpts+'</select></div>'+
+      '<div class="field"><label for="ev_st">Status</label><select class="inp" id="ev_st" name="status">'+statOpts+'</select></div>'+
+    '</div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="ev_sd">Starts</label><input class="inp" id="ev_sd" name="start" type="date" value="'+esc(ev.start|| state.evDay ||'')+'"></div>'+
+      '<div class="field"><label for="ev_ed">Ends <span class="opt">optional</span></label><input class="inp" id="ev_ed" name="end" type="date" value="'+esc(ev.end||'')+'"></div>'+
+    '</div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="ev_t1">From</label><input class="inp" id="ev_t1" name="t1" type="time" value="'+esc(ev.t1||'')+'"></div>'+
+      '<div class="field"><label for="ev_t2">To</label><input class="inp" id="ev_t2" name="t2" type="time" value="'+esc(ev.t2||'')+'"></div>'+
+    '</div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="ev_lo">Venue</label><input class="inp" id="ev_lo" name="place" value="'+esc(ev.place||'')+'" placeholder="e.g. ICC Sydney, Hall 4"></div>'+
+      '<div class="field"><label for="ev_ci">City</label><input class="inp" id="ev_ci" name="city" value="'+esc(ev.city||'')+'" placeholder="Sydney"></div>'+
+    '</div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="ev_bo">Stand / booth <span class="opt">optional</span></label><input class="inp" id="ev_bo" name="booth" value="'+esc(ev.booth||'')+'" placeholder="B12"></div>'+
+      '<div class="field"><label for="ev_co">Customer <span class="opt">optional</span></label><select class="inp" id="ev_co" name="cid">'+coOpts+'</select></div>'+
+    '</div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="ev_ow">Owner</label><input class="inp" id="ev_ow" name="owner" list="kb_team_ev" value="'+esc(ev.owner||'')+'" placeholder="Who is running it"><datalist id="kb_team_ev"></datalist></div>'+
+      '<div class="field"><label for="ev_pe">People going <span class="opt">optional</span></label><input class="inp" id="ev_pe" name="people" value="'+esc(ev.people||'')+'" placeholder="Names, comma separated"></div>'+
+    '</div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="ev_bu">Budget <span class="opt">optional</span></label><input class="inp" id="ev_bu" name="budget" type="number" min="0" step="50" value="'+esc(ev.budget? String(ev.budget):'')+'" placeholder="e.g. 12000"></div>'+
+      '<div class="field"><label for="ev_cs">Spent so far <span class="opt">optional</span></label><input class="inp" id="ev_cs" name="cost" type="number" min="0" step="50" value="'+esc(ev.cost? String(ev.cost):'')+'" placeholder="e.g. 4500"></div>'+
+    '</div>'+
+    '<div class="field"><label>Project on the board <span class="opt">the prep, with steps and owners</span></label>'+
+      '<div class="ev-links">'+linkedHtml+'</div>'+
+      '<button type="button" class="btn btn-sm" data-act="evProject">'+(linked.length? 'Add another prep project':'Plan a prep project')+'</button></div>'+
+    '<div class="field"><label>Documents <span class="opt">agenda, floor plan, quote — a link, or a small file kept inside the app</span></label>'+
+      '<div id="ev_docsWrap">'+evDocsTable()+'</div>'+
+      '<div style="display:flex;gap:7px;margin-top:7px">'+
+        '<button type="button" class="btn btn-sm" data-act="evDocAdd">Add link</button>'+
+        '<label class="btn btn-sm" style="position:relative;overflow:hidden;margin:0">Attach file<input type="file" data-role="evFile" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>'+
+      '</div></div>'+
+    '<div class="field"><label for="ev_no">Notes</label><textarea class="inp" id="ev_no" name="note" placeholder="Travel plans, what to show, who to meet.">'+esc(ev.note||'')+'</textarea></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      (id? '<button type="button" class="btn btn-d" data-act="delEvent" data-id="'+esc(id)+'" style="margin-right:auto">Delete</button>':'')+
+      '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">'+(id? 'Save event':'Add event')+'</button>'+
+    '</div>'+
+  '</form>';
+}
+function evRemRow(e){
+  const d = evDaysTo(e);
+  const when = d === 0? 'today' : d === 1? 'tomorrow' : d > 1? 'in '+d+' days' : 'running now';
+  const place = evPlaceText(e);
+  return '<div class="row">'+
+    '<span class="avatar" style="background:#EEE8F7;color:#3F2F6B">&#9670;</span>'+
+    '<span class="grow"><b>'+esc(evLabel(e))+'</b><span class="meta">'+(e.type? esc(e.type)+' · ':'')+esc(evWhenText(e))+' · '+esc(when)+(place? ' · '+esc(place):'')+'</span></span>'+
+    '<button class="btn btn-sm" data-act="editEvent" data-id="'+e.id+'" title="Open the event to change dates, notes or prep">Edit</button>'+
+  '</div>';
 }
 
 /* ---------- REMINDERS ---------- */
@@ -2853,6 +3130,12 @@ function viewReminders(){
       '<div class="card-b tight">'+(tCount? kbToday.map(kbDueRow).join('')+today.map(r=>remRowFull(r)).join('') : emptyBox('Nothing due today','Set a follow-up from your next call.'))+'</div></div>'+
     '<div class="card"><div class="card-h"><h2>Upcoming</h2><span class="hint">'+uCount+(kbSoon.length? ' · next 3 working days':'')+'</span></div>'+
       '<div class="card-b tight">'+(uCount? kbSoon.map(kbDueRow).join('')+later.slice(0,14).map(r=>remRowFull(r)).join('') : emptyBox('Nothing scheduled',''))+'</div></div>'+
+    (function(){
+      const up = evUpcoming(EV_SOON);
+      if(!up.length) return '';
+      return '<div class="card"><div class="card-h"><h2>Events coming up</h2><span class="hint">next '+EV_SOON+' days</span></div>'+
+        '<div class="card-b tight">'+up.map(evRemRow).join('')+'</div></div>';
+    })()+
     (done.length? '<div class="card"><div class="card-h"><h2>Recently done</h2><span class="hint">last 8</span></div><div class="card-b tight">'+done.map(r=>remRowFull(r,true)).join('')+'</div></div>':'')+
   '</div>';
 }
@@ -3905,7 +4188,7 @@ function formContact(cid, p){
       '<div class="field"><label for="cp_ph">Office phone</label><input class="inp" id="cp_ph" name="phone" value="'+esc(p.phone||'')+'"></div>'+
     '</div>'+
     '<div class="field"><label for="cp_mb">Mobile</label><input class="inp" id="cp_mb" name="mobile" value="'+esc(p.mobile||'')+'"></div>'+
-    '<div class="field"><label for="cp_li">LinkedIn <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label>'+
+    '<div class="field"><label for="cp_li">LinkedIn <span class="opt">optional</span></label>'+
       '<input class="inp" id="cp_li" name="linkedin" value="'+esc(p.linkedin||'')+'" placeholder="robert-ford-a1b2c3" autocomplete="off">'+
       '<div style="font-size:11px;color:var(--ink3);margin-top:3px">Just the profile slug, or paste the full linkedin.com/in/... URL.</div></div>'+
     '<div class="field"><label for="cp_bd">Birthday <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional — day and month is enough</span></label>'+
@@ -4044,6 +4327,46 @@ function onClick(e){
     return;
   }
   if(act==='stcEdit'){ state.stcEdit = !state.stcEdit; render(); return; }
+  if(act==='newEvent'){ state.evDay = todayISO(); modal('New event', formEvent({start: state.evDay})); return; }
+  if(act==='editEvent'){ const ev = evById(el.dataset.id); if(ev) modal(evLabel(ev), formEvent(ev)); return; }
+  if(act==='evMonth'){
+    const v = el.dataset.v;
+    state.evMonth = (v === 'today')? '' : evMonthStep(evMonthNow(), Number(v) || 0);
+    render(); return;
+  }
+  if(act==='evDay'){
+    state.evDay = el.dataset.v || todayISO();
+    modal('New event — '+fmtDate(state.evDay), formEvent({start: state.evDay}));
+    return;
+  }
+  if(act==='evDocAdd'){
+    state.evDocs = readEvDocs();
+    state.evDocs.push({id:uid('evd'), name:'', url:''});
+    refreshEvDocs();
+    return;
+  }
+  if(act==='evDocDel'){
+    state.evDocs = readEvDocs();
+    const i = Number(el.dataset.i);
+    if(!isNaN(i)) state.evDocs.splice(i, 1);
+    refreshEvDocs();
+    return;
+  }
+  if(act==='evProject'){
+    const ev = evById(state.evId || '');
+    if(!ev){ toast('Save the event first, then plan its prep'); return; }
+    if(!confirm('Open the project form? Anything not saved on this event will be lost.')) return;
+    modal('Plan a project', formKbCard({title:'Prep — '+evLabel(ev), due: evShift(ev.start, -7), eventId: ev.id}, ''));
+    return;
+  }
+  if(act==='delEvent'){
+    const ev = evById(el.dataset.id);
+    if(!ev) return;
+    if(!confirm('Delete "'+evLabel(ev)+'"? Projects on the board stay, they just lose the event tag.')) return;
+    DB.events = events().filter(function(x){ return x.id !== ev.id; });
+    closeModal(); save(); render(); toast('Event deleted');
+    return;
+  }
   if(act==='stcSizeDel'){ toast(stcSizeDel(Number(el.dataset.v)||0)); render(); return; }
   if(act==='stcSizeAdd'){
     const box = document.getElementById('stc_new');
@@ -4832,6 +5155,37 @@ function onSubmit(e){
     return;
   }
 
+  if(kind==='event'){
+    const nm = String(v.title||'').replace(/\s+/g,' ').trim();
+    if(!nm){ toast('Give the event a name'); return; }
+    const start = v.start || state.evDay || todayISO();
+    let e = editing? evById(editing) : null;
+    if(!e){ e = {id:uid('ev'), created:todayISO()}; events().push(e); }
+    e.title = nm;
+    e.type = EV_TYPES.indexOf(v.type) > -1? v.type : 'Other';
+    e.status = EV_STATUS.indexOf(v.status) > -1? v.status : 'Planned';
+    e.start = start;
+    e.end = (v.end && v.end > start)? v.end : '';
+    e.t1 = v.t1 || ''; e.t2 = v.t2 || '';
+    e.place = String(v.place||'').trim();
+    e.city = String(v.city||'').trim();
+    e.booth = String(v.booth||'').trim();
+    e.cid = v.cid || '';
+    e.owner = String(v.owner||'').trim();
+    e.people = String(v.people||'').trim();
+    e.budget = Number(v.budget) || 0;
+    e.cost = Number(v.cost) || 0;
+    e.note = String(v.note||'').trim();
+    state.evDocs = readEvDocs();
+    e.docs = state.evDocs.filter(function(d){ return String(d.name||'').trim() || String(d.url||'').trim(); }).map(function(d){
+      return {id:d.id||uid('evd'), name:String(d.name||'').trim() || 'Document', url:String(d.url||'').trim(), size:d.size||0};
+    });
+    state.evDocsFor = null; state.evId = e.id;
+    save(); clearDraft(); closeModal(); render();
+    toast(editing? 'Event updated' : 'Event added');
+    return;
+  }
+
   if(kind==='kbcard'){
     const nm = String(v.title||'').replace(/\s+/g,' ').trim();
     if(!nm){ toast('Give the project a name'); return; }
@@ -4843,6 +5197,7 @@ function onSubmit(e){
     c.cid = v.cid || '';
     c.due = v.due || '';
     c.priority = KB_PRIORITIES.indexOf(v.priority) > -1 ? v.priority : 'Normal';
+    c.eventId = String(v.eventId||'');
     c.color = kbColor(v.color)? v.color : '';
     readKbSteps();
     c.steps = state.kbSteps.filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
@@ -4991,6 +5346,22 @@ function onChange(e){
       if(row) row.innerHTML = pdfRowHTML();
       if(box) box.value = '';
     });
+    return;
+  }
+  if(role==='evFile'){
+    const fl = e.target.files && e.target.files[0];
+    if(!fl) return;
+    if(fl.size > 716800){ toast('Keep attachments under 700 KB — link bigger files instead'); e.target.value=''; return; }
+    const box = e.target;
+    const rd = new FileReader();
+    rd.onload = function(){
+      state.evDocs = readEvDocs();
+      state.evDocs.push({id:uid('evd'), name:fl.name, url:String(rd.result||''), size:fl.size});
+      refreshEvDocs();
+      if(box) box.value = '';
+      toast(fl.name+' attached — Save to keep it');
+    };
+    rd.readAsDataURL(fl);
     return;
   }
   if(role==='stcCap'){ state.stcCap = Math.max(0, Math.min(100, Number(e.target.value)||0)); render(); return; }
@@ -6749,6 +7120,8 @@ function kbCardHTML(c){
   if(co) meta.push('<span>'+esc(co.company)+'</span>');
   if(c.due) meta.push('<span class="'+(late?'od':'')+'">'+esc(fmtShort(c.due))+'</span>');
   if(pr !== 'Normal') meta.push('<span>'+esc(pr)+'</span>');
+  const evTag = c.eventId? evById(c.eventId) : null;
+  if(evTag) meta.push('<span class="kb-ev" title="Prep for '+esc(evLabel(evTag))+'">&#9670; '+esc(evLabel(evTag).length > 20? evLabel(evTag).slice(0,19)+'…' : evLabel(evTag))+'</span>');
   const pg = kbStepProgress(c), nx = kbNextStep(c);
   let stepsHtml = '';
   if(pg.total){
@@ -6774,8 +7147,10 @@ function kbCardCompactHTML(c){
   const pr = c.priority || 'Normal';
   const dot = pr==='High'? 'var(--rust)' : pr==='Low'? 'var(--ink3)' : 'var(--teal)';
   const late = c.due && c.due < todayISO();
-  return '<div class="kb-card kb-mini" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'"'+kbCardStyle(c)+' title="Click to open this project">'+
+  const ev = c.eventId? evById(c.eventId) : null;
+  return '<div class="kb-card kb-mini" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'"'+kbCardStyle(c)+' title="'+(ev? 'Prep for '+esc(evLabel(ev)) : 'Click to open this project')+'">'+
     '<span class="kb-dot" style="background:'+dot+'"></span>'+
+    (ev? '<span class="kb-ev-dot" title="Prep for '+esc(evLabel(ev))+'">EV</span>' : '')+
     '<span class="kb-mini-t">'+esc(c.title)+'</span>'+
     '<span class="kb-mini-d'+(late?' od':'')+'">'+(c.due? esc(fmtShort(c.due)) : '')+'</span>'+
   '</div>';
@@ -6930,12 +7305,13 @@ function formKbCard(c, colId){
   const cos = DB.customers.slice().sort((a,b)=> String(a.company||'').localeCompare(String(b.company||'')));
   const coOpts = ['<option value="">— none —</option>'].concat(cos.map(x=> '<option value="'+x.id+'"'+((c.cid||'')===x.id? ' selected':'')+'>'+esc(x.company)+'</option>')).join('');
   return '<form data-form="kbcard"'+(c.id? ' data-id="'+esc(c.id)+'"':'')+'>'+
+    '<input type="hidden" name="eventId" value="'+esc(c.eventId||'')+'">'+
     '<div class="field"><label for="kb_ti">Project</label><input class="inp" id="kb_ti" name="title" required value="'+esc(c.title||'')+'" placeholder="e.g. H3 certification pack"></div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="kb_cl">Column</label><select class="inp" id="kb_cl" name="col">'+colOpts+'</select></div>'+
       '<div class="field"><label for="kb_pr">Priority</label><select class="inp" id="kb_pr" name="priority">'+KB_PRIORITIES.map(p=> '<option value="'+p+'"'+((c.priority||'Normal')===p? ' selected':'')+'>'+p+'</option>').join('')+'</select></div>'+
     '</div>'+
-    '<div class="field"><label>Colour <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label>'+
+    '<div class="field"><label>Colour <span class="opt">optional</span></label>'+
       '<div class="kb-swatches" id="kb_colors">'+
         '<button type="button" class="kb-sw none'+(c.color? '':' on')+'" data-act="kbColor" data-v="" title="No colour">×</button>'+
         KB_COLORS.map(function(t){
@@ -6944,7 +7320,7 @@ function formKbCard(c, colId){
         '<input type="hidden" id="kb_color" name="color" value="'+esc(c.color||'')+'">'+
       '</div></div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="kb_co">Company <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label><select class="inp" id="kb_co" name="cid">'+coOpts+'</select></div>'+
+      '<div class="field"><label for="kb_co">Company <span class="opt">optional</span></label><select class="inp" id="kb_co" name="cid">'+coOpts+'</select></div>'+
       '<div class="field"><label for="kb_due">Due</label><input class="inp" id="kb_due" name="due" type="date" value="'+esc(c.due||'')+'"></div>'+
     '</div>'+
     '<div class="field"><label>Steps <span style="font-weight:400;font-size:11px;color:var(--ink3)">the plan inside this project · first open step is the one holding it up</span></label>'+
@@ -7447,7 +7823,7 @@ function formOrder(o, cid){
       '</select></div>'+
     '</div>'+
     '<div class="field"><label for="so_dl">Delivery location</label><div id="so_dlWrap"><select class="inp" id="so_dl" name="deliverTo">'+deliveryOptions(o.cid || cid || '', o.deliverTo||'')+'</select></div></div>'+
-    '<div class="field"><label for="so_pdf">Order PDF <span style="font-weight:400;font-size:11px;color:var(--ink3)">optional</span></label>'+
+    '<div class="field"><label for="so_pdf">Order PDF <span class="opt">optional</span></label>'+
       '<input class="inp" id="so_pdf" type="file" accept="application/pdf,.pdf" data-role="orderPdf" style="padding:7px 9px">'+
       '<div id="so_pdfRow" style="margin-top:8px">'+pdfRowHTML()+'</div>'+
       '<div style="font-size:11px;color:var(--ink3);margin-top:4px">Stored inside the app, up to 1.5 MB. It is carried in your JSON backups.</div></div>'+
