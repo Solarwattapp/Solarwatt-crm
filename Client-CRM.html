@@ -376,6 +376,14 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 }
 .dp-s{font-family:var(--m);font-size:10.5px;color:var(--ink3);flex:none}
 .dbsearch{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dbbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#E9F3F0;border-top:1px solid #CFE2DC;border-bottom:1px solid #CFE2DC;font-size:12.5px;color:var(--ink2)}
+.tbl th.pick,.tbl td.pick{width:34px;padding-left:10px;padding-right:4px}
+.tbl th.pick input,.tbl td.pick input{width:15px;height:15px;margin:0;cursor:pointer}
+.tbl tr.picked td{background:#F1F8F5}
+.dbpeople{display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:var(--rs);padding:6px 9px;background:#FBFDFC}
+.dbperson{padding:5px 0;font-size:12.5px;border-bottom:1px solid var(--line2)}
+.dbperson:last-child{border-bottom:0}
+.dbperson .sub2{display:block;font-size:11.3px;color:var(--ink3);margin-top:2px}
 .dblist{display:flex;flex-direction:column;gap:1px;margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .dbrow{display:flex;align-items:center;gap:10px;padding:8px 9px;border-radius:var(--rs);cursor:pointer}
 .dbrow:hover{background:#F5FAF8}
@@ -5930,6 +5938,25 @@ function onClick(e){
     }
     case 'dbClearArea': state.dbArea = ''; state.dbNearClient = ''; render(); break;
     case 'dbFilter': state.dbFl = el.dataset.v || 'all'; render(); break;
+    case 'dbBulkClear': state.dbSel = []; render(); break;
+    case 'dbBulkDelete': {
+      const ids = dbPicked().slice();
+      if(!ids.length) break;
+      if(!confirm('Delete '+ids.length+' compan'+(ids.length===1? 'y':'ies')+' from the database?\n\nAnything already promoted stays on your client list.')) break;
+      const n = dbDeleteMany(ids);
+      save(); render();
+      toast('Deleted '+n+' compan'+(n===1? 'y':'ies'));
+      break;
+    }
+    case 'dbBulkPromote': {
+      const ids = dbPicked().slice();
+      if(!ids.length) break;
+      const out = dbPromoteMany(ids);
+      state.dbSel = [];
+      save(); render();
+      toast(out.ok+' added to prospects'+(out.skip? ' · '+out.skip+' skipped — already a client or already a prospect':''));
+      break;
+    }
     case 'dbDuplicates': {
       const g = dbDupGroups();
       modal('Possible duplicates', dbDupHTML(g), {wide:true, focus:false});
@@ -6391,7 +6418,10 @@ function onSubmit(e){
       if(!rec.state && rec.pc){ const i = pcInfo(rec.pc); if(i) rec.state = i.state; }
       companyDB().push(rec);
     });
-    let filled = 0;
+    let filled = 0, people = 0;
+    pv.dupes.forEach(d=>{
+      if(d.r.contacts && d.r.contacts.length) people += dbMergeContacts(d.hit, d.r.contacts);
+    });
     if(fill) pv.dupes.forEach(d=>{
       const t = d.hit;
       if(!t || !t.id) return;
@@ -6400,7 +6430,7 @@ function onSubmit(e){
       if(ch) filled++;
     });
     save(); clearDraft(); closeModal(true); render();
-    toast(pv.news.length+' added'+(pv.dupes.length? ' · '+pv.dupes.length+' already on file':'')+(filled? ' · '+filled+' topped up':''));
+    toast(pv.news.length+' added'+(pv.dupes.length? ' · '+pv.dupes.length+' already on file':'')+(filled? ' · '+filled+' topped up':'')+(people? ' · '+people+' contact'+(people===1?'':'s')+' added':''));
     return;
   }
   if(kind==='event'){
@@ -6670,6 +6700,13 @@ function onChange(e){
       if(box) box.innerHTML = dbPreviewHTML(dbParseList(txt));
     };
     fr.readAsText(fl);
+    return;
+  }
+  if(role==='dbPick'){ dbPickSet(e.target.dataset.id || '', !!e.target.checked); render(); return; }
+  if(role==='dbPickAll'){
+    const on = !!e.target.checked;
+    state.dbSel = on? dbList().map(r=> r.id) : [];
+    render();
     return;
   }
   if(role==='dbArea'){ state.dbArea = String(e.target.value||'').trim(); if(state.dbArea) state.dbNearClient = ''; render(); return; }
@@ -7082,8 +7119,44 @@ function dbClientTwin(r){
 function dbPromoted(r){ return !!(r && r.promotedCid && byId.c(r.promotedCid)); }
 function dbCoord(r){ const i = pcInfo(r && r.pc); return i? {lat:i.lat, lng:i.lng} : null; }
 function dbPlace(r){ return [r.city, stateShort(r.state)].filter(Boolean).join(' '); }
+function dbContactId(p){ return (dbNorm(p && p.name)||'')+'|'+String((p && p.email)||'').toLowerCase(); }
+function dbMergeContacts(target, list){
+  if(!target) return 0;
+  if(!Array.isArray(target.contacts)) target.contacts = [];
+  const have = {};
+  target.contacts.forEach(p=>{ have[dbContactId(p)] = 1; });
+  let added = 0;
+  (list||[]).forEach(p=>{
+    if(!p || (!p.name && !p.email && !p.phone)) return;
+    const k = dbContactId(p);
+    if(have[k]) return;
+    have[k] = 1;
+    target.contacts.push({name:p.name||'', title:p.title||'', email:p.email||'', phone:p.phone||''});
+    added++;
+  });
+  return added;
+}
+/* one free-text cell holding several people: "Jane Doe <jane@x.com> (Director); Tom …" */
+function dbParseContacts(txt){
+  const raw = String(txt||'').trim();
+  if(!raw) return [];
+  return raw.split(/[;|\n]+/).map(function(chunk){
+    let t = String(chunk||'').trim();
+    if(!t) return null;
+    const mail = (t.match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i)||[])[0] || '';
+    if(mail) t = t.replace(mail, ' ');
+    const ph = (t.match(/(?:\+?61|0)[\d\s()\-]{7,}/)||[])[0] || '';
+    if(ph) t = t.replace(ph, ' ');
+    let title = '';
+    const bits = t.replace(/[<>()\[\]]/g,' ').split(/\s+[—–-]\s+|\s*,\s*/).map(function(x){ return x.trim(); }).filter(Boolean);
+    const name = bits.shift() || '';
+    if(bits.length) title = bits.join(', ');
+    if(!name && !mail) return null;
+    return {name: name, title: title, email: mail, phone: ph.replace(/\s+/g,' ').trim()};
+  }).filter(Boolean);
+}
 function dbHay(r){
-  return [r.name,r.addr,r.city,r.state,r.pc,r.seg,r.notes,r.email,r.site,r.phone,(r.tags||[]).join(' ')].join(' ').toLowerCase();
+  return [r.name,r.addr,r.city,r.state,r.pc,r.seg,r.notes,r.email,r.site,r.phone,(r.tags||[]).join(' '),(r.contacts||[]).map(p=>[p.name,p.title,p.email,p.phone].join(' ')).join(' ')].join(' ').toLowerCase();
 }
 function dbSegFrom(s){
   const t = String(s||'').toLowerCase();
@@ -7150,6 +7223,19 @@ function dbTable(raw){
   const d = (tabs >= commas && tabs >= semis)? '\t' : (semis > commas? ';' : ',');
   return {rows: lines.map(l=> dbSplitRow(l, d)), delim: d};
 }
+const DB_CONTACT_RE = /^contact\s*(\d{0,2})\s*(name|full name|person|title|role|position|email|e mail|phone|mobile|tel)?$/;
+function dbContactMap(header){
+  const out = [];
+  (header||[]).forEach(function(h, i){
+    const t = String(h||'').toLowerCase().replace(/[._]/g,' ').replace(/\s+/g,' ').trim();
+    if(/^contacts?$/.test(t)) return;                       /* handled as one free-text cell */
+    const m = t.match(DB_CONTACT_RE);
+    if(!m) return;
+    const f = m[2] || 'name';
+    out.push({i:i, slot: Number(m[1] || 1), f: /mail/.test(f)? 'email' : (/phone|mobile|tel/.test(f)? 'phone' : (/title|role|position/.test(f)? 'title' : 'name'))});
+  });
+  return out;
+}
 const DB_COLS = [
   ['name',  /^(company|company name|business|business name|account|account name|organi[sz]ation|installer|dealer|reseller|clients?|name)$/],
   ['addr',  /(address|street|^addr)/],
@@ -7160,11 +7246,14 @@ const DB_COLS = [
   ['email', /(e-?mail)/],
   ['site',  /(web|url|^site$|website)/],
   ['seg',   /(segment|category|type|trade|special)/],
-  ['notes', /(note|comment|remark|description)/]
+  ['notes', /(note|comment|remark|description)/],
+  ['contacts', /^contacts$/]
 ];
 function dbMapRow(header){
-  const map = {}, loose = {};
+  const map = {}, loose = {}, skip = {};
+  dbContactMap(header).forEach(function(c){ skip[c.i] = 1; });
   header.forEach((h,i)=>{
+    if(skip[i]) return;
     const t = String(h||'').toLowerCase().replace(/[*:]/g,'').trim();
     if(!t) return;
     for(let j=0;j<DB_COLS.length;j++){
@@ -7181,18 +7270,43 @@ function dbDefaultMap(){ return {name:0, addr:1, city:2, state:3, pc:4, phone:5,
 function dbLooksHeader(cells){
   const line = cells.join(' ');
   if(/\d{4}/.test(line) || line.indexOf('@') > -1) return false;
+  /* judge column by column — "Contact 1 Name" only reads as a heading on its own */
   let hits = 0;
-  DB_COLS.forEach(c=>{ if(c[1].test(line.toLowerCase())) hits++; });
+  cells.forEach(function(c){
+    const t = String(c||'').toLowerCase().replace(/[*:]/g,'').trim();
+    if(!t) return;
+    if(DB_COLS.some(function(x){ return x[1].test(t); }) || DB_CONTACT_RE.test(t)) hits++;
+  });
   return hits >= 2;
 }
-function dbRowsToRecords(rows, map){
+function dbRowsToRecords(rows, map, cmap){
   const out = [];
   rows.forEach(cells=>{
     const get = f=> (map[f] === undefined)? '' : String(cells[map[f]] || '').trim();
     const name = get('name');
     if(!name || name.length < 2) return;
+    const bySlot = {};
+    (cmap||[]).forEach(function(c){
+      bySlot[c.slot] = bySlot[c.slot] || {};
+      bySlot[c.slot][c.f] = String(cells[c.i] || '').trim();
+    });
+    const people = Object.keys(bySlot).map(function(k){
+      const o = bySlot[k];
+      if(!o.name && !o.email && !o.phone) return null;
+      const nm = o.name || String(o.email||'').split('@')[0].replace(/[._-]+/g,' ').replace(/\b\w/g, function(ch){ return ch.toUpperCase(); });
+      return {name: nm, title: o.title || '', email: o.email || '', phone: o.phone || ''};
+    }).filter(Boolean);
+    const extra = dbParseContacts(get('contacts'));
+    const contacts = [];
+    const seenP = {};
+    people.concat(extra).forEach(function(x){
+      const k = dbContactId(x);
+      if(seenP[k]) return;
+      seenP[k] = 1;
+      contacts.push(x);
+    });
     const rec = {name: name.slice(0,90), addr: get('addr'), city: get('city'), state: '', pc: '',
-      phone: get('phone'), email: get('email'), site: get('site'), seg: '', notes: get('notes')};
+      phone: get('phone'), email: get('email'), site: get('site'), seg: '', notes: get('notes'), contacts: contacts};
     const st = get('state').toUpperCase().slice(0,3);
     rec.state = AU_STATES.indexOf(st) > -1? st : '';
     const pcm = get('pc').match(/\d{4}/);
@@ -7208,7 +7322,8 @@ function dbParseList(raw){
   if(!t || !t.rows.length) return {rows:[], news:[], dupes:[], header:null};
   let header = null, data = t.rows;
   if(dbLooksHeader(t.rows[0])){ header = t.rows[0]; data = t.rows.slice(1); }
-  const recs = dbRowsToRecords(data, header? dbMapRow(header) : dbDefaultMap());
+  const cmap = header? dbContactMap(header) : [];
+  const recs = dbRowsToRecords(data, header? dbMapRow(header) : dbDefaultMap(), cmap);
   const seen = {}, news = [], dupes = [];
   recs.forEach(r=>{
     const keys = dbKeys(r,true);
@@ -7218,8 +7333,13 @@ function dbParseList(raw){
       const tw = dbTwin(r,'');
       if(tw){ hit = tw.r; why = tw.why; }
     }
-    if(hit) dupes.push({r:r, hit:hit, why:why});
-    else { news.push(r); keys.forEach(k=>{ seen[k] = r; }); }
+    if(hit){
+      /* a second row for the same business brings its people with it — never a second record */
+      if(r.contacts && r.contacts.length) dbMergeContacts(hit, r.contacts);
+      dupes.push({r:r, hit:hit, why:why});
+    } else {
+      news.push(r); keys.forEach(k=>{ seen[k] = r; });
+    }
   });
   return {rows:recs, news:news, dupes:dupes, header:header};
 }
@@ -7280,6 +7400,12 @@ function formDbCompany(r){
     '</div>'+
     '<div class="field"><label for="db_w">Website</label><input class="inp" id="db_w" name="site" value="'+esc(x.site||'')+'" placeholder="company.com.au"></div>'+
     '<div class="field"><label for="db_no">Notes</label><textarea class="inp" id="db_no" name="notes" rows="3" placeholder="Who you met, what they install, why they are parked">'+esc(x.notes||'')+'</textarea></div>'+
+    ((x.contacts && x.contacts.length)?
+      '<div class="field"><label>People on file <span style="font-weight:400;font-size:11px;color:var(--ink3)">they travel with the company when you promote it</span></label>'+
+        '<div class="dbpeople">'+ x.contacts.map(p=> '<div class="dbperson">'+
+          '<b>'+esc(p.name||'—')+'</b>'+(p.title? ' <span style="color:var(--ink3)">· '+esc(p.title)+'</span>':'')+
+          '<span class="sub2">'+esc([p.email,p.phone].filter(Boolean).join(' · '))+'</span></div>').join('')+
+        '</div></div>' : '')+
     (x.promotedCid? '<div class="dnote">In prospects since '+esc(x.promotedAt||'—')+'. <a href="#/client/'+esc(x.promotedCid)+'" style="color:var(--teal)">Open the client</a></div>' : '')+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (x.id? '<button type="button" class="btn btn-d" data-act="dbDelete" data-id="'+esc(x.id)+'" style="margin-right:auto">Delete</button>' : '')+
@@ -7319,16 +7445,36 @@ function dbDupHTML(groups){
 }
 
 /* --- the page --- */
-function viewCompanies(){
-  if(state.dbFl === undefined) state.dbFl = 'all';
-  if(state.dbKm === undefined) state.dbKm = 50;
-  const q = String(state.dbQ||'').toLowerCase().trim(), fl = state.dbFl;
+function dbList(){
+  const q = String(state.dbQ||'').toLowerCase().trim(), fl = state.dbFl || 'all';
   let list = companyDB().slice();
   if(q) list = list.filter(r=> dbHay(r).indexOf(q) > -1);
   if(fl === 'new') list = list.filter(r=> !dbPromoted(r));
   if(fl === 'promoted') list = list.filter(r=> dbPromoted(r));
   if(state.dbState && state.dbState !== 'all') list = list.filter(r=> r.state === state.dbState);
   list.sort((a,b)=> String(a.name||'').localeCompare(String(b.name||'')));
+  return list;
+}
+/* tick boxes: the ids live in state, so a redraw never loses the selection */
+function dbPicked(){
+  const have = {};
+  companyDB().forEach(r=>{ have[r.id] = 1; });
+  const keep = (Array.isArray(state.dbSel)? state.dbSel : []).filter(id=> have[id]);
+  state.dbSel = keep;
+  return keep;
+}
+function dbPickSet(id, on){
+  const list = dbPicked().slice(), i = list.indexOf(id);
+  if(on && i < 0) list.push(id);
+  if(!on && i > -1) list.splice(i,1);
+  state.dbSel = list;
+  return list;
+}
+function viewCompanies(){
+  if(state.dbFl === undefined) state.dbFl = 'all';
+  if(state.dbKm === undefined) state.dbKm = 50;
+  const list = dbList(), fl = state.dbFl;
+  const picked = dbPicked();
 
   const total = companyDB().length, promoted = companyDB().filter(dbPromoted).length;
   const nowhere = companyDB().filter(r=> !dbCoord(r)).length;
@@ -7379,17 +7525,26 @@ function viewCompanies(){
         '<label class="gsearch" style="display:flex;width:100%;max-width:260px;height:32px">'+
           '<input id="dbSearch" data-role="dbSearch" type="search" placeholder="Name, suburb, phone, note" value="'+esc(state.dbQ||'')+'" autocomplete="off">'+
         '</label>'+
-      '</div></div>'+
+      '</div>'+
+      (picked.length? '<div class="dbbar"><b>'+picked.length+'</b>&nbsp;selected'+
+        '<span style="flex:1"></span>'+
+        '<button class="btn btn-sm" data-act="dbBulkPromote">Add to prospects</button>'+
+        '<button class="btn btn-sm btn-d" data-act="dbBulkDelete">Delete</button>'+
+        '<button class="btn btn-sm btn-g" data-act="dbBulkClear">Clear</button>'+
+      '</div>' : '')+
+    '</div>'+
     '<div class="tbl-wrap"><table class="tbl">'+
-      '<colgroup><col style="width:36%"><col style="width:20%"><col style="width:14%"><col style="width:18%"><col style="width:12%"></colgroup>'+
-      '<thead><tr><th>Company</th><th>Where</th><th>What they do</th><th>Contact</th><th>List</th></tr></thead><tbody>'+
-      (list.length? list.map(r=> '<tr data-act="openDb" data-id="'+esc(r.id)+'">'+
-        '<td><b>'+esc(r.name)+'</b>'+(r.addr? '<span class="sub2">'+esc(r.addr)+'</span>':'')+'</td>'+
+      '<colgroup><col style="width:4%"><col style="width:33%"><col style="width:19%"><col style="width:13%"><col style="width:18%"><col style="width:13%"></colgroup>'+
+      '<thead><tr><th class="pick"><input type="checkbox" data-role="dbPickAll"'+(picked.length && picked.length === list.length? ' checked':'')+' aria-label="Select every company shown"></th>'+
+        '<th>Company</th><th>Where</th><th>What they do</th><th>Contact</th><th>List</th></tr></thead><tbody>'+
+      (list.length? list.map(r=> '<tr data-act="openDb" data-id="'+esc(r.id)+'"'+(picked.indexOf(r.id) > -1? ' class="picked"':'')+'>'+
+        '<td class="pick"><input type="checkbox" data-role="dbPick" data-id="'+esc(r.id)+'"'+(picked.indexOf(r.id) > -1? ' checked':'')+' aria-label="Select '+esc(r.name)+'"></td>'+
+        '<td><b>'+esc(r.name)+'</b>'+((r.addr || (r.contacts||[]).length)? '<span class="sub2">'+esc([r.addr, ((r.contacts||[]).length? (r.contacts||[]).length+' contact'+((r.contacts||[]).length===1?'':'s'):'')].filter(Boolean).join(' · '))+'</span>':'')+'</td>'+
         '<td>'+esc(dbPlace(r) || '—')+(r.pc? ' <span class="code">'+esc(r.pc)+'</span>':'')+'</td>'+
         '<td>'+esc(r.seg||'—')+'</td>'+
         '<td>'+esc(r.phone || dbDomain(r.site) || r.email || '—')+'</td>'+
         '<td>'+(dbPromoted(r)? '<span class="badge b-teal">Prospect</span>' : '<span class="badge b-idle">Parked</span>')+'</td>'+
-      '</tr>').join('') : '<tr><td colspan="5">'+emptyBox('Nothing here yet','Import a sheet, or add a company by hand.')+'</td></tr>')+
+      '</tr>').join('') : '<tr><td colspan="6">'+emptyBox('Nothing here yet','Import a sheet, or add a company by hand.')+'</td></tr>')+
       '</tbody></table></div></div>';
 
   const narrow = '<div class="only-narrow stack">'+(list.length? list.map(r=>
@@ -7405,22 +7560,55 @@ function viewCompanies(){
   return head + nearCard + listCard + narrow;
 }
 
-function dbPromote(id){
-  const r = dbById(id);
-  if(!r) return false;
-  if(dbPromoted(r)){ closeModal(true); toast('Already on the prospects list'); return false; }
-  const cl = dbClientTwin(r);
-  if(cl){ closeModal(true); toast('“'+cl.company+'” is already a client — nothing added'); return false; }
+/* 'ok' | 'promoted' | 'client' | 'none' — bulk actions need the outcome without the noise */
+function dbPromoteRec(r){
+  if(!r) return 'none';
+  if(dbPromoted(r)) return 'promoted';
+  if(dbClientTwin(r)) return 'client';
   const c = {id:uid('c'), created:todayISO(), company:r.name, city:r.city||'', state:r.state||'', country:'Australia',
     segment: (r.seg && r.seg !== 'Other')? r.seg : 'Installer', status:'Prospect', size:'',
     brands:[], brandPartners:[], brandMain:[], addrs:[], mainCats:[],
     email:r.email||'', phone:r.phone||'', website:r.site||'', billing:'', shipping:'', industry:'',
     servicePC: (r.pc? [r.pc] : []), notes: r.notes||'', fromDb:r.id};
   DB.customers.push(c);
+  (r.contacts||[]).forEach(function(p, i){
+    DB.contacts.push({id:uid('p'), cid:c.id, name:p.name || 'Contact', title:p.title || '', email:p.email || '',
+      phone:p.phone || '', role:'Decision maker', primary: i === 0});
+  });
   r.promotedCid = c.id; r.promotedAt = todayISO();
-  save(); clearDraft(); closeModal(true); render();
-  toast('Added to prospects — '+c.company);
-  return true;
+  return 'ok';
+}
+function dbPromote(id){
+  const r = dbById(id);
+  if(!r) return false;
+  const res = dbPromoteRec(r);
+  if(res === 'ok'){
+    save(); clearDraft(); closeModal(true); render();
+    toast('Added to prospects — '+r.name);
+    return true;
+  }
+  closeModal(true);
+  const cl = res === 'client'? dbClientTwin(r) : null;
+  toast(res === 'client'? ('“'+cl.company+'” is already a client — nothing added') :
+        (res === 'promoted'? 'Already on the prospects list' : 'Not found'));
+  return false;
+}
+function dbPromoteMany(ids){
+  let ok = 0, skip = 0;
+  (ids||[]).forEach(function(x){
+    const res = dbPromoteRec(dbById(x));
+    if(res === 'ok') ok++; else skip++;
+  });
+  return {ok:ok, skip:skip};
+}
+function dbDeleteMany(ids){
+  const have = {};
+  companyDB().forEach(r=>{ have[r.id] = 1; });
+  const kill = (ids||[]).filter(function(x){ return have[x]; });
+  if(!kill.length) return 0;
+  DB.companyDB = companyDB().filter(function(r){ return kill.indexOf(r.id) === -1; });
+  state.dbSel = [];
+  return kill.length;
 }
 function dbMergeKeep(keepId){
   const keep = dbById(keepId);
@@ -7431,6 +7619,7 @@ function dbMergeKeep(keepId){
   drop.forEach(r=>{
     ['addr','city','state','pc','phone','email','site','abn'].forEach(f=>{ if(!keep[f] && r[f]) keep[f] = r[f]; });
     if(r.notes && (!keep.notes || keep.notes.indexOf(r.notes) === -1)) keep.notes = keep.notes? (keep.notes+'\n'+r.notes) : r.notes;
+    if(r.contacts && r.contacts.length) dbMergeContacts(keep, r.contacts);
     if(!keep.promotedCid && r.promotedCid){ keep.promotedCid = r.promotedCid; keep.promotedAt = r.promotedAt; }
   });
   const ids = drop.map(r=> r.id);
