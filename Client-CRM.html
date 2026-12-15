@@ -421,6 +421,41 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb.compact .kb-col{flex:0 0 208px;width:208px}
 .kb.compact .kb-drop{gap:4px;padding:6px}
 .kb-mini{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:12px;line-height:1.5}
+/* tasks: possible on the left, today on the right */
+.tk-shell{display:grid;grid-template-columns:minmax(268px,332px) minmax(0,1fr);gap:14px;align-items:stretch}
+.tk-pane{background:#fff;border:1px solid var(--line2);border-radius:5px;overflow:hidden;display:flex;flex-direction:column;min-height:552px}
+.tk-h{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line2);background:#FBFDFC}
+.tk-h b{font-size:12.5px}
+.tk-h .n{font-size:11px;color:var(--ink3)}
+.tk-q{padding:8px 10px;border-bottom:1px solid var(--line2)}
+.tk-q input{width:100%}
+.tk-list{padding:4px 6px 10px;flex:1;overflow:auto}
+.tk-today{padding:6px 6px 4px;flex:1}
+.tk-grp{font-size:9.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink3);padding:9px 6px 4px;font-weight:600}
+.tk-row{display:flex;align-items:center;gap:7px;padding:5px 6px;border-radius:4px}
+.tk-row.big{padding:9px 8px;border-bottom:1px solid #EFF4F3}
+.tk-row.big:last-child{border-bottom:0}
+.tk-row:hover{background:#F4F9F8}
+.tk-chk{width:16px;height:16px;flex:0 0 16px;border:1.4px solid #C2CFCD;border-radius:50%;background:#fff;cursor:pointer;font-size:9px;line-height:14px;color:#fff;padding:0;text-align:center;font-family:inherit}
+.tk-chk:hover{border-color:var(--teal)}
+.tk-chk.on{background:var(--teal);border-color:var(--teal)}
+.tk-body{flex:1;min-width:0;text-align:left;background:none;border:0;font-family:inherit;cursor:pointer;padding:0;display:block}
+.tk-body b{display:block;font-size:12.5px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-row.big .tk-body b{font-size:13px;font-weight:600}
+.tk-body .meta{display:block;font-size:10.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.tk-row.done .tk-body b{color:#9BA9A7;text-decoration:line-through}
+.tk-row.late .meta{color:#B4453C}
+.tk-sun{flex:0 0 24px;width:24px;height:24px;border:0;background:none;color:#C6A24A;font-size:14px;line-height:22px;cursor:pointer;border-radius:50%;padding:0;font-family:inherit}
+.tk-sun:hover{background:#FBF2DA;color:#8F6412}
+.tk-back{flex:0 0 22px;width:22px;height:22px;border:0;background:none;color:#AEBABE;font-size:13px;cursor:pointer;border-radius:50%;padding:0;font-family:inherit}
+.tk-back:hover{background:#F1F5F4;color:var(--ink2)}
+.tk-bar{display:block;height:4px;background:#E6EFED;border-radius:2px;overflow:hidden;flex:1;max-width:170px}
+.tk-bar i{display:block;height:100%;background:var(--teal);border-radius:2px}
+.tk-foot{margin-top:auto;padding:8px 12px;border-top:1px solid var(--line2);background:#FBFDFC;font-size:10.5px;color:var(--ink3)}
+.tk-empty{padding:18px 14px;font-size:11.5px;color:var(--ink3);text-align:center;line-height:1.5}
+.tk-empty a{color:var(--teal)}
+@media (max-width:900px){.tk-shell{grid-template-columns:1fr}}
+
 /* events */
 .cal-wrap{border:1px solid var(--line2);border-radius:4px;overflow:hidden}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line2)}
@@ -588,7 +623,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 
 /* ---------- storage ---------- */
 const LS = 'fieldbook.crm.v1';
-const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[], leads:[], groups:[], mailouts:[], products:[], stockMoves:[], stockOrders:[], kanban:null };
+const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[], leads:[], groups:[], mailouts:[], products:[], stockMoves:[], stockOrders:[], kanban:null, tasks:[], stepFocus:{} };
 
 /* ---------- tool name + logo (set in Data → Tool branding) ---------- */
 const DEFAULT_APP_NAME = 'SOLARWATT CRM';
@@ -723,6 +758,12 @@ function hydrate(p){
     e.state = evStateCode(e.state);
     return e;
   });
+  DB.tasks = (Array.isArray(p.tasks)? p.tasks : []).filter(function(t){ return t && t.id; }).map(function(t){
+    return {id:t.id, title:String(t.title||''), note:String(t.note||''), due:String(t.due||''),
+      prio:(KB_PRIOS.indexOf(t.prio) > -1? t.prio : 'Normal'), done:!!t.done, doneAt:t.doneAt||'',
+      cid:t.cid||'', owner:String(t.owner||''), focus:String(t.focus||''), created:t.created||''};
+  });
+  DB.stepFocus = (p.stepFocus && typeof p.stepFocus === 'object' && !Array.isArray(p.stepFocus))? p.stepFocus : {};
   const kbBack = kbLoad(p.kanban);
   if(kbBack) DB.kanban = kbBack;
   return true;
@@ -1456,7 +1497,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, evMonth:'', evAnchor:'', evView:'month', evWork:false, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', evMonth:'', evAnchor:'', evView:'month', evWork:false, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -1465,6 +1506,7 @@ function go(hash){ location.hash = hash; }
 
 const NAV_TABS = [
   {k:'dashboard', t:'Dashboard', h:'#/dashboard'},
+  {k:'tasks',     t:'Tasks',     h:'#/tasks'},
   {k:'kanban',    t:'Kanban',    h:'#/kanban'},
   {k:'events',    t:'Events',    h:'#/events'},
   {k:'clients',   t:'Clients',   h:'#/clients'},
@@ -1544,6 +1586,7 @@ function render(){
   else if(parts[0]==='activity') html = viewActivity();
   else if(parts[0]==='reminders') html = viewReminders();
   else if(parts[0]==='kanban') html = viewKanban();
+  else if(parts[0]==='tasks') html = viewTasks();
   else if(parts[0]==='stc') html = viewSTC();
   else if(parts[0]==='events') html = viewEvents();
   else if(parts[0]==='reports') html = viewReports();
@@ -1774,6 +1817,7 @@ function viewDashboard(){
 
   '<div class="g3">'+
     '<div class="stack">'+
+      tkDashCard()+
       '<div class="card"><div class="card-h"><h2>Activity volume</h2><span class="hint">last 8 weeks</span></div>'+
         '<div class="card-b">'+barChart(weekBuckets())+'</div></div>'+
 
@@ -4644,6 +4688,29 @@ function onClick(e){
     return;
   }
   if(act==='stcEdit'){ state.stcEdit = !state.stcEdit; render(); return; }
+  if(act==='newTask'){ modal('New task', formTask({})); return; }
+  if(act==='tkOpen'){
+    const tk1 = tkTasks().filter(function(y){ return y.id === el.dataset.id; })[0];
+    if(tk1) modal('Task \u2014 '+tk1.title, formTask(tk1));
+    return;
+  }
+  if(act==='tkSun'){
+    const tk2 = tkByKey(el.dataset.k);
+    if(tk2){ tkFocus(tk2.key, !tk2.focus); render(); toast(tk2.focus? 'Back in possible tasks' : 'Planned for today'); }
+    return;
+  }
+  if(act==='tkDone'){
+    const tk3 = tkByKey(el.dataset.k);
+    if(tk3){ tkSetDone(tk3.key, !tk3.done); render(); if(!tk3.done) toast('Done'); }
+    return;
+  }
+  if(act==='delTask'){
+    const tid = el.dataset.id;
+    if(!confirm('Delete this task?')) return;
+    DB.tasks = tkTasks().filter(function(y){ return y.id !== tid; });
+    save(); closeModal(); render(); toast('Task deleted');
+    return;
+  }
   if(act==='newEvent'){ state.evDay = evCursor(); modal('New event', formEvent({start: state.evDay})); return; }
   if(act==='viewEvent'){ evPreview(evById(el.dataset.id)); return; }
   if(act==='editEvent'){ const ev = evById(el.dataset.id); if(ev) modal(evLabel(ev), formEvent(ev)); return; }
@@ -5521,6 +5588,23 @@ function onSubmit(e){
     return;
   }
 
+  if(kind==='task'){
+    const nm = String(v.title||'').replace(/\s+/g,' ').trim();
+    if(!nm){ toast('Give the task a name'); return; }
+    let t = editing? tkTasks().filter(function(y){ return y.id === editing; })[0] : null;
+    if(!t){ t = {id:uid('tk'), created:todayISO(), done:false, doneAt:'', focus:''}; tkTasks().push(t); }
+    t.title = nm;
+    t.note = String(v.note||'').trim();
+    t.due = v.due || '';
+    t.prio = TK_PRIOS.indexOf(v.prio) > -1? v.prio : 'Normal';
+    t.cid = v.cid || '';
+    if(v.today === 'on') t.focus = todayISO();
+    else delete t.focus;
+    save(); clearDraft(); closeModal(); render();
+    toast(editing? 'Task updated' : 'Task added');
+    return;
+  }
+
   if(kind==='kbcard'){
     const nm = String(v.title||'').replace(/\s+/g,' ').trim();
     if(!nm){ toast('Give the project a name'); return; }
@@ -5854,6 +5938,12 @@ function onChange(e){
 let searchDebounce = null;
 function onInput(e){
   if(modalOpen) queueDraft();
+  if(e.target && e.target.id === 'tk_q'){
+    state.tkQ = String(e.target.value||'');
+    const box = document.getElementById('tk_left');
+    if(box) box.innerHTML = tkLeftHTML();
+    return;
+  }
   const role = e.target.dataset.role;
   if(role==='evStart'){ evStartChanged(e.target); return; }
   if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
@@ -5936,6 +6026,12 @@ function onKeydown(e){
   if((e.metaKey||e.ctrlKey) && e.key==='Enter' && modalOpen){
     const f = $('.modal form');
     if(f && f.requestSubmit) f.requestSubmit();
+  }
+  if(e.key==='Enter' && e.target && e.target.id==='tk_new'){
+    e.preventDefault();
+    if(!tkAdd(e.target.value, '')){ toast('Type the task first'); return; }
+    render(); toast('Task added');
+    return;
   }
   if(e.key==='Enter' && e.target && e.target.id==='stc_new'){
     e.preventDefault();
@@ -7534,6 +7630,210 @@ function viewKanban(){
     sortBar+
   '<div class="kb'+(state.kbCompact? ' compact':'')+'">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
 }
+/* ---------- TASKS: everything that could be done on the left, today on the right ---------- */
+const TK_PRIOS = ['High','Normal','Low'];
+const KB_PRIOS = TK_PRIOS;
+function tkPrioRank(p){ return p === 'High'? 0 : p === 'Low'? 2 : 1; }
+function tkTasks(){ if(!Array.isArray(DB.tasks)) DB.tasks = []; return DB.tasks; }
+function tkFocusMap(){
+  if(!DB.stepFocus || typeof DB.stepFocus !== 'object' || Array.isArray(DB.stepFocus)) DB.stepFocus = {};
+  return DB.stepFocus;
+}
+function tkFromTasks(){
+  return tkTasks().map(function(t){
+    return {key:'t:'+t.id, src:'task', id:t.id, title:String(t.title||'Untitled'), note:String(t.note||''),
+      due:String(t.due||''), prio:(TK_PRIOS.indexOf(t.prio) > -1? t.prio : 'Normal'),
+      done:!!t.done, doneAt:String(t.doneAt||''), focus:String(t.focus||''),
+      cid:String(t.cid||''), owner:String(t.owner||''), cardId:'', cardTitle:''};
+  });
+}
+/* a kanban step is a task too — it just lives on its project card */
+function tkFromSteps(){
+  const f = tkFocusMap(), out = [];
+  kbCards().forEach(function(c){
+    kbStepsOf(c).forEach(function(st){
+      const title = String(st.title||'').trim();
+      if(!title) return;
+      const key = 's:'+c.id+':'+st.id;
+      out.push({key:key, src:'step', id:String(st.id||''), title:title, note:String(c.title||''),
+        due:String(st.due || c.due || ''), prio:(KB_PRIOS.indexOf(c.priority) > -1? c.priority : 'Normal'),
+        done:!!st.done, doneAt:String(st.doneAt||''), focus:String(f[key]||''),
+        cid:String(c.cid||''), owner:String(st.owner||''),
+        cardId:c.id, cardTitle:String(c.title||'')});
+    });
+  });
+  return out;
+}
+function tkAll(){ return tkFromTasks().concat(tkFromSteps()); }
+function tkByKey(key){
+  const a = tkAll();
+  for(let i=0;i<a.length;i++) if(a[i].key === key) return a[i];
+  return null;
+}
+function tkSort(a, b){
+  const da = a.due || '9999-99-99', db = b.due || '9999-99-99';
+  if(da !== db) return da < db? -1 : 1;
+  const pa = tkPrioRank(a.prio), pb = tkPrioRank(b.prio);
+  if(pa !== pb) return pa - pb;
+  return String(a.title).localeCompare(String(b.title));
+}
+/* today = pulled across by hand, or simply due by now */
+function tkIsToday(x){ const t = todayISO(); return !x.done && (!!x.focus || (!!x.due && x.due <= t)); }
+function tkToday(){ return tkAll().filter(tkIsToday).sort(tkSort); }
+function tkDoneToday(){ const t = todayISO(); return tkAll().filter(function(x){ return x.done && x.doneAt === t; }).sort(tkSort); }
+function tkPossible(){ return tkAll().filter(function(x){ return !x.done && !tkIsToday(x); }).sort(tkSort); }
+function tkFocus(key, on){
+  const x = tkByKey(key);
+  if(!x) return false;
+  if(x.src === 'step'){
+    const map = tkFocusMap();
+    if(on) map[key] = todayISO(); else delete map[key];
+  } else {
+    const t = tkTasks().filter(function(y){ return y.id === x.id; })[0];
+    if(!t) return false;
+    if(on) t.focus = todayISO(); else delete t.focus;
+  }
+  save();
+  return true;
+}
+function tkSetDone(key, done){
+  const x = tkByKey(key);
+  if(!x) return false;
+  if(x.src === 'step'){
+    const c = kbCardById(x.cardId);
+    if(!c) return false;
+    const st = kbStepsOf(c).filter(function(s){ return s.id === x.id; })[0];
+    if(!st) return false;
+    st.done = !!done;
+    st.doneAt = done? todayISO() : '';
+  } else {
+    const t = tkTasks().filter(function(y){ return y.id === x.id; })[0];
+    if(!t) return false;
+    t.done = !!done;
+    t.doneAt = done? todayISO() : '';
+  }
+  save();
+  return true;
+}
+function tkAdd(title, due){
+  const nm = String(title||'').replace(/\s+/g,' ').trim();
+  if(!nm) return null;
+  const t = {id:uid('tk'), title:nm, note:'', due:due||'', prio:'Normal', done:false, doneAt:'', cid:'', focus:'', created:todayISO()};
+  tkTasks().push(t);
+  save();
+  return t;
+}
+function tkRow(x, side){
+  const today = todayISO();
+  const late = !!x.due && x.due < today;
+  const meta = [];
+  if(x.src === 'step') meta.push('\u25c6 '+x.cardTitle);
+  else if(x.cid && byId.c(x.cid)) meta.push(byId.c(x.cid).company);
+  if(x.done) meta.push('done today');
+  else if(!x.due) meta.push('no date');
+  else if(x.due === today) meta.push('due today');
+  else meta.push(late? 'due '+fmtShort(x.due)+' · late' : 'due '+fmtShort(x.due));
+  if(x.prio === 'High' && !x.done) meta.push('high');
+  if(x.src === 'step' && x.owner) meta.push(x.owner);
+  const act = x.src === 'step'? 'editKbCard' : 'tkOpen';
+  const oid = x.src === 'step'? x.cardId : x.id;
+  return '<div class="tk-row'+(x.done? ' done':'')+(late && !x.done? ' late':'')+(side === 'today'? ' big':'')+'">'+
+    '<button type="button" class="tk-chk'+(x.done? ' on':'')+'" data-act="tkDone" data-k="'+esc(x.key)+'" title="'+(x.done? 'Mark not done':'Mark done')+'">'+(x.done? '&#10003;':'')+'</button>'+
+    '<button type="button" class="tk-body" data-act="'+act+'" data-id="'+esc(oid)+'" title="'+(x.src === 'step'? 'Open the project this step belongs to':'Edit this task')+'">'+
+      '<b>'+esc(x.title)+'</b><span class="meta">'+esc(meta.join(' \u00b7 '))+'</span></button>'+
+    (side === 'left'
+      ? '<button type="button" class="tk-sun" data-act="tkSun" data-k="'+esc(x.key)+'" title="Move it to today">&#9728;</button>'
+      : (side === 'today' && x.focus? '<button type="button" class="tk-back" data-act="tkSun" data-k="'+esc(x.key)+'" title="Take it off today">&#8617;</button>' : ''))+
+  '</div>';
+}
+function tkLeftHTML(){
+  const q = String(state.tkQ||'').toLowerCase();
+  let list = tkPossible();
+  if(q) list = list.filter(function(x){
+    return (x.title+' '+x.note+' '+x.cardTitle+' '+(x.cid && byId.c(x.cid)? byId.c(x.cid).company : '')).toLowerCase().indexOf(q) > -1;
+  });
+  if(!list.length) return '<div class="tk-empty">'+(q? 'Nothing matches that filter.' : 'Nothing waiting \u2014 everything is on today.')+'</div>';
+  const wk = offISO(7);
+  const groups = [
+    ['Next 7 days', function(x){ return !!x.due && x.due <= wk; }],
+    ['Later', function(x){ return !!x.due && x.due > wk; }],
+    ['No date', function(x){ return !x.due; }]
+  ];
+  return groups.map(function(g){
+    const rows = list.filter(g[1]);
+    if(!rows.length) return '';
+    return '<div class="tk-grp">'+g[0]+' \u00b7 '+rows.length+'</div>'+rows.map(function(x){ return tkRow(x,'left'); }).join('');
+  }).join('');
+}
+function formTask(t){
+  t = t || {};
+  const cos = DB.customers.slice().sort(function(a,b){ return String(a.company||'').localeCompare(String(b.company||'')); });
+  const coOpts = ['<option value="">\u2014 none \u2014</option>'].concat(cos.map(function(x){
+    return '<option value="'+x.id+'"'+((t.cid||'') === x.id? ' selected':'')+'>'+esc(x.company)+'</option>';
+  })).join('');
+  return '<form data-form="task"'+(t.id? ' data-id="'+esc(t.id)+'"':'')+'>'+
+    '<div class="field"><label for="tk_ti">Task</label><input class="inp" id="tk_ti" name="title" required value="'+esc(t.title||'')+'" placeholder="e.g. Send H3 datasheet to Sam"></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="tk_du">Due <span class="opt">optional</span></label><input class="inp" id="tk_du" name="due" type="date" value="'+esc(t.due||'')+'"></div>'+
+      '<div class="field"><label for="tk_pr">Priority</label><select class="inp" id="tk_pr" name="prio">'+TK_PRIOS.map(function(p){
+        return '<option value="'+p+'"'+((t.prio||'Normal') === p? ' selected':'')+'>'+p+'</option>';
+      }).join('')+'</select></div>'+
+    '</div>'+
+    '<div class="field"><label for="tk_co">Client <span class="opt">optional</span></label><select class="inp" id="tk_co" name="cid">'+coOpts+'</select></div>'+
+    '<div class="field"><label for="tk_no">Notes <span class="opt">optional</span></label><textarea class="inp" id="tk_no" name="note" placeholder="What has to happen, who it is for.">'+esc(t.note||'')+'</textarea></div>'+
+    '<label class="chk"><input type="checkbox" name="today"'+(String(t.focus||'').length? ' checked':'')+'> Plan it for today</label>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      (t.id? '<button type="button" class="btn btn-d" data-act="delTask" data-id="'+esc(t.id)+'" style="margin-right:auto">Delete</button>':'')+
+      '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">'+(t.id? 'Save task':'Add task')+'</button>'+
+    '</div>'+
+  '</form>';
+}
+function viewTasks(){
+  const today = todayISO();
+  const tod = tkToday(), may = tkPossible(), done = tkDoneToday();
+  const total = tod.length + done.length;
+  const pct = total? Math.round(done.length / total * 100) : 0;
+  const long = todayD().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+  return ''+
+  '<div class="pg-head"><div><h1>Tasks</h1><p class="sub">'+tod.length+' planned for today \u00b7 '+may.length+' possible \u00b7 '+done.length+' done today'+
+    (tkFromSteps().length? ' \u00b7 steps from Kanban come through here automatically':'')+'</p></div>'+
+    '<div class="pg-actions"><button class="btn btn-p" data-act="newTask">New task</button><a class="btn" href="#/kanban">Kanban</a></div></div>'+
+  '<div class="tk-shell">'+
+    '<div class="tk-pane">'+
+      '<div class="tk-h"><b>Possible</b><span class="n">'+may.length+'</span><span class="n" style="margin-left:auto">click \u2600 to plan it</span></div>'+
+      '<div class="tk-q"><input class="inp" id="tk_new" placeholder="Add a task \u2014 press Enter"></div>'+
+      '<div class="tk-q" style="border-top:0"><input class="inp" id="tk_q" value="'+esc(state.tkQ||'')+'" placeholder="Filter by name, project or client"></div>'+
+      '<div class="tk-list" id="tk_left">'+tkLeftHTML()+'</div>'+
+      '<div class="tk-foot">'+tkFromSteps().length+' steps from Kanban arrive here on their own</div>'+
+    '</div>'+
+    '<div class="tk-pane">'+
+      '<div class="tk-h"><b>Today</b><span class="n">'+esc(long)+'</span>'+
+        '<span class="tk-bar" style="margin-left:auto"><i style="width:'+pct+'%"></i></span>'+
+        '<span class="n">'+done.length+' of '+total+'</span></div>'+
+      '<div class="tk-today">'+(tod.length? tod.map(function(x){ return tkRow(x,'today'); }).join('')
+        : emptyBox('Nothing planned for today','Pull something across with the sun on the left, or press New task.'))+'</div>'+
+      (done.length? '<div class="tk-h" style="border-top:1px solid var(--line2)"><b>Done today</b><span class="n">'+done.length+'</span></div>'+
+        '<div class="tk-today" style="flex:0 0 auto">'+done.map(function(x){ return tkRow(x,'done'); }).join('')+'</div>' : '')+
+      '<div class="tk-foot">Overdue work keeps showing here until it is ticked. '+may.length+' possible on the left.</div>'+
+    '</div>'+
+  '</div>';
+}
+function tkDashCard(){
+  const tod = tkToday(), done = tkDoneToday();
+  const total = tod.length + done.length;
+  const pct = total? Math.round(done.length / total * 100) : 0;
+  return '<div class="card"><div class="card-h"><h2>Today</h2><span class="hint">'+done.length+' of '+total+' done</span>'+
+      '<a class="hint" href="#/tasks" style="margin-left:auto">All tasks</a></div>'+
+    '<div class="card-b tight">'+
+      '<div style="padding:9px 12px 4px"><span class="tk-bar" style="max-width:none"><i style="width:'+pct+'%"></i></span></div>'+
+      (tod.length? tod.slice(0,5).map(function(x){ return tkRow(x,'today'); }).join('')
+        : '<div class="tk-empty">Nothing planned for today \u2014 <a href="#/tasks">pull a task across</a>.</div>')+
+    '</div>'+
+    (tod.length > 5? '<div class="card-b" style="border-top:1px solid var(--line2)"><a class="btn btn-sm" href="#/tasks">'+(tod.length-5)+' more for today</a></div>':'')+
+  '</div>';
+}
+
 /* ---------- who is holding a step, and reaching them ---------- */
 function kbCtxCid(){
   const el = document.getElementById('kb_co');
