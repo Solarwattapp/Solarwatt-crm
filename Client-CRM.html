@@ -451,6 +451,20 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .tk-back:hover{background:#F1F5F4;color:var(--ink2)}
 .tk-bar{display:block;height:4px;background:#E6EFED;border-radius:2px;overflow:hidden;flex:1;max-width:170px}
 .tk-bar i{display:block;height:100%;background:var(--teal);border-radius:2px}
+.tk-tabs{display:flex;gap:4px;flex-wrap:wrap;padding:8px 8px 7px;border-bottom:1px solid var(--line2);background:#FBFDFC}
+.tk-tab{font-family:inherit;font-size:10.5px;padding:4px 8px;border:1px solid var(--line2);border-radius:12px;background:#fff;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.tk-tab i{font-style:normal;color:var(--ink3);margin-left:3px}
+.tk-tab:hover{border-color:#9CC9C4}
+.tk-tab.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.tk-tab.on i{color:#CFE4E2}
+.kb-lane{display:inline-block;font-size:8.5px;letter-spacing:.05em;text-transform:uppercase;padding:1px 4px;border-radius:7px;margin-left:5px;vertical-align:1px;font-weight:700}
+.kb-lane.l-mine{background:#DCEFEC;color:#0B5754}
+.kb-lane.l-team{background:#E6EDF9;color:#2F4E8C}
+.kb-lane.l-ext{background:#FAEEDA;color:#8A5A12}
+.kb-mini-lane{flex:0 0 auto;font-size:8.5px;font-weight:700;padding:0 3px;border-radius:6px;line-height:13px}
+.kb-mini-lane.l-mine{background:#DCEFEC;color:#0B5754}
+.kb-mini-lane.l-team{background:#E6EDF9;color:#2F4E8C}
+.kb-mini-lane.l-ext{background:#FAEEDA;color:#8A5A12}
 .tk-foot{margin-top:auto;padding:8px 12px;border-top:1px solid var(--line2);background:#FBFDFC;font-size:10.5px;color:var(--ink3)}
 .tk-empty{padding:18px 14px;font-size:11.5px;color:var(--ink3);text-align:center;line-height:1.5}
 .tk-empty a{color:var(--teal)}
@@ -1497,7 +1511,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', evMonth:'', evAnchor:'', evView:'month', evWork:false, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -4046,6 +4060,15 @@ function viewData(){
         '<input class="inp" id="teamNew" data-role="teamNew" placeholder="Name of a colleague" style="max-width:220px;height:34px" autocomplete="off">'+
         '<button type="button" class="btn btn-sm" data-act="teamAdd">Add person</button>'+
       '</div>'+
+      '<div style="display:flex;gap:7px;margin-top:10px;align-items:center;flex-wrap:wrap">'+
+        '<span style="font-size:11px;color:var(--ink3)">You are</span>'+
+        '<select class="inp" data-role="teamMe" style="max-width:190px;height:32px">'+
+          '<option value=""'+(tkMe()? '':' selected')+'>— not set —</option>'+
+          (tkMe() && allTeam().indexOf(tkMe()) === -1? '<option value="'+esc(tkMe())+'" selected>'+esc(tkMe())+'</option>':'')+
+          allTeam().map(function(n){ return '<option value="'+esc(n)+'"'+(tkMe() === n? ' selected':'')+'>'+esc(n)+'</option>'; }).join('')+
+        '</select>'+
+        '<span style="font-size:11px;color:var(--ink3)">steps assigned to you land in “I need to do”</span>'+
+      '</div>'+
       '<p style="margin:9px 0 0;font-size:11.5px;color:var(--ink3);line-height:1.5">These names autocomplete Kanban step owners, so you can see who is holding the next step. Anyone typed straight into a step is kept too.</p></div></div>'+
     '<div class="card"><div class="card-h"><h2>Tool name &amp; logo</h2><span class="hint">header + browser tab</span></div><div class="card-b">'+
       '<div class="field" style="margin:0 0 12px"><label for="appNameInp">Name of this tool</label>'+
@@ -4699,6 +4722,10 @@ function onClick(e){
     if(tk1) modal('Task \u2014 '+tk1.title, formTask(tk1));
     return;
   }
+  if(act==='tkLane'){
+    state.tkLane = el.dataset.v || 'mine';
+    render(); return;
+  }
   if(act==='tkSun'){
     const tk2 = tkByKey(el.dataset.k);
     if(tk2){ tkFocus(tk2.key, !tk2.focus); render(); toast(tk2.focus? 'Back in possible tasks' : 'Planned for today'); }
@@ -4706,7 +4733,13 @@ function onClick(e){
   }
   if(act==='tkDone'){
     const tk3 = tkByKey(el.dataset.k);
-    if(tk3){ tkSetDone(tk3.key, !tk3.done); render(); if(!tk3.done) toast('Done'); }
+    if(tk3){
+      const wasOpen = !tk3.done;
+      tkSetDone(tk3.key, !tk3.done);
+      render();
+      if(wasOpen && tk3.src === 'step') kbMaybeFinish(tk3.cardId);
+      else if(!wasOpen) toast('Done');
+    }
     return;
   }
   if(act==='delTask'){
@@ -4868,7 +4901,17 @@ function onClick(e){
     st.done = true; st.doneAt = todayISO();
     save(); render();
     const nx = kbNextStep(c);
-    toast(nx ? 'Step done — now: '+nx.title+(nx.owner? ' ('+nx.owner+')':'') : 'All steps done on '+c.title);
+    if(nx) toast('Step done — now: '+nx.title+(nx.owner? ' ('+nx.owner+')':''));
+    else if(!kbMaybeFinish(c.id)) toast('All steps done on '+c.title);
+    return;
+  }
+  if(act==='kbToDone'){
+    const c = kbCardById(el.dataset.id);
+    const done = kbDoneCol();
+    if(!c || !done) return;
+    if(c.col !== done.id){ c.pos = kbNextPos(done.id, c.id); c.col = done.id; }
+    save(); closeModal(); render();
+    toast('Moved to '+done.title);
     return;
   }
   if(act==='kbColLeft' || act==='kbColRight'){
@@ -5602,6 +5645,7 @@ function onSubmit(e){
     t.note = String(v.note||'').trim();
     t.due = v.due || '';
     t.prio = TK_PRIOS.indexOf(v.prio) > -1? v.prio : 'Normal';
+    t.owner = String(v.owner||'').replace(/\s+/g,' ').trim();
     t.cid = v.cid || '';
     if(v.today === 'on') t.focus = todayISO();
     else delete t.focus;
@@ -5633,6 +5677,7 @@ function onSubmit(e){
     state.kbStepsFor = null;
     save(); clearDraft(); closeModal(); render();
     toast(editing? 'Project updated' : 'Project added');
+    if(kbAllStepsDone(c)) kbMaybeFinish(c.id);
     return;
   }
 
@@ -5757,6 +5802,12 @@ function onChange(e){
   if(e.target.id==='importFile'){ importJSONFile(e.target.files[0]); return; }
   const role = e.target.dataset.role;
   if(!role) return;
+  if(role==='teamMe'){
+    DB.settings.me = String(e.target.value||'').trim();
+    save(); render();
+    toast(DB.settings.me? 'You are '+DB.settings.me : 'Cleared — unowned steps count as yours');
+    return;
+  }
   if(role==='evStart'){ evStartChanged(e.target); return; }
   if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
   if(role==='orderPdf'){
@@ -7504,6 +7555,36 @@ function kbNextStep(c){
   for(let i=0;i<a.length;i++){ if(!a[i].done) return a[i]; }
   return null;
 }
+function kbDoneCol(){
+  const cols = kbCols();
+  for(let i=0;i<cols.length;i++){ if(String(cols[i].title||'').trim().toLowerCase() === 'done') return cols[i]; }
+  return cols.length? cols[cols.length-1] : null;
+}
+function kbAllStepsDone(c){
+  const a = kbStepsOf(c);
+  return a.length > 0 && a.filter(function(x){ return !x.done; }).length === 0;
+}
+/* the last step is ticked: offer to finish the project, or leave it where it is */
+function kbFinishPrompt(c){
+  const done = kbDoneCol();
+  if(!c || !done) return false;
+  const here = kbColById(c.col);
+  modal('All steps done',
+    '<p style="margin:0 0 6px;font-size:13px"><b>'+esc(c.title)+'</b> has no open steps left.</p>'+
+    '<p style="margin:0;font-size:12px;color:var(--ink3)">Move it to '+esc(done.title)+', or keep it in '+esc(here? here.title : 'its column')+' and add more steps later.</p>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      '<button type="button" class="btn" data-act="closeModal" style="margin-right:auto">Keep it where it is</button>'+
+      '<button type="button" class="btn btn-p" data-act="kbToDone" data-id="'+esc(c.id)+'">Move to '+esc(done.title)+'</button>'+
+    '</div>');
+  return true;
+}
+function kbMaybeFinish(cardId){
+  const c = kbCardById(cardId);
+  if(!c || !kbAllStepsDone(c)) return false;
+  const done = kbDoneCol();
+  if(!done || c.col === done.id) return false;
+  return kbFinishPrompt(c);
+}
 function kbStepProgress(c){
   const a = kbStepsOf(c);
   return {done: a.filter(function(x){ return x.done; }).length, total: a.length};
@@ -7581,7 +7662,7 @@ function kbCardHTML(c){
     stepsHtml = '<div class="kb-steps">'+
       '<div class="kb-bar"><i style="width:'+pct+'%"></i></div>'+
       '<div class="kb-step-next">'+(nx
-        ? '<b>'+(pg.done+1)+'/'+pg.total+'</b>'+esc(nx.title)+(nx.owner? ' · '+esc(nx.owner):'')+(nx.due? ' · <span class="'+(lateStep?'od':'')+'">'+esc(fmtShort(nx.due))+'</span>':'')
+        ? '<b>'+(pg.done+1)+'/'+pg.total+'</b>'+esc(nx.title)+kbLaneChip(nx.owner)+(nx.owner? ' · '+esc(nx.owner):'')+(nx.due? ' · <span class="'+(lateStep?'od':'')+'">'+esc(fmtShort(nx.due))+'</span>':'')
         : '<span class="all">All '+pg.total+' steps done</span>')+'</div>'+
     '</div>';
   }
@@ -7599,10 +7680,12 @@ function kbCardCompactHTML(c){
   const dot = pr==='High'? 'var(--rust)' : pr==='Low'? 'var(--ink3)' : 'var(--teal)';
   const late = c.due && c.due < todayISO();
   const ev = c.eventId? evById(c.eventId) : null;
+  const nxm = kbNextStep(c);
   return '<div class="kb-card kb-mini" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'"'+kbCardStyle(c)+' title="'+(ev? 'Prep for '+esc(evLabel(ev)) : 'Click to open this project')+'">'+
     '<span class="kb-dot" style="background:'+dot+'"></span>'+
     (ev? '<span class="kb-ev-dot" title="Prep for '+esc(evLabel(ev))+'">EV</span>' : '')+
     '<span class="kb-mini-t">'+esc(c.title)+'</span>'+
+    (nxm? kbLaneChip(nxm.owner, true) : '')+
     '<span class="kb-mini-d'+(late?' od':'')+'">'+(c.due? esc(fmtShort(c.due)) : '')+'</span>'+
   '</div>';
 }
@@ -7660,7 +7743,8 @@ function tkFromSteps(){
       const title = String(st.title||'').trim();
       if(!title) return;
       const key = 's:'+c.id+':'+st.id;
-      out.push({key:key, src:'step', id:String(st.id||''), title:title, note:String(c.title||''),
+      const nx = kbNextStep(c);
+      out.push({key:key, src:'step', id:String(st.id||''), title:title, note:String(c.title||''), next:!!(nx && nx.id === st.id),
         due:String(st.due || c.due || ''), prio:(KB_PRIOS.indexOf(c.priority) > -1? c.priority : 'Normal'),
         done:!!st.done, doneAt:String(st.doneAt||''), focus:String(f[key]||''),
         cid:String(c.cid||''), owner:String(st.owner||''),
@@ -7728,6 +7812,39 @@ function tkAdd(title, due){
   save();
   return t;
 }
+/* ---------- who is holding the next move ---------- */
+const TK_LANES = [['mine','I need to do'], ['team','Internal team'], ['ext','External'], ['later','Later steps']];
+function tkMe(){
+  if(typeof DB.settings.me === 'string') return DB.settings.me.trim();
+  return '';   /* nobody picked yet — unowned steps count as yours */
+}
+function tkLaneOf(owner){
+  const o = String(owner||'').trim().toLowerCase();
+  if(!o) return 'mine';
+  const me = tkMe().toLowerCase();
+  if(me && o === me) return 'mine';
+  for(let i=0;i<allTeam().length;i++){
+    if(String(allTeam()[i]||'').trim().toLowerCase() === o) return 'team';
+  }
+  return 'ext';
+}
+function tkLaneItems(lane){
+  const out = [];
+  tkAll().forEach(function(x){
+    if(x.done) return;
+    if(x.src === 'step' && !x.next){ if(lane === 'later') out.push(x); return; }
+    if(lane === 'later') return;
+    if(tkLaneOf(x.owner) === lane) out.push(x);
+  });
+  return out.sort(tkSort);
+}
+function tkLaneCount(lane){ return tkLaneItems(lane).length; }
+function kbLaneChip(owner, mini){
+  const lane = tkLaneOf(owner);
+  const txt = lane === 'mine'? 'Mine' : lane === 'team'? 'Team' : 'Ext';
+  const cls = 'l-' + lane;
+  return '<span class="'+(mini? 'kb-mini-lane' : 'kb-lane')+' '+cls+'" title="Next step is with '+esc(String(owner||'').trim() || 'you')+'">'+(mini? txt.charAt(0) : txt)+'</span>';
+}
 function tkRow(x, side){
   const today = todayISO();
   const late = !!x.due && x.due < today;
@@ -7753,11 +7870,16 @@ function tkRow(x, side){
 }
 function tkLeftHTML(){
   const q = String(state.tkQ||'').toLowerCase();
-  let list = tkPossible();
+  const lane = state.tkLane && state.tkLane !== 'later'? state.tkLane : state.tkLane;
+  let list = tkLaneItems(lane || 'mine');
   if(q) list = list.filter(function(x){
     return (x.title+' '+x.note+' '+x.cardTitle+' '+(x.cid && byId.c(x.cid)? byId.c(x.cid).company : '')).toLowerCase().indexOf(q) > -1;
   });
-  if(!list.length) return '<div class="tk-empty">'+(q? 'Nothing matches that filter.' : 'Nothing waiting \u2014 everything is on today.')+'</div>';
+  if(!list.length) return '<div class="tk-empty">'+ (q? 'Nothing matches that filter.'
+    : lane === 'later'? 'No later steps \u2014 every project is on its last one.'
+    : lane === 'mine'? 'Nothing on you right now.'
+    : lane === 'team'? 'Nothing with the team right now.'
+    : 'Nothing waiting on anyone outside.') +'</div>';
   const wk = offISO(7);
   const groups = [
     ['Next 7 days', function(x){ return !!x.due && x.due <= wk; }],
@@ -7784,7 +7906,11 @@ function formTask(t){
         return '<option value="'+p+'"'+((t.prio||'Normal') === p? ' selected':'')+'>'+p+'</option>';
       }).join('')+'</select></div>'+
     '</div>'+
-    '<div class="field"><label for="tk_co">Client <span class="opt">optional</span></label><select class="inp" id="tk_co" name="cid">'+coOpts+'</select></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="tk_ow">Who <span class="opt">optional</span></label><input class="inp" id="tk_ow" name="owner" list="tk_team" value="'+esc(t.owner||'')+'" placeholder="You, a colleague, or a name"></div>'+
+      '<div class="field"><label for="tk_co">Client <span class="opt">optional</span></label><select class="inp" id="tk_co" name="cid">'+coOpts+'</select></div>'+
+    '</div>'+
+    '<datalist id="tk_team">'+allTeam().map(function(n){ return '<option value="'+esc(n)+'" label="your team"></option>'; }).join('')+'</datalist>'+
     '<div class="field"><label for="tk_no">Notes <span class="opt">optional</span></label><textarea class="inp" id="tk_no" name="note" placeholder="What has to happen, who it is for.">'+esc(t.note||'')+'</textarea></div>'+
     '<label class="chk"><input type="checkbox" name="today"'+(String(t.focus||'').length? ' checked':'')+'> Plan it for today</label>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
@@ -7796,21 +7922,26 @@ function formTask(t){
 }
 function viewTasks(){
   const today = todayISO();
-  const tod = tkToday(), may = tkPossible(), done = tkDoneToday();
+  const tod = tkToday(), done = tkDoneToday();
+  const open = tkAll().filter(function(x){ return !x.done; }).length;
   const total = tod.length + done.length;
   const pct = total? Math.round(done.length / total * 100) : 0;
   const long = todayD().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   return ''+
-  '<div class="pg-head"><div><h1>Tasks</h1><p class="sub">'+tod.length+' planned for today \u00b7 '+may.length+' possible \u00b7 '+done.length+' done today'+
-    (tkFromSteps().length? ' \u00b7 steps from Kanban come through here automatically':'')+'</p></div>'+
+  '<div class="pg-head"><div><h1>Tasks</h1><p class="sub">'+tod.length+' planned for today \u00b7 '+open+' open \u00b7 '+tkLaneCount('mine')+' on you, '+tkLaneCount('team')+' with the team, '+tkLaneCount('ext')+' outside \u00b7 '+done.length+' done today</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newTask">New task</button><a class="btn" href="#/kanban">Kanban</a></div></div>'+
   '<div class="tk-shell">'+
     '<div class="tk-pane">'+
-      '<div class="tk-h"><b>Possible</b><span class="n">'+may.length+'</span><span class="n" style="margin-left:auto">click \u2600 to plan it</span></div>'+
+      '<div class="tk-h"><b>Waiting on</b><span class="n" style="margin-left:auto">click \u2600 to plan it</span></div>'+
+      '<div class="tk-tabs">'+TK_LANES.filter(function(l){
+        return l[0] !== 'later' || tkLaneCount('later') > 0 || state.tkLane === 'later';
+      }).map(function(l){
+        return '<button type="button" class="tk-tab'+(state.tkLane === l[0]? ' on':'')+'" data-act="tkLane" data-v="'+l[0]+'">'+l[1]+' <i>'+tkLaneCount(l[0])+'</i></button>';
+      }).join('')+'</div>'+
       '<div class="tk-q"><input class="inp" id="tk_new" placeholder="Add a task \u2014 press Enter"></div>'+
       '<div class="tk-q" style="border-top:0"><input class="inp" id="tk_q" value="'+esc(state.tkQ||'')+'" placeholder="Filter by name, project or client"></div>'+
       '<div class="tk-list" id="tk_left">'+tkLeftHTML()+'</div>'+
-      '<div class="tk-foot">'+tkFromSteps().length+' steps from Kanban arrive here on their own</div>'+
+      '<div class="tk-foot">'+ (tkMe()? 'You are '+esc(tkMe())+' — steps follow their owner' : 'Set who you are in Settings → Team to route your own steps') +'</div>'+
     '</div>'+
     '<div class="tk-pane">'+
       '<div class="tk-h"><b>Today</b><span class="n">'+esc(long)+'</span>'+
@@ -7820,7 +7951,7 @@ function viewTasks(){
         : emptyBox('Nothing planned for today','Pull something across with the sun on the left, or press New task.'))+'</div>'+
       (done.length? '<div class="tk-h" style="border-top:1px solid var(--line2)"><b>Done today</b><span class="n">'+done.length+'</span></div>'+
         '<div class="tk-today" style="flex:0 0 auto">'+done.map(function(x){ return tkRow(x,'done'); }).join('')+'</div>' : '')+
-      '<div class="tk-foot">Overdue work keeps showing here until it is ticked. '+may.length+' possible on the left.</div>'+
+      '<div class="tk-foot">Overdue work keeps showing here until it is ticked.</div>'+
     '</div>'+
   '</div>';
 }
@@ -7911,7 +8042,11 @@ function kbStepsTable(){
       '<td style="width:22px"><button type="button" class="bstar" data-act="kbStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">×</button></td>'+
     '</tr>';
   }).join('');
-  const team = kbPeople().map(function(p){
+  const team = allTeam().map(function(n){
+    return '<option value="'+esc(n)+'" label="your team"></option>';
+  }).join('') + kbPeople().filter(function(p){
+    return allTeam().indexOf(p.name) === -1;
+  }).map(function(p){
     return '<option value="'+esc(p.name)+'"'+(p.email? ' label="'+esc(p.email)+'"':'')+'></option>';
   }).join('');
   return '<datalist id="kb_team">'+team+'</datalist>'+
