@@ -790,6 +790,7 @@ function hydrate(p){
   DB.kbTemplates = (Array.isArray(p.kbTemplates)? p.kbTemplates : []).filter(t=> t && typeof t === 'object').map(function(t){
     return {id: t.id || uid('kbt'), name: String(t.name||'Draft'), col: String(t.col||''),
       priority: t.priority || 'Normal', color: kbColor(t.color)? t.color : '', note: String(t.note||''),
+      start: /^\d{4}-\d{2}-\d{2}$/.test(String(t.start||''))? String(t.start) : '',
       steps: (Array.isArray(t.steps)? t.steps : []).filter(x=> x && typeof x === 'object').map(function(x){
         return {id: x.id || uid('ks'), title: String(x.title||''), owner: String(x.owner||''), offset: x.offset == null? '' : String(x.offset)};
       })};
@@ -4974,7 +4975,7 @@ function onClick(e){
     return;
   }
   if(act==='kbDrafts'){ modal('Draft projects', kbDraftsHTML(), {wide:true}); return; }
-  if(act==='kbDraftNew'){ modal('New draft', formKbDraft(null)); return; }
+  if(act==='kbDraftNew'){ modal('New draft', formKbDraft(null), {wide:true}); return; }
   if(act==='kbDraftEdit'){
     const tpl = kbDraftById(el.dataset.id);
     if(tpl) modal('Draft — '+tpl.name, formKbDraft(tpl));
@@ -4995,8 +4996,12 @@ function onClick(e){
     const c0 = kbCardById(el.dataset.id);
     if(!c0) return;
     if(!confirm('Start a draft from this plan? Anything not saved on this form is lost.')) return;
-    modal('New draft', formKbDraft({name:c0.title, col:c0.col, priority:c0.priority, color:c0.color,
-      note:'', steps: kbStepsOf(c0).map(function(x){ return {title:x.title, owner:x.owner, offset:''}; })}));
+    const src = kbStepsOf(c0);
+    const dated = src.map(function(x){ return x.due; }).filter(Boolean).sort();
+    const base = dated.length? dated[0] : (c0.due || todayISO());
+    modal('New draft', formKbDraft({name:c0.title, col:c0.col, priority:c0.priority, color:c0.color, start:base,
+      note:'', steps: src.map(function(x){ return {title:x.title, owner:x.owner,
+        offset: x.due? String(daysBetween(base, x.due)) : ''}; })}), {wide:true});
     return;
   }
   if(act==='kbDraftStepAdd'){
@@ -5825,6 +5830,7 @@ function onSubmit(e){
   if(kind==='kbdraft'){
     const dn = String(v.name||'').replace(/\s+/g,' ').trim();
     if(!dn){ toast('Name the draft'); return; }
+    const anchor = /^\d{4}-\d{2}-\d{2}$/.test(String(v.start||''))? String(v.start) : todayISO();
     readKbDraftSteps();
     const steps = state.kbdSteps.filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
       return {id: uid('ks'), title: String(x.title).replace(/\s+/g,' ').trim(), owner: String(x.owner||'').trim(),
@@ -5838,9 +5844,22 @@ function onSubmit(e){
     tpl.color = kbColor(v.color)? v.color : '';
     tpl.note = String(v.note||'').trim();
     tpl.steps = steps;
-    save(); closeModal(); render();
+    tpl.start = anchor;
+    save(); clearDraft(); closeModal(); render();
     toast(editing? 'Draft updated' : 'Draft saved — “'+dn+'”');
     modal('Draft projects', kbDraftsHTML(), {wide:true});
+    return;
+  }
+  if(kind==='kbdraftuse'){
+    const tpl = kbDraftById(editing);
+    if(!tpl){ closeModal(); toast('That draft is gone'); return; }
+    const start = /^\d{4}-\d{2}-\d{2}$/.test(String(v.start||''))? String(v.start) : todayISO();
+    const card = kbDraftMake(editing, start);
+    clearDraft(); closeModal();
+    if(card){
+      const first = kbStepsOf(card).filter(function(x){ return x.due; })[0];
+      toast('“'+tpl.name+'” added'+(first? ' · first step '+fmtShort(first.due) : ''));
+    }
     return;
   }
   if(kind==='kbcard'){
@@ -6190,6 +6209,18 @@ function onInput(e){
     return;
   }
   const role = e.target.dataset.role;
+  if(role==='kbdraftStart'){
+    const box = document.getElementById('kdu_prev');
+    const f = document.querySelector('form[data-form="kbdraftuse"]');
+    if(box && f) box.innerHTML = kbDraftPreview(kbDraftById((f.dataset||{}).id), e.target.value);
+    return;
+  }
+  if(e.target && e.target.id === 'kbd_start'){ syncDraftDates('anchor'); return; }
+  if(e.target && e.target.closest && e.target.closest('#kbd_steps')){
+    const kf = e.target.getAttribute('data-f');
+    syncDraftDates(kf === 'due'? 'date' : 'offset');
+    return;
+  }
   if(role==='evStart'){ evStartChanged(e.target); return; }
   if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
   if(role==='evSearch'){
@@ -8345,14 +8376,39 @@ function kbDraftById(id){
   for(let i=0;i<list.length;i++){ if(list[i].id === id) return list[i]; }
   return null;
 }
-/* a draft becomes a real card: dates are counted forward from the day you make it */
-function kbDraftCard(tpl){
+/* a draft is a plan in days, not in dates: every step counts from the day you start it */
+function draftStartOf(tpl){
+  const raw = String((tpl && tpl.start) || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw)? raw : todayISO();
+}
+function addDaysISO(iso, n){
+  const d = parseD(iso) || todayD();
+  d.setDate(d.getDate() + Math.round(Number(n) || 0));
+  return isoOf(d);
+}
+function draftStepDate(anchor, off){
+  const raw = String(off == null? '' : off).trim();
+  if(raw === '') return '';
+  const n = Number(raw);
+  return isFinite(n)? addDaysISO(anchor, n) : '';
+}
+function kbDraftSpan(tpl){
+  const offs = (Array.isArray(tpl && tpl.steps)? tpl.steps : []).map(function(x){
+    return String(x.offset == null? '' : x.offset).trim();
+  }).filter(function(x){ return x !== '' && isFinite(Number(x)); }).map(Number);
+  if(!offs.length) return '';
+  const lo = Math.min.apply(null, offs), hi = Math.max.apply(null, offs);
+  return '+' + lo + ' → +' + hi + ' d';
+}
+/* a draft becomes a real card: every step counts forward from the start day you pick */
+function kbDraftCard(tpl, startISO){
   tpl = tpl || {};
+  const anchor = /^\d{4}-\d{2}-\d{2}$/.test(String(startISO||''))? String(startISO) : draftStartOf(tpl);
   const steps = (Array.isArray(tpl.steps)? tpl.steps : []).filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
     const raw = String(x.offset == null? '' : x.offset).trim();
     const off = raw === '' ? null : Number(raw);
     return {id: uid('ks'), title: String(x.title).replace(/\s+/g,' ').trim(), owner: String(x.owner||'').trim(),
-      due: (off !== null && isFinite(off)) ? offISO(Math.round(off)) : '', done:false, doneAt:''};
+      due: (off !== null && isFinite(off)) ? addDaysISO(anchor, off) : '', done:false, doneAt:''};
   });
   const dues = steps.map(function(x){ return x.due; }).filter(Boolean).sort();
   const cols = kbCols();
@@ -8364,45 +8420,89 @@ function kbDraftCard(tpl){
     priority: KB_PRIORITIES.indexOf(tpl.priority) > -1? tpl.priority : 'Normal',
     color: kbColor(tpl.color)? tpl.color : '', eventId: '', col: col, steps: steps};
 }
-function kbDraftUse(id){
+function kbDraftMake(id, startISO){
   const tpl = kbDraftById(id);
   if(!tpl){ toast('That draft is gone'); return null; }
-  const card = kbDraftCard(tpl);
+  const card = kbDraftCard(tpl, startISO);
   if(!card.col){ toast('Add a column to the board first'); return null; }
   card.pos = kbNextPos(card.col, card.id);
   kbCards().push(card);
   save(); render();
-  const col = kbColById(card.col);
-  toast('“'+tpl.name+'” added to '+(col? col.title : 'the board'));
   return card;
 }
-function kbDraftStepsTable(){
+/* using a draft always asks for the day it starts on */
+function kbDraftUseStart(tpl){
+  const want = String((tpl && tpl.start) || '');
+  return (/^\d{4}-\d{2}-\d{2}$/.test(want) && want >= todayISO())? want : todayISO();
+}
+function kbDraftPreview(tpl, start){
+  const anchor = /^\d{4}-\d{2}-\d{2}$/.test(String(start||''))? String(start) : todayISO();
+  const steps = (Array.isArray(tpl && tpl.steps)? tpl.steps : []).filter(function(x){ return String(x.title||'').trim(); });
+  if(!steps.length) return '<div style="font-size:12px;color:var(--ink3);padding:2px 0">This draft has no steps yet — add some first.</div>';
+  const rows = steps.slice(0,8).map(function(x){
+    const iso = draftStepDate(anchor, x.offset);
+    return '<tr><td style="width:76px;white-space:nowrap;font-weight:600">'+(iso? esc(fmtShort(iso)) : '—')+'</td>'+
+      '<td>'+esc(x.title)+'</td>'+
+      '<td style="width:26%;color:var(--ink3)">'+esc(x.owner||'')+'</td></tr>';
+  }).join('');
+  return '<div class="tbl-wrap"><table class="tbl"><tbody>'+rows+'</tbody></table></div>'+
+    (steps.length > 8? '<div style="font-size:11px;color:var(--ink3);margin-top:6px">and '+(steps.length-8)+' more</div>':'');
+}
+function formKbDraftUse(tpl){
+  tpl = tpl || {};
+  const start = kbDraftUseStart(tpl);
+  return '<form data-form="kbdraftuse" data-id="'+esc(tpl.id||'')+'">'+
+    '<div class="field"><label for="kdu_s">Start date <span class="opt">every step counts from this day</span></label>'+
+      '<input class="inp" id="kdu_s" type="date" name="start" value="'+esc(start)+'" data-role="kbdraftStart"></div>'+
+    '<div class="field"><label>What you will get</label><div id="kdu_prev">'+kbDraftPreview(tpl, start)+'</div></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      '<button type="button" class="btn" data-act="closeModal" style="margin-right:auto">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">Create project</button>'+
+    '</div></form>';
+}
+function kbDraftUse(id){
+  const tpl = kbDraftById(id);
+  if(!tpl){ toast('That draft is gone'); return; }
+  modal('Start “'+tpl.name+'”', formKbDraftUse(tpl));
+}
+function kbDraftStepsTable(anchor){
+  anchor = anchor || draftStartVal();
   const rows = state.kbdSteps.map(function(st, i){
+    const iso = draftStepDate(anchor, st.offset);
     return '<tr data-i="'+i+'">'+
       '<td><input class="inp" data-f="title" value="'+esc(st.title||'')+'" placeholder="What has to happen"></td>'+
-      '<td style="width:30%"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who"></td>'+
-      '<td style="width:104px"><input class="inp" data-f="offset" type="number" step="1" min="-365" max="365" value="'+esc(st.offset==null? '' : st.offset)+'" placeholder="0"></td>'+
+      '<td style="width:24%"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who"></td>'+
+      '<td style="width:92px"><input class="inp" data-f="offset" type="number" step="1" min="-365" max="365" value="'+esc(st.offset==null? '' : st.offset)+'" placeholder="0" title="Days after the start date" style="padding-left:6px;padding-right:2px"></td>'+
+      '<td style="width:142px"><input class="inp" data-f="due" type="date" value="'+esc(iso)+'" title="Change the date and the days follow" style="padding-left:7px;padding-right:2px"></td>'+
       '<td style="width:22px"><button type="button" class="bstar" data-act="kbDraftStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">&times;</button></td>'+
     '</tr>';
   }).join('');
-  return '<div style="max-height:266px;overflow:auto;border:1px solid var(--line2);border-radius:4px">'+
-    '<table class="tbl" id="kbd_steps" style="table-layout:fixed"><colgroup><col><col style="width:30%"><col style="width:104px"><col style="width:22px"></colgroup>'+
-    '<thead><tr><th>Step</th><th>Owner</th><th>Days after</th><th></th></tr></thead>'+
-    '<tbody>'+(rows || '<tr><td colspan="4"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">No steps yet — add the first one.</div></td></tr>')+'</tbody></table></div>'+
+  return '<div style="max-height:222px;overflow:auto;border:1px solid var(--line2);border-radius:4px">'+
+    '<table class="tbl" id="kbd_steps" style="table-layout:fixed"><colgroup><col><col style="width:23%"><col style="width:92px"><col style="width:142px"><col style="width:22px"></colgroup>'+
+    '<thead><tr><th>Step</th><th>Owner</th><th>Days</th><th>Due</th><th></th></tr></thead>'+
+    '<tbody>'+(rows || '<tr><td colspan="5"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">No steps yet — add the first one.</div></td></tr>')+'</tbody></table></div>'+
     '<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">'+
       '<button type="button" class="btn btn-sm" data-act="kbDraftStepAdd">+ Add step</button>'+
-      '<span style="font-size:11px;color:var(--ink3)">Days counted from the day you create the project · blank means no date</span>'+
-    '</div>';
+      '<span style="font-size:11px;color:var(--ink3)">Days count from the first step · change a day and the date moves, change a date and the day follows</span>'+
+    '</div>'+
+    '<div id="kbd_span" style="font-size:11px;color:var(--ink3);margin-top:5px">'+esc(draftSpanText(anchor, true))+'</div>';
 }
 function refreshKbDraftSteps(){
   const box = document.getElementById('kbd_stepsWrap');
-  if(box) box.innerHTML = kbDraftStepsTable();
+  if(box) box.innerHTML = kbDraftStepsTable(draftStartVal());
+  syncDraftDates('offset');
+}
+function draftStartVal(){
+  const el = document.getElementById('kbd_start');
+  const v = el? String(el.value||'').trim() : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(v)? v : todayISO();
 }
 function readKbDraftSteps(){
   const box = document.getElementById('kbd_steps');
   if(!box || !box.querySelectorAll) return state.kbdSteps;
   const rows = box.querySelectorAll('tbody tr[data-i]');
   if(!rows || !rows.length) return state.kbdSteps;
+  const anchor = draftStartVal();
   const out = [];
   for(let i=0;i<rows.length;i++){
     const r = rows[i];
@@ -8410,10 +8510,70 @@ function readKbDraftSteps(){
       const el = r.querySelector('[data-f="'+f+'"]');
       return el ? String(el.value == null? '' : el.value) : '';
     };
-    out.push({title: g('title'), owner: g('owner'), offset: g('offset')});
+    let off = String(g('offset')).trim();
+    const due = String(g('due')).trim();
+    if(due){
+      const calc = draftStepDate(anchor, off);
+      if(calc !== due){ const n = daysBetween(anchor, due); if(n !== null) off = String(n); }
+    } else off = '';
+    out.push({title: g('title'), owner: g('owner'), offset: off});
   }
   state.kbdSteps = out;
   return out;
+}
+/* what the user just touched is the truth: a date sets its day, a day (or the start) sets the dates */
+function syncDraftDates(mode){
+  mode = mode || 'offset';
+  const box = document.getElementById('kbd_steps');
+  if(!box || !box.querySelectorAll) return;
+  const anchor = draftStartVal();
+  const rows = box.querySelectorAll('tbody tr[data-i]');
+  if(mode === 'date'){
+    for(let i=0;i<rows.length;i++){
+      const r = rows[i];
+      const offEl = r.querySelector('[data-f="offset"]');
+      const dueEl = r.querySelector('[data-f="due"]');
+      if(!offEl || !dueEl) continue;
+      const due = String(dueEl.value||'').trim();
+      const off = String(offEl.value||'').trim();
+      if(!due){ if(off !== '') offEl.value = ''; continue; }
+      if(due !== draftStepDate(anchor, off)){
+        const n = daysBetween(anchor, due);
+        if(n !== null) offEl.value = String(n);
+      }
+    }
+  }
+  for(let i=0;i<rows.length;i++){
+    const r = rows[i];
+    const offEl = r.querySelector('[data-f="offset"]');
+    const dueEl = r.querySelector('[data-f="due"]');
+    if(!dueEl) continue;
+    const off = offEl? String(offEl.value||'').trim() : '';
+    if(off === '' && String(dueEl.value||'').trim() !== ''){ dueEl.value = ''; continue; }
+    const iso = draftStepDate(anchor, off);
+    if(iso !== dueEl.value) dueEl.value = iso;
+  }
+  const span = document.getElementById('kbd_span');
+  if(span) span.innerHTML = esc(draftSpanText(anchor));
+}
+function draftSpanText(anchor, useData){
+  const isos = [];
+  const box = useData? null : document.getElementById('kbd_steps');
+  const rows = (box && box.querySelectorAll)? box.querySelectorAll('tbody tr[data-i]') : null;
+  if(rows && rows.length){
+    for(let i=0;i<rows.length;i++){
+      const d = rows[i].querySelector('[data-f="due"]');
+      const v = d? String(d.value||'').trim() : '';
+      if(v) isos.push(v);
+    }
+  }
+  if(!isos.length && Array.isArray(state.kbdSteps)){
+    state.kbdSteps.forEach(function(st){ const iso = draftStepDate(anchor, st.offset); if(iso) isos.push(iso); });
+  }
+  if(!isos.length) return 'No dated steps yet — type days and the dates fill in.';
+  isos.sort();
+  const a = isos[0], b = isos[isos.length-1];
+  return 'Runs '+fmtShort(a)+' to '+fmtShort(b)+' · '+daysBetween(a,b)+' days';
 }
 function kbTeamOptions(){
   return allTeam().map(function(n){
@@ -8429,7 +8589,8 @@ function formKbDraft(t){
   state.kbdSteps = (Array.isArray(t.steps)? t.steps : []).filter(function(x){ return x && typeof x === 'object'; }).map(function(x){
     return {title:String(x.title||''), owner:String(x.owner||''), offset:(x.offset == null? '' : String(x.offset))};
   });
-  if(!state.kbdSteps.length) state.kbdSteps = [{title:'', owner:'', offset:''}];
+  if(!state.kbdSteps.length) state.kbdSteps = [{title:'', owner:'', offset:'0'}];
+  const anchor = draftStartOf(t);
   const cols = kbCols();
   const want = String(t.col||'');
   const colOpts = ['<option value="">'+(cols.length? 'First column':'—')+'</option>'].concat(cols.map(function(k){
@@ -8443,6 +8604,10 @@ function formKbDraft(t){
       '<div class="field"><label for="kbd_c">Lands in</label><select class="inp" id="kbd_c" name="col">'+colOpts+'</select></div>'+
       '<div class="field"><label for="kbd_p">Priority</label><select class="inp" id="kbd_p" name="priority">'+KB_PRIORITIES.map(function(p){ return '<option value="'+p+'"'+((t.priority||'Normal')===p? ' selected':'')+'>'+p+'</option>'; }).join('')+'</select></div>'+
     '</div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="kbd_start">First step due</label><input class="inp" id="kbd_start" type="date" name="start" value="'+esc(anchor)+'"></div>'+
+      '<div class="field"><label>&nbsp;</label><div style="font-size:11.5px;color:var(--ink3);line-height:1.5;padding-top:4px">Every other step counts from this day — not from when you create the project.</div></div>'+
+    '</div>'+
     '<div class="field"><label>Colour <span class="opt">optional</span></label>'+
       '<div class="kb-swatches" id="kbd_colors">'+
         '<button type="button" class="kb-sw none'+(c? '':' on')+'" data-act="kbColor" data-v="" title="No colour">&times;</button>'+
@@ -8452,8 +8617,8 @@ function formKbDraft(t){
         '<input type="hidden" id="kbd_color" name="color" value="'+esc(c)+'">'+
       '</div></div>'+
     '<div class="field"><label>Steps <span style="font-weight:400;font-size:11px;color:var(--ink3)">the plan that gets stamped out each time</span></label>'+
-      '<div id="kbd_stepsWrap">'+kbDraftStepsTable()+'</div></div>'+
-    '<div class="field"><label for="kbd_no">Notes <span class="opt">optional</span></label><textarea class="inp" id="kbd_no" name="note" placeholder="Anything the project should start with.">'+esc(t.note||'')+'</textarea></div>'+
+      '<div id="kbd_stepsWrap">'+kbDraftStepsTable(anchor)+'</div></div>'+
+    '<div class="field" style="margin-bottom:0"><label for="kbd_no">Notes <span class="opt">optional</span></label><textarea class="inp" id="kbd_no" name="note" style="height:54px" placeholder="Anything the project should start with.">'+esc(t.note||'')+'</textarea></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       '<button type="button" class="btn" data-act="closeModal" style="margin-right:auto">Cancel</button>'+
       '<button type="submit" class="btn btn-p">'+(t.id? 'Save draft':'Create draft')+'</button>'+
@@ -8466,13 +8631,14 @@ function kbDraftsHTML(){
       '<button type="button" class="btn btn-p" data-act="kbDraftNew">New draft</button>'+
     '</div>';
   if(!list.length){
-    return '<p style="margin:0;font-size:12.5px;color:var(--ink3);line-height:1.65">A draft is a plan you use again — the same steps, the same owners, the same gaps between them. Make one for a standard install, a show stand, a warranty swap. Creating a project from it dates every step forward from today.</p>'+foot;
+    return '<p style="margin:0;font-size:12.5px;color:var(--ink3);line-height:1.65">A draft is a plan you use again — the same steps, the same owners, the same gaps between them. Make one for a standard install, a show stand, a warranty swap. Creating a project from it asks for a start date and counts every step from there.</p>'+foot;
   }
   const rows = list.map(function(t){
     const n = (Array.isArray(t.steps)? t.steps : []).filter(function(x){ return String(x.title||'').trim(); }).length;
     const col = kbColById(t.col);
+    const span = kbDraftSpan(t);
     return '<tr><td><b>'+esc(t.name)+'</b>'+(t.note? '<div style="font-size:10.5px;color:var(--ink3)">'+esc(t.note)+'</div>':'')+'</td>'+
-      '<td>'+n+' step'+(n===1? '':'s')+'</td>'+
+      '<td>'+n+' step'+(n===1? '':'s')+(span? '<div style="font-size:10.5px;color:var(--ink3)">'+esc(span)+'</div>':'')+'</td>'+
       '<td>'+esc(col? col.title : 'first column')+'</td>'+
       '<td style="text-align:right;white-space:nowrap">'+
         '<button type="button" class="btn btn-sm btn-p" data-act="kbDraftUse" data-id="'+esc(t.id)+'">New project</button> '+
@@ -8480,7 +8646,7 @@ function kbDraftsHTML(){
         '<button type="button" class="bstar" data-act="kbDraftDel" data-id="'+esc(t.id)+'" title="Delete this draft">&times;</button>'+
       '</td></tr>';
   }).join('');
-  return '<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:64px"><col style="width:118px"><col style="width:208px"></colgroup>'+
+  return '<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:96px"><col style="width:118px"><col style="width:208px"></colgroup>'+
     '<thead><tr><th>Draft</th><th>Steps</th><th>Lands in</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'+foot;
 }
 function formKbCard(c, colId){
