@@ -5905,9 +5905,10 @@ function onSubmit(e){
     if(!dn){ toast('Name the draft'); return; }
     const anchor = /^\d{4}-\d{2}-\d{2}$/.test(String(v.start||''))? String(v.start) : todayISO();
     readKbDraftSteps();
-    const steps = state.kbdSteps.filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
+    const steps = state.kbdSteps.filter(function(x){ return String(x.title||'').trim(); }).map(function(x, i){
+      const off = draftOff(x, i);
       return {id: uid('ks'), title: String(x.title).replace(/\s+/g,' ').trim(), owner: String(x.owner||'').trim(),
-        offset: String(x.offset == null? '' : x.offset).trim()};
+        offset: (off == null)? '' : String(off)};
     });
     let tpl = editing? kbDraftById(editing) : null;
     if(!tpl){ tpl = {id: uid('kbt')}; kbTemplates().push(tpl); }
@@ -8466,10 +8467,18 @@ function draftStepDate(anchor, off){
   const n = Number(raw);
   return isFinite(n)? addDaysISO(anchor, n) : '';
 }
+/* the first step is the start date: leave its days empty and it still counts as day 0 */
+function draftOff(st, i){
+  const raw = String((st && st.offset) == null? '' : st.offset).trim();
+  const n = numOrNaN(raw);
+  if(!isFinite(n)) return i === 0? 0 : null;
+  return n;
+}
+function numOrNaN(x){ return x === '' ? NaN : Number(x); }
 function kbDraftSpan(tpl){
-  const offs = (Array.isArray(tpl && tpl.steps)? tpl.steps : []).map(function(x){
-    return String(x.offset == null? '' : x.offset).trim();
-  }).filter(function(x){ return x !== '' && isFinite(Number(x)); }).map(Number);
+  const offs = (Array.isArray(tpl && tpl.steps)? tpl.steps : []).map(function(x, i){
+    return draftOff(x, i);
+  }).filter(function(x){ return x != null && isFinite(x); });
   if(!offs.length) return '';
   const lo = Math.min.apply(null, offs), hi = Math.max.apply(null, offs);
   return '+' + lo + ' → +' + hi + ' d';
@@ -8478,11 +8487,10 @@ function kbDraftSpan(tpl){
 function kbDraftCard(tpl, startISO){
   tpl = tpl || {};
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(String(startISO||''))? String(startISO) : draftStartOf(tpl);
-  const steps = (Array.isArray(tpl.steps)? tpl.steps : []).filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
-    const raw = String(x.offset == null? '' : x.offset).trim();
-    const off = raw === '' ? null : Number(raw);
+  const steps = (Array.isArray(tpl.steps)? tpl.steps : []).filter(function(x){ return String(x.title||'').trim(); }).map(function(x, i){
+    const off = draftOff(x, i);
     return {id: uid('ks'), title: String(x.title).replace(/\s+/g,' ').trim(), owner: String(x.owner||'').trim(),
-      due: (off !== null && isFinite(off)) ? addDaysISO(anchor, off) : '', done:false, doneAt:''};
+      due: (off !== null && off !== undefined && isFinite(off)) ? addDaysISO(anchor, off) : '', done:false, doneAt:''};
   });
   const dues = steps.map(function(x){ return x.due; }).filter(Boolean).sort();
   const cols = kbCols();
@@ -8513,8 +8521,8 @@ function kbDraftPreview(tpl, start){
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(String(start||''))? String(start) : todayISO();
   const steps = (Array.isArray(tpl && tpl.steps)? tpl.steps : []).filter(function(x){ return String(x.title||'').trim(); });
   if(!steps.length) return '<div style="font-size:12px;color:var(--ink3);padding:2px 0">This draft has no steps yet — add some first.</div>';
-  const rows = steps.slice(0,8).map(function(x){
-    const iso = draftStepDate(anchor, x.offset);
+  const rows = steps.slice(0,8).map(function(x, i){
+    const iso = draftStepDate(anchor, draftOff(x, i));
     return '<tr><td style="width:76px;white-space:nowrap;font-weight:600">'+(iso? esc(fmtShort(iso)) : '—')+'</td>'+
       '<td>'+esc(x.title)+'</td>'+
       '<td style="width:26%;color:var(--ink3)">'+esc(x.owner||'')+'</td></tr>';
@@ -8542,11 +8550,13 @@ function kbDraftUse(id){
 function kbDraftStepsTable(anchor){
   anchor = anchor || draftStartVal();
   const rows = state.kbdSteps.map(function(st, i){
-    const iso = draftStepDate(anchor, st.offset);
+    const off = draftOff(st, i);
+    const iso = draftStepDate(anchor, off);
+    const daysVal = (off == null)? '' : String(off);
     return '<tr data-i="'+i+'">'+
       '<td><input class="inp" data-f="title" value="'+esc(st.title||'')+'" placeholder="What has to happen"></td>'+
       '<td style="width:24%"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who"></td>'+
-      '<td style="width:92px"><input class="inp" data-f="offset" type="number" step="1" min="-365" max="365" value="'+esc(st.offset==null? '' : st.offset)+'" placeholder="0" title="Days after the start date" style="padding-left:6px;padding-right:2px"></td>'+
+      '<td style="width:92px"><input class="inp" data-f="offset" type="number" step="1" min="-365" max="365" value="'+esc(daysVal)+'" placeholder="0" title="Days after the start date" style="padding-left:6px;padding-right:2px"></td>'+
       '<td style="width:142px"><input class="inp" data-f="due" type="date" value="'+esc(iso)+'" title="Change the date and the days follow" style="padding-left:7px;padding-right:2px"></td>'+
       '<td style="width:22px"><button type="button" class="bstar" data-act="kbDraftStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">&times;</button></td>'+
     '</tr>';
