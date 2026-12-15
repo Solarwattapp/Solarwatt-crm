@@ -2876,6 +2876,27 @@ function evWhenText(e){
 function evPlaceText(e){
   return [e.place, e.city].filter(function(x){ return x && String(x).trim(); }).join(' · ');
 }
+/* the end picker should open on the month you just chose, so it follows the start date */
+function evEndSuggest(start, end, prev){
+  if(!start) return end || '';
+  if(!end) return start;
+  if(end < start) return start;
+  if(prev && end === prev) return start;
+  return end;
+}
+function evStartChanged(t){
+  const picked = String(t.value || '');
+  const end = document.getElementById('ev_ed');
+  if(end && picked){
+    end.value = evEndSuggest(picked, String(end.value || ''), String(t.dataset.prev || ''));
+    end.min = picked;
+  }
+  t.dataset.prev = picked;
+}
+function evAllDayToggled(t){
+  const box = document.getElementById('ev_times');
+  if(box) box.style.display = t.checked? 'none' : '';
+}
 function evTime(e){ return e.t1? (e.t1 + (e.t2? '\u2013'+e.t2 : '')) : ''; }
 function evLinkedCards(id){
   return kbCards().filter(function(c){ return c.eventId === id; });
@@ -3083,8 +3104,8 @@ function formEvent(ev){
       '<div class="field"><label for="ev_st">Status</label><select class="inp" id="ev_st" name="status">'+statOpts+'</select></div>'+
     '</div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="ev_sd">Starts</label><input class="inp" id="ev_sd" name="start" type="date" value="'+esc(ev.start|| state.evDay ||'')+'"></div>'+
-      '<div class="field"><label for="ev_ed">Ends <span class="opt">optional</span></label><input class="inp" id="ev_ed" name="end" type="date" value="'+esc(ev.end||'')+'"></div>'+
+      '<div class="field"><label for="ev_sd">Starts</label><input class="inp" id="ev_sd" name="start" type="date" data-role="evStart" data-prev="'+esc(ev.start||'')+'" value="'+esc(ev.start|| state.evDay ||'')+'"></div>'+
+      '<div class="field"><label for="ev_ed">Ends <span class="opt">optional</span></label><input class="inp" id="ev_ed" name="end" type="date"'+(ev.start? ' min="'+esc(ev.start)+'"':'')+' value="'+esc(ev.end|| ev.start ||'')+'"></div>'+
     '</div>'+
     '<div class="field" style="margin-top:-2px;margin-bottom:10px"><label class="ev-ad"><input type="checkbox" id="ev_ad" name="allday" value="1" data-role="evAllDay"'+(ev.allday? ' checked':'')+'><span>All day</span></label>'+
       '<span class="hint" style="margin-left:9px">no set hours — a travel day, a show that runs all day</span></div>'+
@@ -5413,6 +5434,8 @@ function onChange(e){
   if(e.target.id==='importFile'){ importJSONFile(e.target.files[0]); return; }
   const role = e.target.dataset.role;
   if(!role) return;
+  if(role==='evStart'){ evStartChanged(e.target); return; }
+  if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
   if(role==='orderPdf'){
     const fl = e.target.files && e.target.files[0];
     if(!fl) return;
@@ -5598,11 +5621,8 @@ let searchDebounce = null;
 function onInput(e){
   if(modalOpen) queueDraft();
   const role = e.target.dataset.role;
-  if(role==='evAllDay'){
-    const box = document.getElementById('ev_times');
-    if(box) box.style.display = e.target.checked? 'none' : '';
-    return;
-  }
+  if(role==='evStart'){ evStartChanged(e.target); return; }
+  if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
   if(role==='evSearch'){
     const drop = document.getElementById('ev_drop');
     if(drop) drop.innerHTML = evOptions(e.target.value);
