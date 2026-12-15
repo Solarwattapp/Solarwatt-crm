@@ -437,6 +437,18 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .cal-ev i{width:3px;height:12px;border-radius:2px;flex:0 0 3px}
 .cal-ev span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cal-more{font-size:10px;color:var(--ink3);padding-left:2px}
+.ev-search{position:relative;flex:none;display:flex;align-items:center}
+.ev-search .mag{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--ink3);font-size:12px;pointer-events:none}
+.ev-search .inp{width:250px;height:32px;padding-left:27px;font-size:12px}
+.ev-drop{display:none;position:absolute;top:calc(100% + 6px);right:0;width:372px;max-height:330px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 16px 34px -14px rgba(7,67,64,.34);padding:4px;z-index:60}
+.ev-search:focus-within .ev-drop{display:block}
+.ev-opt{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:6px 7px;border-radius:4px;cursor:pointer;font-size:12px;text-align:left;font-family:inherit;color:var(--ink)}
+.ev-opt:hover,.ev-opt:focus{background:var(--teal-soft);outline:0}
+.ev-opt .d{font-family:var(--m);font-size:10px;color:var(--ink3);width:64px;flex:none;letter-spacing:.02em;white-space:nowrap}
+.ev-opt b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-opt .m{color:var(--ink3);font-size:10.5px;margin-left:auto;padding-left:8px;flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-none{padding:8px 8px;font-size:11.5px;color:var(--ink3)}
+.ev-more{padding:9px 13px;border-top:1px solid var(--line2)}
 .ev-row .meta{font-size:11.5px;color:var(--ink3);display:block;overflow:hidden;text-overflow:ellipsis}
 .ev-row{display:flex;align-items:center;gap:11px;padding:9px 13px;border-bottom:1px solid var(--line2);cursor:pointer}
 .ev-row:last-child{border-bottom:0}
@@ -1398,7 +1410,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, evMonth:'', evDay:'', evId:'', evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, evMonth:'', evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -2871,6 +2883,41 @@ function evUpcoming(n){
     return d === null || d <= win;
   }).sort(function(a,b){ return a.start < b.start? -1 : a.start > b.start? 1 : 0; });
 }
+/* every live event that has not finished yet, soonest first */
+function evComing(){
+  return events().filter(evLive).filter(function(e){ return e.start && evEnd(e) >= todayISO(); })
+    .sort(function(a,b){ return a.start < b.start? -1 : a.start > b.start? 1 : 0; });
+}
+/* the look-up list: what is coming first, then what is past, newest first */
+function evSearchPool(){
+  const today = todayISO();
+  const soon = [], past = [];
+  events().forEach(function(e){ (evEnd(e) >= today? soon : past).push(e); });
+  soon.sort(function(a,b){ return a.start < b.start? -1 : a.start > b.start? 1 : 0; });
+  past.sort(function(a,b){ return a.start > b.start? -1 : a.start < b.start? 1 : 0; });
+  return soon.concat(past);
+}
+function evMatches(q){
+  q = String(q||'').toLowerCase().replace(/\s+/g, ' ').trim();
+  return evSearchPool().filter(function(e){
+    if(!q) return true;
+    const co = e.cid? byId.c(e.cid) : null;
+    const hay = [evLabel(e), e.type, e.status, e.city, e.place, e.booth, e.owner, co? co.company : '', String(e.start||'').slice(0,4)].join(' ').toLowerCase();
+    return hay.indexOf(q) > -1;
+  }).slice(0, 40);
+}
+function evOptions(q){
+  const hit = evMatches(q);
+  if(!hit.length) return '<div class="ev-none">No event matches “'+esc(String(q||'').trim())+'”</div>';
+  return hit.map(function(e){
+    const d = parseD(e.start) || new Date();
+    const tail = [e.city || e.place || '', e.status || 'Planned'].filter(Boolean).join(' · ');
+    return '<button type="button" class="ev-opt" data-act="editEvent" data-id="'+e.id+'">'+
+      '<span class="d">'+d.getDate()+' '+MON[d.getMonth()]+' '+String(d.getFullYear()).slice(2)+'</span>'+
+      '<b>'+esc(evLabel(e))+'</b>'+
+      '<span class="m">'+esc(tail)+'</span></button>';
+  }).join('');
+}
 function evMonthNow(){ return (state.evMonth || todayISO()).slice(0,7); }
 function evMonthTitle(m){ return EV_MONTHS[Number(m.slice(5,7))-1]+' '+m.slice(0,4); }
 function evMonthStep(m, n){
@@ -2906,7 +2953,8 @@ function viewEvents(){
   const cells = evMonthCells(m);
   const today = todayISO();
   const all = events();
-  const nxt = evUpcoming(120).slice(0,6);
+  const coming = evComing();
+  const nxt = state.evMore? coming : coming.slice(0,5);
   const liveNow = all.filter(evLive);
   const monthCount = liveNow.filter(function(e){ return e.start.slice(0,7) === m || (e.end||'').slice(0,7) === m; }).length;
 
@@ -2925,7 +2973,12 @@ function viewEvents(){
 
   return ''+
   '<div class="pg-head"><div><h1>Events</h1><p class="sub">'+liveNow.length+' to come · '+monthCount+' touching '+evMonthTitle(m)+' · shows, visits and travel, with the prep projects that make them happen</p></div>'+
-    '<div class="pg-actions"><button class="btn" data-act="evMonth" data-v="today">This month</button><button class="btn btn-p" data-act="newEvent">New event</button></div></div>'+
+    '<div class="pg-actions">'+
+      '<div class="ev-search"><span class="mag">&#9906;</span>'+
+        '<input class="inp" id="ev_search" data-role="evSearch" autocomplete="off" placeholder="Find an event — name, city, owner" value="">'+
+        '<div class="ev-drop" id="ev_drop">'+evOptions('')+'</div>'+
+      '</div>'+
+      '<button class="btn" data-act="evMonth" data-v="today">This month</button><button class="btn btn-p" data-act="newEvent">New event</button></div></div>'+
 
   '<div class="card"><div class="card-h"><h2>'+esc(evMonthTitle(m))+'</h2>'+
     '<div style="display:flex;align-items:center;gap:6px">'+
@@ -2935,8 +2988,12 @@ function viewEvents(){
     '<div class="card-b tight"><div class="cal-wrap"><div class="cal">'+heads+grid+'</div></div></div>'+
   '</div>'+
 
-  '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Next up</h2><span class="hint">'+(nxt.length? 'soonest first':'nothing booked')+'</span></div>'+
-    '<div class="card-b tight">'+(nxt.length? nxt.map(evRow).join('') : emptyBox('No events booked','Click a day in the calendar, or New event, and give it a date.'))+'</div></div>';
+  '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Next up</h2><span class="hint">'+
+      (coming.length? (state.evMore? 'all '+coming.length+' · soonest first' : nxt.length+' of '+coming.length+' · soonest first') : 'nothing booked')+
+    '</span></div>'+
+    '<div class="card-b tight">'+(nxt.length? nxt.map(evRow).join('') : emptyBox('No events booked','Click a day in the calendar, or New event, and give it a date.'))+
+    (coming.length > 5? '<div class="ev-more"><button class="btn btn-sm" data-act="evMore">'+(state.evMore? 'Show the first 5' : 'Show all '+coming.length+' events')+'</button></div>' : '')+
+    '</div></div>';
 }
 function evDocsTable(){
   const rows = state.evDocs.map(function(d, i){
@@ -4339,6 +4396,7 @@ function onClick(e){
     modal('New event — '+fmtDate(state.evDay), formEvent({start: state.evDay}));
     return;
   }
+  if(act==='evMore'){ state.evMore = !state.evMore; render(); return; }
   if(act==='evDocAdd'){
     state.evDocs = readEvDocs();
     state.evDocs.push({id:uid('evd'), name:'', url:''});
@@ -5348,6 +5406,11 @@ function onChange(e){
     });
     return;
   }
+  if(role==='evSearch'){
+    const drop = document.getElementById('ev_drop');
+    if(drop) drop.innerHTML = evOptions(e.target.value);
+    return;
+  }
   if(role==='evFile'){
     const fl = e.target.files && e.target.files[0];
     if(!fl) return;
@@ -5596,6 +5659,12 @@ function onKeydown(e){
   if(e.key==='Enter' && e.target && e.target.id==='stc_new'){
     e.preventDefault();
     toast(stcSizeAdd(e.target.value)); render(); return;
+  }
+  if(e.key==='Enter' && e.target && e.target.id==='ev_search'){
+    e.preventDefault();
+    const hit = evMatches(e.target.value)[0];
+    if(hit){ modal(evLabel(hit), formEvent(hit)); } else { toast('No event matches that'); }
+    return;
   }
   if(e.key==='Enter' && e.target && e.target.id==='gsearch'){
     state.search = e.target.value;
