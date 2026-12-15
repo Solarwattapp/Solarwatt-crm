@@ -8456,7 +8456,7 @@ function formKbDraft(t){
     '<div class="field"><label for="kbd_no">Notes <span class="opt">optional</span></label><textarea class="inp" id="kbd_no" name="note" placeholder="Anything the project should start with.">'+esc(t.note||'')+'</textarea></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       '<button type="button" class="btn" data-act="closeModal" style="margin-right:auto">Cancel</button>'+
-      '<button type="button" class="btn btn-p" data-act="saveForm">'+(t.id? 'Save draft':'Create draft')+'</button>'+
+      '<button type="submit" class="btn btn-p">'+(t.id? 'Save draft':'Create draft')+'</button>'+
     '</div></form>';
 }
 function kbDraftsHTML(){
