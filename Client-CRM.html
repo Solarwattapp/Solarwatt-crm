@@ -278,6 +278,14 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kv-row dt{color:var(--ink3)}
 .kv-row dd{margin:0;color:var(--ink);word-break:break-word}
 .notice{display:flex;gap:10px;align-items:flex-start;background:var(--teal-soft);border:1px solid #C3DCD8;border-radius:var(--r);padding:11px 13px;font-size:12.5px;color:var(--teal2)}
+.bk-alert{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#FDECEA;border:1px solid #F0C3BC;border-left:3px solid #B3261E;border-radius:var(--r);padding:10px 12px;margin-bottom:12px;font-size:12.5px;color:#8B2A21}
+.bk-alert b{color:#7A231B}
+.bk-alert .grow{flex:1;min-width:220px;line-height:1.45}
+.bk-alert-i{flex:0 0 18px;width:18px;height:18px;border-radius:50%;background:#B3261E;color:#fff;font-weight:800;font-size:12px;line-height:18px;text-align:center}
+.bk-alert-f{font-family:var(--m);font-size:11.5px;background:#fff;border:1px solid #F0C3BC;border-radius:3px;padding:1px 4px;white-space:nowrap}
+.bk-alert-btn{background:#B3261E;border-color:#B3261E;color:#fff}
+.bk-alert-btn:hover{background:#97201A;border-color:#97201A}
+.bk-alert-link{background:#fff;border-color:#F0C3BC;color:#8B2A21}
 .notice .grow{flex:1;min-width:0}
 .filterbar{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
 .fbtn{display:inline-flex;align-items:center;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;font-size:12px;color:var(--ink2)}
@@ -1031,6 +1039,34 @@ async function initBackup(){
     if(p === 'granted'){ dirHandle = h; setBkMeta({dirName:h.name, pending:false}); }
     else setBkMeta({dirName:h.name, pending:true});
     if(currentRoute() === 'data') render();
+  }catch(e){}
+}
+
+/* the folder handle outlives a browser restart but the permission does not,
+   so the dashboard says so in red until it is granted again */
+function fsReady(){ return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'; }
+function bkNeedsAttention(){
+  const m = bkMeta();
+  return !!(fsReady() && m.dirName && m.pending);
+}
+function bkAlertHTML(){
+  const m = bkMeta();
+  if(!bkNeedsAttention()) return '';
+  return '<div class="bk-alert" role="status">'+
+    '<span class="bk-alert-i" aria-hidden="true">!</span>'+
+    '<div class="grow"><b>Backup folder is not connected.</b> Chrome dropped permission for '+
+      '<span class="bk-alert-f">'+esc(m.dirName)+'</span> \u2014 until you reconnect, changes stay inside this browser and no JSON is written to your disk.'+
+    '</div>'+
+    '<button type="button" class="btn btn-sm bk-alert-btn" data-act="reconnectFolder">Reconnect folder</button>'+
+    '<a class="btn btn-sm bk-alert-link" href="#/data">Settings</a>'+
+  '</div>';
+}
+/* once it is granted anywhere, the red reminder takes itself down */
+async function refreshBkPending(){
+  if(!bkNeedsAttention()) return;
+  try{
+    const h = await ensureDir(false);
+    if(h && (currentRoute() === 'dashboard' || currentRoute() === 'data')) render();
   }catch(e){}
 }
 
@@ -1884,6 +1920,8 @@ function viewDashboard(){
   (DB.settings.sample? '<div class="notice" style="margin-bottom:12px"><div class="grow"><b>You are looking at sample data.</b> Eight fictional accounts, with calls and deals, are loaded so the screens have something to show. Clear them from Settings (the gear button) before you start for real.</div><a class="btn btn-sm" href="#/data">Settings</a></div>' : '')+
 
   bdayHeaderNotice()+
+
+  bkAlertHTML()+
 
   '<div class="kpis">'+
     kpi('Won this year', moneyShort(wonYTD), DB.deals.filter(d=>d.stage==='Won'&&String(d.close).slice(0,4)===year).length+' deals closed')+
@@ -10747,6 +10785,7 @@ document.addEventListener('change', onChange);
 document.addEventListener('input', onInput);
 document.addEventListener('keydown', onKeydown);
 window.addEventListener('hashchange', ()=>{ render(); window.scrollTo(0,0); });
+window.addEventListener('focus', ()=>{ refreshBkPending(); });
 
 (function boot(){
   const had = load();
