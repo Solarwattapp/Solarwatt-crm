@@ -562,6 +562,10 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .ev-link{font-size:11.5px;color:var(--ink2);background:#F7FAF9;border:1px solid var(--line2);border-radius:3px;padding:4px 7px}
 .kb-ev-dot{color:#7A6BA8;background:#F2EEFA;border-radius:2px;font-size:7.5px;font-weight:700;letter-spacing:.04em;padding:0 2px;line-height:11px;flex:none}
 .kb-ev{color:#3F2F6B;background:#EEE8F7;border-radius:3px;padding:1px 5px}
+.cal-sw{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);padding:0;cursor:pointer;flex:none}
+.cal-sw.on{box-shadow:0 0 0 2px #fff,0 0 0 3px var(--teal)}
+.cal-frow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+#cf_events tr.off td{opacity:.42}
 .cal-x{font-size:9.5px;color:#4A3F72;background:#F2EEFA;border-radius:2px;padding:1px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
 .cal-x.hol{color:#8A5A12;background:#FBF1DE}
 .cal-rp{color:var(--ink3);font-size:9px;margin-left:auto;flex:none;line-height:1}
@@ -3196,20 +3200,55 @@ function auHolidays(y){
     {iso:y+'-12-26', t:'Boxing Day'}
   ];
 }
+const CAL_COLORS = [
+  {k:'purple', n:'Purple', bg:'#F2EEFA', bd:'#CFC3E7', tx:'#4A3F72'},
+  {k:'blue',   n:'Blue',   bg:'#E3EDF7', bd:'#B7CFE6', tx:'#25547C'},
+  {k:'green',  n:'Green',  bg:'#E4F1E7', bd:'#B5D5C1', tx:'#215F45'},
+  {k:'amber',  n:'Amber',  bg:'#FBF1DE', bd:'#E8D4A3', tx:'#8A5A12'},
+  {k:'red',    n:'Red',    bg:'#F8E6E3', bd:'#E9BDB5', tx:'#8C3A31'},
+  {k:'grey',   n:'Grey',   bg:'#EFF3F4', bd:'#D3DDE0', tx:'#5A6A70'}
+];
+function calColor(k){
+  for(let i=0;i<CAL_COLORS.length;i++){ if(CAL_COLORS[i].k === k) return CAL_COLORS[i]; }
+  return CAL_COLORS[0];
+}
 function calFeeds(){
   if(!Array.isArray(DB.settings.calFeeds)) DB.settings.calFeeds = [];
   return DB.settings.calFeeds;
+}
+function calFeedById(id){
+  const l = calFeeds();
+  for(let i=0;i<l.length;i++){ if(l[i].id === id) return l[i]; }
+  return null;
+}
+function calFeedShow(f){ return String((f && f.show) || '') === 'bg'? 'bg' : 'chips'; }
+function calFeedEvents(f){
+  const list = (f && Array.isArray(f.events))? f.events : [];
+  return list.map(function(x, i){
+    const o = Object.assign({}, x);
+    o.id = String(x.id || ('e'+i));
+    o.t = String(x.t || 'Busy');
+    o.hidden = !!x.hidden;
+    return o;
+  });
+}
+function calFeedHidden(f){
+  return calFeedEvents(f).filter(function(x){ return x.hidden; }).length;
 }
 function calHolidaysOn(){ return !!DB.settings.calHol; }
 function calExtra(iso){
   const out = [];
   if(calHolidaysOn()){
-    auHolidays(Number(iso.slice(0,4))).forEach(function(h){ if(h.iso === iso) out.push({t:h.t, k:'hol'}); });
+    auHolidays(Number(iso.slice(0,4))).forEach(function(h){
+      if(h.iso === iso) out.push({t:h.t, k:'hol', color:'amber', show:'chips'});
+    });
   }
   calFeeds().forEach(function(f){
     if(!f || !f.on) return;
-    (f.events||[]).forEach(function(x){
-      if(x && x.s && x.s <= iso && (x.e || x.s) >= iso) out.push({t:x.t, k:'feed', src:f.name});
+    const show = calFeedShow(f);
+    calFeedEvents(f).forEach(function(x){
+      if(x.hidden) return;
+      if(x.s && x.s <= iso && x.e >= iso) out.push({t:x.t, k:'feed', src:f.name, fid:f.id, eid:x.id, color:calColor(f.color).k, show:show});
     });
   });
   return out;
@@ -3236,21 +3275,37 @@ function parseICS(text, name){
     let end = icsDate(eRaw);
     if(end && end > iso) end = addDaysISO(end, -1);     /* DTEND is the day after */
     out.push({
+      id: uid('ce'),
       s: iso,
       e: (end && end >= iso)? end : iso,
-      t: String(tRaw).replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/gi, ' ').replace(/\s+/g,' ').trim() || 'Busy'
+      t: String(tRaw).replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/gi, ' ').replace(/\s+/g,' ').trim() || 'Busy',
+      hidden: false
     });
   });
-  return {id: uid('cf'), name: String(name||'Imported calendar').slice(0,60), on: true, events: out.slice(0, 2000)};
+  return {id: uid('cf'), name: String(name||'Imported calendar').slice(0,60), on: true,
+          color:'purple', show:'chips', events: out.slice(0, 2000)};
 }
 function calExtraCard(){
   const feeds = calFeeds();
   const rows = feeds.map(function(f){
-    return '<div class="ev-row" style="cursor:default">'+
-      '<span class="avatar" style="background:#F2EEFA;color:#3F2F6B">&#9783;</span>'+
-      '<span class="grow"><b>'+esc(f.name)+'</b><span class="meta">'+(f.events||[]).length+' dates · read only</span></span>'+
-      '<button type="button" class="fbtn'+(f.on? ' on':'')+'" data-act="calFeedOn" data-id="'+esc(f.id)+'">'+(f.on? 'On':'Off')+'</button>'+
-      '<button type="button" class="btn btn-sm" data-act="calFeedDel" data-id="'+esc(f.id)+'">Remove</button>'+
+    const cc = calColor(f.color);
+    const n = calFeedEvents(f).length, hid = calFeedHidden(f);
+    return '<div class="ev-row" style="cursor:default;flex-wrap:wrap;gap:8px">'+
+      '<span class="avatar" style="background:'+cc.bg+';color:'+cc.tx+'">&#9783;</span>'+
+      '<span class="grow" style="min-width:150px"><b>'+esc(f.name)+'</b>'+
+        '<span class="meta">'+n+' dates'+(hid? ' · '+hid+' hidden':'')+' · '+(calFeedShow(f) === 'bg'? 'paints the day':'shows on the day')+'</span></span>'+
+      '<div class="cal-frow">'+
+        '<div class="seg">'+
+          '<button type="button" class="fbtn'+(calFeedShow(f) === 'chips'? ' on':'')+'" data-act="calFeedShow" data-id="'+esc(f.id)+'" data-v="chips" title="One chip per day">Chips</button>'+
+          '<button type="button" class="fbtn'+(calFeedShow(f) === 'bg'? ' on':'')+'" data-act="calFeedShow" data-id="'+esc(f.id)+'" data-v="bg" title="Tint the whole day instead">Background</button>'+
+        '</div>'+
+        '<div class="cal-frow" style="gap:4px">'+CAL_COLORS.map(function(c){
+          return '<button type="button" class="cal-sw'+(calColor(f.color).k === c.k? ' on':'')+'" data-act="calFeedColor" data-id="'+esc(f.id)+'" data-v="'+c.k+'" title="'+c.n+'" style="background:'+c.bg+';border-color:'+c.bd+'"></button>';
+        }).join('')+'</div>'+
+        '<button type="button" class="fbtn'+(f.on? ' on':'')+'" data-act="calFeedOn" data-id="'+esc(f.id)+'">'+(f.on? 'On':'Off')+'</button>'+
+        '<button type="button" class="btn btn-sm" data-act="calFeedManage" data-id="'+esc(f.id)+'">Dates</button>'+
+        '<button type="button" class="btn btn-sm" data-act="calFeedDel" data-id="'+esc(f.id)+'">Remove</button>'+
+      '</div>'+
     '</div>';
   }).join('');
   return '<div class="card" style="margin-top:14px"><div class="card-h" style="align-items:center;gap:10px;flex-wrap:wrap">'+
@@ -3265,6 +3320,30 @@ function calExtraCard(){
         'A live subscription would need a server to fetch it (this app runs offline), so an .ics is read once: add it again when the source changes.'+
       '</div>'+
     '</div></div>';
+}
+function formCalFeedEdit(feed){
+  feed = feed || {};
+  const rows = calFeedEvents(feed).map(function(x, i){
+    const when = x.s === x.e? fmtShort(x.s) : fmtShort(x.s)+' – '+fmtShort(x.e);
+    return '<tr data-i="'+i+'"'+(x.hidden? ' class="off"':'')+'>'+
+      '<td style="width:120px;white-space:nowrap;font-size:11.5px;color:var(--ink3)">'+esc(when)+'</td>'+
+      '<td><input class="inp" name="t" value="'+esc(x.t)+'" placeholder="What it is"></td>'+
+      '<td style="width:86px"><button type="button" class="fbtn" data-act="calFeedHide" data-i="'+i+'">'+(x.hidden? 'Hidden':'Visible')+'</button>'+
+        '<input type="hidden" name="h" value="'+(x.hidden? '1':'0')+'"></td>'+
+    '</tr>';
+  }).join('');
+  return '<form data-form="calfeededit" data-id="'+esc(feed.id||'')+'">'+
+    '<div class="field"><label>Dates in “'+esc(feed.name||'')+'” <span class="opt">give a day a real name, or hide the ones you do not want</span></label>'+
+      '<div style="max-height:330px;overflow:auto;border:1px solid var(--line2);border-radius:4px">'+
+        '<table class="tbl" id="cf_events" style="table-layout:fixed"><colgroup><col style="width:120px"><col><col style="width:86px"></colgroup>'+
+        '<thead><tr><th>When</th><th>Name</th><th></th></tr></thead><tbody>'+
+        (rows || '<tr><td colspan="3"><div style="font-size:11.5px;color:var(--ink3);padding:7px">Nothing in this calendar.</div></td></tr>')+
+        '</tbody></table></div>'+
+      '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:5px">Hidden dates stay in the file — press the button again to bring one back.</div></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      '<button type="button" class="btn" data-act="closeModal" style="margin-right:auto">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">Save calendar</button>'+
+    '</div></form>';
 }
 function formCalFeed(){
   state.calIcsText = '';
@@ -3382,11 +3461,20 @@ function evCellHTML(iso, mode){
   const body = mode === 'month'
     ? list.slice(0, cap).map(evChip).join('') + (list.length > cap? '<span class="cal-more">+'+(list.length-cap)+' more</span>' : '')
     : (list.length? list.map(evBigCard).join('') : '<div class="cal-empty">+ Add event</div>');
-  const extras = calExtra(iso).slice(0, mode === 'month'? 2 : 4);
+  const allX = calExtra(iso);
+  const bands = allX.filter(function(x){ return x.show === 'bg'; });
+  const extras = allX.filter(function(x){ return x.show !== 'bg'; }).slice(0, mode === 'month'? 2 : 4);
   const xHtml = extras.map(function(x){
-    return '<span class="cal-x'+(x.k === 'hol'? ' hol':'')+'" title="'+esc(x.t + (x.src? ' · '+x.src : ''))+'">'+esc(x.t)+'</span>';
+    const cc = calColor(x.color);
+    return '<span class="cal-x" style="color:'+cc.tx+';background:'+cc.bg+'" title="'+esc(x.t + (x.src? ' · '+x.src : ''))+'">'+esc(x.t)+'</span>';
   }).join('');
-  return '<div class="cal-c'+(out? ' out':'')+(mode === 'month'? '' : ' wide')+(iso === today? ' today' : '')+'" data-act="evDay" data-v="'+iso+'" title="Click to add an event on this day">'+
+  let cellStyle = '';
+  if(bands.length){
+    cellStyle = 'background:'+calColor(bands[0].color).bg+';';
+    if(iso === today) cellStyle += 'box-shadow:inset 0 0 0 2px var(--teal);';
+  }
+  const bandTitle = bands.length? ' — '+bands.map(function(x){ return x.t; }).join(', ') : '';
+  return '<div class="cal-c'+(out? ' out':'')+(mode === 'month'? '' : ' wide')+(iso === today? ' today' : '')+'" data-act="evDay" data-v="'+iso+'"'+(cellStyle? ' style="'+cellStyle+'"':'')+' title="'+esc('Click to add an event on this day'+bandTitle)+'">'+
     head+body+xHtml+'</div>';
 }
 function evMonthNow(){ return evCursor().slice(0,7); }
@@ -5218,6 +5306,33 @@ function onClick(e){
   }
   if(act==='editEvent'){ const ev = evById(el.dataset.id); if(ev) modal(evLabel(ev), formEvent(ev)); return; }
   if(act==='calHolidays'){ DB.settings.calHol = !DB.settings.calHol; save(); render(); return; }
+  if(act==='calFeedColor'){
+    const f = calFeedById(el.dataset.id);
+    if(f){ f.color = calColor(el.dataset.v).k; save(); render(); }
+    return;
+  }
+  if(act==='calFeedShow'){
+    const f = calFeedById(el.dataset.id);
+    if(f){ f.show = (String(el.dataset.v||'') === 'bg')? 'bg' : 'chips'; save(); render(); toast(f.show === 'bg'? 'Painting the day in '+calColor(f.color).n : 'Back to chips'); }
+    return;
+  }
+  if(act==='calFeedManage'){
+    const f = calFeedById(el.dataset.id);
+    if(f) modal('Dates in “'+f.name+'”', formCalFeedEdit(f), {wide:true});
+    return;
+  }
+  if(act==='calFeedHide'){
+    const tr = el.closest? el.closest('tr') : null;
+    if(tr){
+      const hid = tr.querySelector('input[name="h"]');
+      const off = !!hid && hid.value === '1';
+      if(hid) hid.value = off? '0' : '1';
+      tr.classList.toggle('off', !off);
+      el.textContent = off? 'Visible' : 'Hidden';
+      queueDraft();
+    }
+    return;
+  }
   if(act==='calFeedOn'){
     const f = calFeeds().filter(function(x){ return x.id === el.dataset.id; })[0];
     if(f){ f.on = !f.on; save(); render(); }
@@ -6179,6 +6294,21 @@ function onSubmit(e){
     fetch(url).then(function(r){ return r.text(); }).then(addFeed).catch(function(){
       toast('Could not read that link — download the .ics and pick the file instead');
     });
+    return;
+  }
+  if(kind==='calfeededit'){
+    const f = calFeedById(editing);
+    if(!f){ closeModal(); return; }
+    const rows = Array.prototype.slice.call(document.querySelectorAll('#cf_events tbody tr[data-i]'));
+    f.events = calFeedEvents(f).map(function(x, i){
+      const r = rows[i];
+      if(!r) return x;
+      const tIn = r.querySelector('input[name="t"]');
+      const hIn = r.querySelector('input[name="h"]');
+      return {id:x.id, s:x.s, e:x.e, t:String((tIn && tIn.value)||'').trim() || 'Busy', hidden: !!(hIn && hIn.value === '1')};
+    });
+    save(); clearDraft(); closeModal(); render();
+    toast('Calendar updated');
     return;
   }
   if(kind==='event'){
