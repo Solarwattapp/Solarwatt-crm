@@ -1899,9 +1899,9 @@ function actPids(a){
 function actContacts(a){ return actPids(a).map(id=>byId.p(id)).filter(Boolean); }
 function actRow(a){
   const c = byId.c(a.cid);
-  const ps = actContacts(a);
-  const who = ps.length ? ' · '+ps.map(p=>esc(p.name)).join(', ') : '';
-  return '<a class="row" href="#/client/'+a.cid+'"><span class="avatar">'+initials(c?c.company:'')+'</span>'+
+  const names = actPeopleNames(a);
+  const who = names.length ? ' · '+names.map(esc).join(', ') : '';
+  return '<a class="row" href="#/client/'+(a.cid||'')+'"><span class="avatar">'+initials(c?c.company:(a.internal? 'In':'') )+'</span>'+
     '<span class="grow"><b>'+esc(a.type)+who+'</b><span class="meta">'+fmtShort(a.date)+(a.event?' · '+esc(a.event):'')+' · '+esc((a.summary||'').slice(0,84))+((a.summary||'').length>84?'…':'')+'</span></span>'+
     (a.outcome? '<span class="badge '+(a.outcome==='Positive'?'b-good':a.outcome==='Negative'?'b-risk':'b-idle')+'">'+esc(a.outcome)+'</span>':'')+'</a>';
 }
@@ -2687,11 +2687,14 @@ function viewActivity(cid){
   '</div>'+
 
   '<div class="card"><div class="card-b tight">'+ (list.length? list.map(a=>{
-      const c=byId.c(a.cid); const ps=actContacts(a);
-      const who = ps.length? ' · '+ps.map(p=>'<span class="lnk" data-act="openContact" data-id="'+p.id+'">'+esc(p.name)+'</span>').join(', ') : '';
+      const c=byId.c(a.cid); const ps = a.internal? [] : actContacts(a);
+      const team = a.internal? (Array.isArray(a.team)? a.team : []) : [];
+      const who = ps.length? ' · '+ps.map(p=>'<span class="lnk" data-act="openContact" data-id="'+p.id+'">'+esc(p.name)+'</span>').join(', ')
+        : (team.length? ' · '+team.map(t=>esc(t)).join(', ') : '');
+      const head = c? '<a href="#/client/'+a.cid+'">'+esc(c.company)+'</a>' : (a.internal? 'Internal meeting' : 'Unknown');
       return '<div class="tl-item '+outcomeClass(a.outcome)+'" style="margin-left:13px;padding-right:13px">'+
-        '<div class="tl-body"><b><a href="#/client/'+a.cid+'">'+esc(c?c.company:'Unknown')+'</a>'+who+'</b>'+
-        '<div class="tl-meta"><span>'+esc(a.type)+'</span><span>· '+fmtDate(a.date)+'</span>'+(a.event?'<span>· '+esc(a.event)+'</span>':'')+(a.mins?'<span>· '+esc(a.mins)+' min</span>':'')+(a.outcome?'<span>· '+esc(a.outcome)+'</span>':'')+
+        '<div class="tl-body"><b>'+head+who+'</b>'+
+        '<div class="tl-meta"><span>'+esc(a.type)+'</span><span>· '+fmtDate(a.date)+'</span>'+(a.internal? '<span style="color:var(--teal);font-weight:600">· internal</span>':'')+(a.event?'<span>· '+esc(a.event)+'</span>':'')+(a.mins?'<span>· '+esc(a.mins)+' min</span>':'')+(a.outcome?'<span>· '+esc(a.outcome)+'</span>':'')+
           (openPoints(a)? '<span style="color:var(--teal);font-weight:600">· '+openPoints(a)+' action point'+(openPoints(a)>1?'s':'')+'</span>':'')+(a.kbId?'<span>· project</span>':'')+
           '<button class="btn btn-g btn-sm" data-act="editActivity" data-id="'+a.id+'" style="margin-left:auto">Edit</button></div>'+
         '<div class="tl-sum">'+esc(a.summary||'')+'</div>'+
@@ -4188,6 +4191,66 @@ function contactPicker(cid, selIds){
       '<span class="dp-s">'+esc(p.role||'')+'</span></label>').join('')+'</div>';
 }
 /* one logged call becomes a real project: its action points are the steps */
+/* an internal meeting has no client contact list — the people are your own team */
+function actTeamNames(){
+  const out = [];
+  const me = String(DB.settings.me||'').trim();
+  if(me) out.push(me);
+  allTeam().forEach(function(n){
+    const v = String(n||'').trim();
+    if(v && out.indexOf(v) === -1) out.push(v);
+  });
+  return out;
+}
+function teamPicker(sel){
+  const names = actTeamNames();
+  const picked = (Array.isArray(sel)? sel : []).filter(Boolean);
+  const me = String(DB.settings.me||'').trim();
+  if(!names.length) return '<div class="dnote" style="border:0;padding:0">No names yet — list your team in Settings, then they show up here.</div>';
+  return '<div class="dist-pick" id="tpick">'+names.map(function(n){
+    return '<label class="dp"><input type="checkbox" name="teamNames" value="'+esc(n)+'"'+(picked.indexOf(n)>-1? ' checked':'')+'>'+
+      '<span class="dp-t">'+esc(n)+(n===me? ' <span class="badge b-teal">You</span>':'')+'</span>'+
+      '<span class="dp-s">'+(n===me? 'you':'your team')+'</span></label>';
+  }).join('')+'</div>';
+}
+function actPeopleHTML(cid, internal, pids, team){
+  const open = '<div class="field"><label>'+(internal? 'People <span class="opt">who was in the room</span>' : 'Contacts met')+'</label>';
+  const hint = internal
+    ? 'Tick everyone who was in it — action points still land in Tasks with their dates.'
+    : 'Tick everyone you met — one entry covers the whole room.';
+  const body = internal
+    ? teamPicker(team)
+    : '<span id="qpickWrap">'+contactPicker(cid, pids)+'</span>';
+  return open + body +
+    '<div style="display:flex;gap:6px;margin-top:6px">'+
+      '<button type="button" class="fbtn" data-act="pickAll">Select all</button>'+
+      '<button type="button" class="fbtn" data-act="pickNone">Clear</button>'+
+      '<span class="dnote" style="border:0;padding:2px 0 0;flex:1">'+hint+'</span>'+
+    '</div></div>';
+}
+function actRepaintPeople(){
+  const form = document.querySelector('form[data-form="activity"]');
+  const box = document.getElementById('act_people');
+  if(!form || !box) return;
+  const sel = document.getElementById('ql_cust');
+  const cid = sel? String(sel.value||'') : String((form.dataset||{}).cid||'');
+  const cb = document.getElementById('qpick');
+  const tb = document.getElementById('tpick');
+  if(cb) state.actPids = Array.prototype.slice.call(cb.querySelectorAll('input[name="pids"]:checked')).map(function(x){ return x.value; });
+  if(tb) state.actTeam = Array.prototype.slice.call(tb.querySelectorAll('input[name="teamNames"]:checked')).map(function(x){ return x.value; });
+  if(state.actInternal && !state.actTeam.length){
+    const me = String(DB.settings.me||'').trim();
+    if(me) state.actTeam = [me];   /* you were in the room — tick yourself for them */
+  }
+  box.innerHTML = actPeopleHTML(cid, state.actInternal, state.actPids, state.actTeam);
+  if(sel){ if(state.actInternal) sel.removeAttribute('required'); else sel.setAttribute('required','required'); }
+  const hint = document.getElementById('act_optHint');
+  if(hint) hint.textContent = state.actInternal? ' · optional' : '';
+}
+function actPeopleNames(a){
+  if(a && a.internal) return (Array.isArray(a.team)? a.team : []).map(String).filter(Boolean);
+  return actContacts(a).map(function(p){ return p.name; });
+}
 function activityToKb(a){
   if(!a){ return null; }
   const cols = kbCols();
@@ -4202,9 +4265,10 @@ function activityToKb(a){
     steps.push({id: uid('ks'), title: String(a.next).trim(), owner:'', due:String(a.nextDate||''), done:false, doneAt:''});
   }
   const line = String(a.summary||'').split('\n')[0].replace(/\s+/g,' ').trim();
+  const who = a.internal? actPeopleNames(a).join(', ') : '';
   const card = {id: uid('kb'), created: todayISO(), pos: 0,
-    title: co? (co.company+' — follow-up') : (line.slice(0,70) || 'Activity follow-up'),
-    note: (co? co.company+'\n' : '') + String(a.summary||''), cid: a.cid||'',
+    title: co? (co.company+' — follow-up') : (a.internal && who? ('Internal — '+who).slice(0,70) : (line.slice(0,70) || 'Activity follow-up')),
+    note: (co? co.company+'\n' : (a.internal? 'Internal meeting'+(who? ' · '+who:'')+'\n' : '')) + String(a.summary||''), cid: a.cid||'',
     due:'', priority:'Normal', color:'', eventId:'', col: col, steps: steps};
   card.pos = kbNextPos(col, card.id);
   kbCards().push(card);
@@ -4258,6 +4322,12 @@ function readActPoints(){
 function formActivity(cid, a, lock){
   a = a || {};
   const apKey = a.id || 'new';
+  if(state.actPeopleFor !== apKey){
+    state.actInternal = !!a.internal;
+    state.actTeam = (Array.isArray(a.team)? a.team : []).map(String).filter(Boolean);
+    state.actPids = actPids(a);
+    state.actPeopleFor = apKey;
+  }
   if(state.actPointsFor !== apKey){
     state.actPoints = (Array.isArray(a.points)? a.points : []).filter(function(p){ return p && typeof p === 'object'; }).map(function(p){
       return {id:String(p.id||''), text:String(p.text||''), due:String(p.due||''), done:!!p.done, doneAt:String(p.doneAt||'')};
@@ -4269,22 +4339,20 @@ function formActivity(cid, a, lock){
   const lc = locked ? byId.c(cidv) : null;
   const curType = a.type || DB.settings.lastType || 'Call';
   return '<form data-form="activity"'+(a.id?' data-id="'+a.id+'"':'')+' data-cid="'+esc(cidv)+'">'+
+    '<div class="field"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:3px">'+
+      '<label for="ql_cust" style="margin:0">Client<span id="act_optHint">'+(state.actInternal? ' · optional':'')+'</span></label>'+
+      '<label class="chk" style="margin:0;font-size:11.5px;white-space:nowrap"><input type="checkbox" name="internal" data-role="actInternal"'+(state.actInternal? ' checked':'')+'> Internal meeting</label>'+
+    '</div>'+
     (locked
       ? '<input type="hidden" name="cid" value="'+esc(cidv)+'">'+
-        '<div class="field"><label>Client</label>'+
-          '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:#FBFDFD">'+
-            '<span class="avatar">'+initials(lc? lc.company : '')+'</span>'+
-            '<span class="grow" style="min-width:0"><b style="font-size:13px">'+esc(lc? lc.company : 'Unknown client')+'</b>'+
-              '<span class="meta" style="display:block;font-size:11.5px;color:var(--ink3)">'+esc([lc&&lc.city, lc&&lc.state].filter(Boolean).join(', '))+(lc&&lc.segment? ' · '+esc(lc.segment):'')+'</span></span>'+
-          '</div></div>'
-      : '<div class="field"><label for="ql_cust">Client</label><select class="inp" id="ql_cust" name="cid" data-role="qcust" required>'+clientOptions(cidv)+'</select></div>')+
-    '<div class="field"><label>Contacts met</label>'+
-      '<span id="qpickWrap">'+contactPicker(cidv, actPids(a))+'</span>'+
-      '<div style="display:flex;gap:6px;margin-top:6px">'+
-        '<button type="button" class="fbtn" data-act="pickAll">Select all</button>'+
-        '<button type="button" class="fbtn" data-act="pickNone">Clear</button>'+
-        '<span class="dnote" style="border:0;padding:2px 0 0;flex:1">Tick everyone you met — one entry covers the whole room.</span>'+
-      '</div></div>'+
+        '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:#FBFDFD">'+
+          '<span class="avatar">'+initials(lc? lc.company : '')+'</span>'+
+          '<span class="grow" style="min-width:0"><b style="font-size:13px">'+esc(lc? lc.company : 'Unknown client')+'</b>'+
+            '<span class="meta" style="display:block;font-size:11.5px;color:var(--ink3)">'+esc([lc&&lc.city, lc&&lc.state].filter(Boolean).join(', '))+(lc&&lc.segment? ' · '+esc(lc.segment):'')+'</span></span>'+
+        '</div>'
+      : '<select class="inp" id="ql_cust" name="cid" data-role="qcust"'+(state.actInternal? '':' required')+'>'+clientOptions(cidv)+'</select>')+
+    '</div>'+
+    '<span id="act_people">'+actPeopleHTML(cidv, state.actInternal, state.actPids, state.actTeam)+'</span>'+
     '<div class="frow two">'+
       '<div class="field"><label for="ql_date">Date</label>'+
         '<input class="inp" id="ql_date" name="date" type="text" autocomplete="off" required value="'+esc(a.date||todayISO())+'" placeholder="YYYY-MM-DD or 12/11/2026 or 12 Nov">'+
@@ -5339,12 +5407,12 @@ function onClick(e){
     }
     case 'pickAll': {
       const f = modalForm(); if(!f) break;
-      Array.prototype.slice.call(f.querySelectorAll('[name="pids"]')).forEach(el=>{ el.checked = true; });
+      Array.prototype.slice.call(f.querySelectorAll('[name="pids"], [name="teamNames"]')).forEach(el=>{ el.checked = true; });
       queueDraft(); break;
     }
     case 'pickNone': {
       const f = modalForm(); if(!f) break;
-      Array.prototype.slice.call(f.querySelectorAll('[name="pids"]')).forEach(el=>{ el.checked = false; });
+      Array.prototype.slice.call(f.querySelectorAll('[name="pids"], [name="teamNames"]')).forEach(el=>{ el.checked = false; });
       queueDraft(); break;
     }
     case 'quicklog': {
@@ -5538,8 +5606,13 @@ function onSubmit(e){
     if(!dISO){ toast('Date not recognised — use YYYY-MM-DD (2026-11-12) or 12/11/2026'); return; }
     let a = editing? byId.a(editing) : null;
     if(!a){ a = {id:uid('a')}; DB.activities.unshift(a); }
-    a.cid = v.cid; a.date = dISO;
-    a.pids = fd.getAll('pids').filter(Boolean); a.pid = a.pids[0] || '';
+    a.internal = !!state.actInternal;
+    a.cid = a.internal? String(v.cid||'') : String(v.cid||'');
+    a.date = dISO;
+    a.team = a.internal? fd.getAll('teamNames').filter(Boolean) : [];
+    if(a.internal && !a.team.length && state.actTeam.length) a.team = state.actTeam.slice();
+    a.pids = a.internal? [] : fd.getAll('pids').filter(Boolean);
+    a.pid = a.pids[0] || '';
     a.type = v.type||'Call'; a.event = (v.type==='Event') ? (v.event||'').trim() : '';
     a.mins = Number(v.mins)||0; a.outcome = v.outcome||'';
     a.summary = summary; a.next = (v.next||'').trim(); a.nextDate = v.nextDate||'';
@@ -6016,6 +6089,7 @@ function onChange(e){
     toast(DB.settings.me? 'You are '+DB.settings.me : 'Cleared — unowned steps count as yours');
     return;
   }
+  if(role==='actInternal'){ state.actInternal = !!e.target.checked; actRepaintPeople(); return; }
   if(role==='evStart'){ evStartChanged(e.target); return; }
   if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
   if(role==='orderPdf'){
