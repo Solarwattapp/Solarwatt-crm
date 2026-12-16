@@ -693,7 +693,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 
 /* ---------- storage ---------- */
 const LS = 'fieldbook.crm.v1';
-const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[], leads:[], groups:[], companyDB:[], mailouts:[], products:[], stockMoves:[], stockOrders:[], kanban:null, tasks:[], stepFocus:{}, kbTemplates:[] };
+const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[], leads:[], groups:[], companyDB:[], mailouts:[], products:[], stockMoves:[], stockOrders:[], kanban:null, tasks:[], stepFocus:{}, kbTemplates:[], plans:[] };
 
 /* ---------- tool name + logo (set in Data → Tool branding) ---------- */
 const DEFAULT_APP_NAME = 'SOLARWATT CRM';
@@ -835,6 +835,18 @@ function hydrate(p){
       cid:t.cid||'', owner:String(t.owner||''), focus:String(t.focus||''), created:t.created||''};
   });
   DB.stepFocus = (p.stepFocus && typeof p.stepFocus === 'object' && !Array.isArray(p.stepFocus))? p.stepFocus : {};
+  /* roadshow plans: the tour, its packages and its towns come back with the rest of the book */
+  DB.plans = (Array.isArray(p.plans)? p.plans : []).filter(function(x){ return x && x.id; }).map(function(x){
+    return {id:x.id, name:String(x.name||'Roadshow'), created:x.created||'', note:String(x.note||''),
+      unit:Math.max(0, Number(x.unit)||0),
+      tiers:(Array.isArray(x.tiers)? x.tiers : []).filter(function(t){ return t && (Number(t.n)||0) > 0; })
+        .map(function(t){ return {n:Math.max(1, Math.floor(Number(t.n)||0)), p:Math.max(0, Number(t.p)||0)}; }),
+      locs:(Array.isArray(x.locs)? x.locs : []).filter(function(l){ return l && typeof l === 'object'; }).map(function(l){
+        return {id:l.id||uid('pl'), city:String(l.city||''), state:evStateCode(l.state),
+          date:(/^\d{4}-\d{2}-\d{2}$/.test(String(l.date||''))? String(l.date) : ''), place:String(l.place||''),
+          on:!!l.on, act:Math.max(0, Number(l.act)||0), evId:String(l.evId||'')};
+      })};
+  });
   const kbBack = kbLoad(p.kanban);
   if(kbBack) DB.kanban = kbBack;
   DB.kbTemplates = (Array.isArray(p.kbTemplates)? p.kbTemplates : []).filter(t=> t && typeof t === 'object').map(function(t){
@@ -1616,6 +1628,7 @@ const NAV_TABS = [
   {k:'tasks',     t:'Tasks',     h:'#/tasks'},
   {k:'kanban',    t:'Kanban',    h:'#/kanban'},
   {k:'events',    t:'Calendar',  h:'#/events'},
+  {k:'planner',   t:'Planner',   h:'#/planner'},
   {k:'clients',   t:'Clients',   h:'#/clients'},
   {k:'companies', t:'Companies', h:'#/companies'},
   {k:'stock',     t:'Stock',     h:'#/stock'},
@@ -1702,6 +1715,7 @@ function render(){
   else if(parts[0]==='tasks') html = viewTasks();
   else if(parts[0]==='stc') html = viewSTC();
   else if(parts[0]==='events') html = viewEvents();
+  else if(parts[0]==='planner') html = viewPlanner();
   else if(parts[0]==='reports') html = viewReports();
   else if(parts[0]==='data') html = viewData();
   else html = viewDashboard();
@@ -3504,11 +3518,17 @@ function evStepBy(n){
   state.evAnchor = evShift(evCursor(), n * (v === 'week'? 7 : 14));
   state.evMonth = state.evAnchor.slice(0,7);
 }
+/* a tour chip says the town — the tour name is on every one of them and only the town tells them apart */
+function evChipLabel(e){
+  const c = String((e && e.city) || '').trim();
+  if(e && e.series && c) return c;
+  return evLabel(e);
+}
 function evChip(e){
   const base = e.occOf || e.id;
   const rp = evRepeatKey(e) !== 'none'? '<span class="cal-rp" title="'+esc(evRepeatText(e))+'">&#8635;</span>' : '';
   return '<button type="button" class="cal-ev" data-act="viewEvent" data-id="'+base+'" data-v="'+esc(e.start||'')+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
-    '<i style="background:'+(EV_TONE[e.type||'Other'] || '#7C8A94')+'"></i><span>'+esc(evLabel(e))+'</span>'+rp+'</button>';
+    '<i style="background:'+(EV_TONE[e.type||'Other'] || '#7C8A94')+'"></i><span>'+esc(evChipLabel(e))+'</span>'+rp+'</button>';
 }
 function evBigCard(e){
   const tone = EV_TONE[e.type||'Other'] || '#7C8A94';
@@ -3819,6 +3839,334 @@ function evAddrSelectPicked(){
   const a = list.filter(function(x){ return String(x.id||'') === id; })[0] || list[0] || null;
   evAddrPicked(a);
 }
+/* ---------- EVENT PLANNER: what the roadshow tour costs and where the money has gone ---------- */
+function plans(){ if(!Array.isArray(DB.plans)) DB.plans = []; return DB.plans; }
+function planById(id){ const l = plans(); for(let i=0;i<l.length;i++){ if(l[i].id === id) return l[i]; } return null; }
+function planLocs(p){ return (p && Array.isArray(p.locs))? p.locs : []; }
+function planTiers(p){ return (p && Array.isArray(p.tiers))? p.tiers : []; }
+function planSel(p){ return planLocs(p).filter(function(l){ return !!l.on; }); }
+/* you can buy the tour as a package (six towns for one price) or town by town.
+   the cheapest honest answer wins: whichever mix covers the ticked towns for less. */
+function planCost(p){
+  const n = planSel(p).length;
+  const unit = Math.max(0, Number(p && p.unit) || 0);
+  if(!n) return {n:0, cost:0, per:0, mix:'nothing ticked yet'};
+  let best = n * unit;
+  let label = n + (n === 1? ' town at the single rate' : ' towns at the single rate');
+  planTiers(p).forEach(function(t){
+    const size = Math.floor(Number(t.n) || 0);
+    const price = Math.max(0, Number(t.p) || 0);
+    if(size < 1) return;
+    const packs = Math.floor(n / size);
+    if(!packs) return;
+    const rest = n - packs * size;
+    const cost = packs * price + rest * unit;
+    if(cost < best - 0.005){
+      best = cost;
+      label = packs + ' \u00d7 '+size+'-town package'+(rest? ' + '+rest+' at the single rate' : '');
+    }
+  });
+  return {n:n, cost:best, per:n? best/n : 0, mix:label};
+}
+function mktTotals(){
+  const linked = {};
+  let planned = 0, actual = 0, ticked = 0;
+  plans().forEach(function(p){
+    const c = planCost(p);
+    planned += c.cost;
+    ticked += c.n;
+    planLocs(p).forEach(function(l){
+      if(l.evId) linked[l.evId] = 1;
+      actual += Math.max(0, Number(l.act) || 0);
+    });
+  });
+  let loosePlanned = 0, looseActual = 0, looseN = 0;
+  events().forEach(function(e){
+    if(linked[e.id]) return;
+    const b = Math.max(0, Number(e.budget) || 0), c = Math.max(0, Number(e.cost) || 0);
+    if(b || c) looseN++;
+    loosePlanned += b; looseActual += c;
+  });
+  return {planned:planned + loosePlanned, actual:actual + looseActual, budget:Math.max(0, Number(DB.settings.mktBudget) || 0),
+    ticked:ticked, loosePlanned:loosePlanned, looseActual:looseActual, looseN:looseN};
+}
+/* one roadshow, many towns: the town goes on the end of the name */
+function rsTitle(name, city){
+  const n = String(name||'').replace(/\s+/g,' ').trim();
+  const c = String(city||'').replace(/\s+/g,' ').trim();
+  if(!c) return n;
+  if(n.toLowerCase().indexOf(c.toLowerCase()) > -1) return n;
+  return n + ' \u2014 ' + c;
+}
+function planShare(p){ const c = planCost(p); return Math.round(c.per * 100) / 100; }
+/* put a plan on the calendar — ticked towns only, or every town when all is set.
+   a town already on the calendar is kept up to date, never doubled. */
+function planSend(plan, all){
+  if(!plan) return {made:0, kept:0, n:0};
+  const list = all? planLocs(plan) : planSel(plan);
+  const per = planShare(plan);
+  let made = 0, kept = 0;
+  list.forEach(function(l){
+    if(!String(l.city||'').trim() && !String(l.date||'').trim()) return;
+    let e = l.evId? evById(l.evId) : null;
+    if(!e){
+      e = {id:uid('ev'), created:todayISO()};
+      events().push(e);
+      made++;
+    } else kept++;
+    e.title = rsTitle(plan.name, l.city);
+    e.type = 'Roadshow';
+    e.status = e.status || 'Planned';
+    e.start = l.date || e.start || todayISO();
+    if(!e.end || e.end < e.start) e.end = '';
+    e.allday = true; e.t1 = ''; e.t2 = '';
+    e.city = String(l.city||'').trim();
+    e.state = evStateCode(l.state) || e.state || '';
+    e.place = String(l.place||'').trim() || e.place || '';
+    e.series = plan.id;
+    e.seriesName = plan.name;
+    e.budget = per;
+    if(Number(l.act)) e.cost = Number(l.act);
+    if(!Array.isArray(e.docs)) e.docs = [];
+    l.evId = e.id;
+  });
+  return {made:made, kept:kept, n:list.length};
+}
+function planYearLabel(){
+  const d = parseD(todayISO());
+  const m = d? d.getMonth() : 0;
+  const y = d? d.getFullYear() : 2026;
+  return m >= 6? 'FY'+String(y+1).slice(2) : 'FY'+String(y).slice(2);
+}
+function planBarHTML(){
+  const t = mktTotals();
+  if(!t.budget) return '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink3)"><span>No annual budget set — add one to see how much room is left.</span><button class="dlink" data-act="planBudget">Set the annual budget</button></div>';
+  const used = Math.min(100, Math.round((t.planned / t.budget) * 100));
+  const over = t.planned > t.budget;
+  return '<div style="display:flex;align-items:baseline;justify-content:space-between;font-size:12px;margin-bottom:7px">'+
+      '<span><b>'+money(t.planned)+'</b> planned of '+money(t.budget)+'</span>'+
+      '<span style="color:'+(over? '#B4482E' : 'var(--ink3)')+'">'+(over? money(t.planned - t.budget)+' over' : money(t.budget - t.planned)+' left')+'</span></div>'+
+    '<div style="height:9px;border-radius:5px;background:#EDF2F1;overflow:hidden"><div style="height:100%;width:'+used+'%;background:'+(over? '#B4482E' : 'var(--teal)')+'"></div></div>';
+}
+function planInvited(plan){ return planLocs(plan).length; }
+function planSent(plan){ return planLocs(plan).filter(function(l){ return !!l.evId; }).length; }
+function viewPlanner(){
+  const t = mktTotals();
+  const list = plans();
+  const rows = list.map(function(p){
+    const c = planCost(p);
+    const sent = planSent(p), all = planInvited(p);
+    return '<tr data-act="planOpen" data-id="'+esc(p.id)+'" style="cursor:pointer">'+
+      '<td style="white-space:normal"><b>'+esc(p.name)+'</b><div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+(planTiers(p).length? planTiers(p).map(function(x){ return x.n+' towns '+money(x.p); }).join(' · ') : 'no package deal')+(Number(p.unit)? ' · single '+money(Number(p.unit)) : '')+'</div></td>'+
+      '<td style="white-space:nowrap">'+c.n+' of '+all+'</td>'+
+      '<td style="white-space:normal;color:var(--ink3);font-size:12px">'+esc(c.mix)+'</td>'+
+      '<td style="text-align:right;white-space:nowrap"><b>'+money(c.cost)+'</b></td>'+
+      '<td style="text-align:right;white-space:nowrap">'+(function(){
+        const act = planLocs(p).reduce(function(m,l){ return m + Math.max(0, Number(l.act)||0); }, 0);
+        return act? money(act) : '<span style="color:var(--ink3)">—</span>';
+      })()+'</td>'+
+      '<td style="white-space:nowrap">'+(sent? badge('teal', sent+' in calendar')+' ' : '')+'<button class="btn btn-sm" data-act="planSend" data-id="'+esc(p.id)+'">'+(sent? 'Send new':'Send ticked')+'</button></td>'+
+    '</tr>';
+  }).join('');
+  const loose = events().filter(function(e){
+    if(e.series) return false;
+    return Math.max(0, Number(e.budget)||0) || Math.max(0, Number(e.cost)||0);
+  }).sort(function(a,b){ return String(a.start||'').localeCompare(String(b.start||'')); });
+  const looseRows = loose.map(function(e){
+    return '<tr data-act="viewEvent" data-id="'+esc(e.id)+'" style="cursor:pointer">'+
+      '<td>'+esc(evLabel(e))+'</td><td style="white-space:nowrap">'+esc(e.type||'')+'</td>'+
+      '<td style="white-space:nowrap">'+(e.start? esc(fmtShort(e.start)) : '—')+'</td>'+
+      '<td style="text-align:right">'+(Number(e.budget)? money(Number(e.budget)) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+      '<td style="text-align:right">'+(Number(e.cost)? money(Number(e.cost)) : '<span style="color:var(--ink3)">—</span>')+'</td></tr>';
+  }).join('');
+
+  return '<div class="pg-head"><div><h1>Event planner</h1><p class="sub">'+list.length+' tour'+(list.length===1?'':'s')+' on the drawing board \u00b7 '+t.ticked+' towns ticked \u00b7 marketing spend, '+planYearLabel()+'</p></div>'+
+    '<div class="pg-actions"><button class="btn" data-act="planBudget">Annual budget'+(t.budget? ': '+money(t.budget) : '')+'</button>'+
+    '<button class="btn btn-p" data-act="planAdd">New roadshow plan</button></div></div>'+
+
+  '<div class="kpis">'+
+    kpi('Planned spend', money(t.planned), 'ticked towns + events with a budget')+
+    kpi('Actually spent', money(t.actual), t.planned? Math.round((t.actual/t.planned)*100)+'% of the plan' : 'nothing spent yet')+
+    kpi('Roadshow towns', String(t.ticked), list.length+' tour'+(list.length===1?'':'s')+' on the board')+
+    kpi('Room left', t.budget? money(Math.max(0, t.budget - t.planned)) : '—', t.budget? 'of '+money(t.budget)+' '+planYearLabel() : 'set an annual budget')+
+  '</div>'+
+
+  '<div class="card"><div class="card-h"><h2>Marketing budget</h2><span class="hint">'+esc(planYearLabel())+' \u00b7 July to June</span></div><div class="card-b">'+planBarHTML()+'</div></div>'+
+
+  '<div class="card"><div class="card-h"><h2>Roadshow plans</h2><span class="hint">packages, towns and what each tour really costs</span></div>'+
+    (rows? '<div class="tbl-wrap"><table class="tbl"><colgroup><col style="width:31%"><col style="width:9%"><col style="width:26%"><col style="width:11%"><col style="width:10%"><col style="width:13%"></colgroup><thead><tr><th>Plan</th><th>Ticked</th><th>How it is bought</th><th style="text-align:right">Planned</th><th style="text-align:right">Spent</th><th>Calendar</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+      : '<div class="card-b">'+emptyBox('No roadshow plan yet','Name the tour, list the towns, put in the package prices — the planner works out what the trip costs and can drop every town onto the calendar.')+'</div>')+
+  '</div>'+
+
+  '<div class="card"><div class="card-h"><h2>Events outside a plan</h2><span class="hint">one-off shows and meetings with a budget of their own</span></div>'+
+    (looseRows? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Event</th><th>Type</th><th>Date</th><th style="text-align:right">Budget</th><th style="text-align:right">Spent</th></tr></thead><tbody>'+looseRows+'</tbody></table></div>'
+      : '<div class="card-b">'+emptyBox('Nothing loose','Every event with a budget or a spend sits here, or open an event and add one.')+'</div>')+
+  '</div>';
+}
+function plTierRows(){
+  return state.plTiers.map(function(t, i){
+    return '<tr class="pl-tier" data-i="'+i+'">'+
+      '<td><input class="inp" data-f="n" type="number" min="1" step="1" value="'+(Number(t.n)||'')+'" placeholder="6"></td>'+
+      '<td><input class="inp" data-f="p" type="number" min="0" step="50" value="'+(Number(t.p)||'')+'" placeholder="24000"></td>'+
+      '<td style="width:34px"><button type="button" class="kb-ico" data-act="plDelTier" data-i="'+i+'" title="Remove this package">&times;</button></td></tr>';
+  }).join('') || '<tr><td colspan="3" style="color:var(--ink3);font-size:12px">no package yet — add one if the organiser sells towns in blocks</td></tr>';
+}
+function plLocRows(){
+  const states = '<option value="">—</option>'+EV_STATES.map(function(x){ return '<option value="'+x[0]+'">'+x[0]+'</option>'; }).join('');
+  return state.plLocs.map(function(l, i){
+    const st = '<select class="inp" data-f="state">'+states.replace('value="'+esc(l.state)+'"','value="'+esc(l.state)+'" selected')+'</select>';
+    return '<tr data-i="'+i+'">'+
+      '<td style="width:30px"><input type="checkbox" data-f="on"'+(l.on? ' checked':'')+' data-role="plTick"></td>'+
+      '<td><input class="inp" data-f="city" value="'+esc(l.city||'')+'" placeholder="Melbourne"></td>'+
+      '<td style="width:74px">'+st+'</td>'+
+      '<td style="width:130px"><input class="inp" data-f="date" type="date" value="'+esc(l.date||'')+'"></td>'+
+      '<td style="width:104px"><input class="inp" data-f="act" type="number" min="0" step="50" value="'+(Number(l.act)||'')+'" placeholder="spent"></td>'+
+      '<td style="width:30px">'+(l.evId? '<span class="hint" title="This town is on the calendar" style="color:var(--teal)">&#10003;</span>' : '')+
+        '<button type="button" class="kb-ico" data-act="plDelLoc" data-i="'+i+'" title="Remove this town">&times;</button></td>'+
+    '</tr>';
+  }).join('') || '<tr><td colspan="6" style="color:var(--ink3);font-size:12px">no towns yet — add the first one</td></tr>';
+}
+function plSummaryHTML(){
+  const c = planCost({locs:state.plLocs, tiers:state.plTiers, unit:Number(state.plUnit)||0});
+  const unit = Number(state.plUnit)||0;
+  const n = c.n;
+  let alt = '';
+  const tiers = state.plTiers.filter(function(t){ return (Number(t.n)||0) > 0; });
+  if(tiers.length){
+    alt = '<div style="font-size:12px;color:var(--ink3);margin-top:4px">Package check: '+
+      tiers.map(function(t){ return Math.floor(n/Number(t.n))+' \u00d7 '+t.n+' towns for '+money(Number(t.p)||0); }).join(' · ')+
+      (unit? ' · single town '+money(unit) : '')+'</div>';
+  }
+  return '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:19px">'+money(c.cost)+'</b>'+
+    '<span style="font-size:12px;color:var(--ink3)">'+c.n+' town'+(c.n===1?'':'s')+' ticked \u00b7 '+esc(c.mix)+(c.n? ' \u00b7 '+money(c.per)+' a town' : '')+'</span></div>'+alt;
+}
+/* the rows are read back off the screen so half-typed numbers survive an add or a delete */
+function readPlanForm(){
+  const tb = document.getElementById('pl_tiers');
+  if(tb && tb.querySelectorAll){
+    const rows = tb.querySelectorAll('tr.pl-tier');
+    const out = [];
+    for(let i=0;i<(rows? rows.length : 0);i++){
+      const row = rows[i];
+      const g = function(f){ const el = row.querySelector('[data-f="'+f+'"]'); return el? String(el.value == null? '' : el.value) : ''; };
+      const n = Math.max(0, Math.floor(Number(g('n')) || 0));
+      const pz = Math.max(0, Number(g('p')) || 0);
+      if(n > 0 || pz > 0) out.push({n:n, p:pz});
+    }
+    state.plTiers = out;
+  }
+  const lb = document.getElementById('pl_locs');
+  if(lb && lb.querySelectorAll){
+    const rows = lb.querySelectorAll('tr[data-i]');
+    const out = [];
+    for(let i=0;i<(rows? rows.length : 0);i++){
+      const row = rows[i];
+      const g = function(f){ const el = row.querySelector('[data-f="'+f+'"]'); return el? String(el.value == null? '' : el.value) : ''; };
+      const box = row.querySelector('[data-f="on"]');
+      const old = state.plLocs[Number(row.dataset.i)] || {};
+      out.push({id: old.id || uid('pl'), city:g('city'), state:g('state'), date:g('date'), place: old.place || '',
+        on: box? !!box.checked : !!old.on, act: Math.max(0, Number(g('act')) || 0), evId: old.evId || ''});
+    }
+    state.plLocs = out;
+  }
+  const u = document.getElementById('pl_unit');
+  if(u) state.plUnit = Math.max(0, Number(u.value) || 0);
+  return state;
+}
+function refreshPlanForm(){
+  const t = document.getElementById('pl_tiers'); if(t) t.innerHTML = plTierRows();
+  const l = document.getElementById('pl_locs'); if(l) l.innerHTML = plLocRows();
+  const m = document.getElementById('pl_sum'); if(m) m.innerHTML = plSummaryHTML();
+}
+const PLAN_CAPITALS = [['Brisbane','QLD'],['Sydney','NSW'],['Melbourne','VIC'],['Adelaide','SA'],['Perth','WA']];
+function formPlanBudget(){
+  const t = mktTotals();
+  return '<form data-form="planbudget">'+
+    '<div class="field"><label for="pb_v">Annual marketing budget</label>'+
+      '<input class="inp" id="pb_v" name="budget" type="number" min="0" step="1000" value="'+(Number(DB.settings.mktBudget)||'')+'" placeholder="e.g. 120000">'+
+      '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:5px">'+esc(planYearLabel())+' runs July to June. '+money(t.planned)+' is planned right now, '+money(t.actual)+' is spent.</div></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px"><button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">Save budget</button></div>'+
+  '</form>';
+}
+function formPlan(p){
+  p = p || {};
+  const id = p.id || '';
+  if(!Array.isArray(state.plTiers)) state.plTiers = [];
+  if(!Array.isArray(state.plLocs)) state.plLocs = [];
+  if(state.plFor !== (id || 'new')){
+    state.plFor = id || 'new';
+    state.plTiers = planTiers(p).map(function(t){ return {n:Number(t.n)||0, p:Number(t.p)||0}; });
+    state.plLocs = planLocs(p).map(function(l){ return {id:l.id||uid('pl'), city:l.city||'', state:l.state||'', date:l.date||'', place:l.place||'', on:!!l.on, act:Number(l.act)||0, evId:l.evId||''}; });
+    state.plUnit = Number(p.unit) || 0;
+    if(!state.plTiers.length) state.plTiers = [{n:6, p:0}];
+    if(!state.plLocs.length) state.plLocs = [{id:uid('pl'), city:'', state:'', date:'', place:'', on:true, act:0, evId:''}];
+  }
+  return '<form data-form="plan"'+(id? ' data-id="'+esc(id)+'"':'')+'>'+
+    '<div class="field"><label for="pl_nm">Tour name</label><input class="inp" id="pl_nm" name="name" required value="'+esc(p.name||'')+'" placeholder="e.g. Solar Cutters Roadshow 2027"></div>'+
+    '<div class="card" style="margin:0 0 12px;background:#F7FAFA;position:sticky;top:0;z-index:2"><div class="card-b" id="pl_sum">'+plSummaryHTML()+'</div></div>'+
+    '<div class="field"><label for="pl_unit">One town on its own <span class="opt">the single-event price</span></label>'+
+      '<input class="inp" id="pl_unit" name="unit" data-role="plUnit" type="number" min="0" step="50" value="'+(Number(p.unit)||'')+'" placeholder="e.g. 3200"></div>'+
+    '<div class="field"><label>Package deals <span class="opt">the organiser sells towns in blocks — leave a block at 0 to ignore it</span></label>'+
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:90px">Towns</th><th>Price</th><th></th></tr></thead><tbody id="pl_tiers">'+plTierRows()+'</tbody></table></div>'+
+      '<button type="button" class="btn btn-sm" data-act="plAddTier" style="margin-top:7px">Add a package</button></div>'+
+    '<div class="field"><label>Towns <span class="opt">tick the ones you are going to, add the date once it is fixed</span></label>'+
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th></th><th>Town</th><th>State</th><th>Date</th><th>Spent</th><th></th></tr></thead><tbody id="pl_locs">'+plLocRows()+'</tbody></table></div>'+
+      '<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap"><button type="button" class="btn btn-sm" data-act="plAddLoc">Add a town</button>'+
+      '<button type="button" class="btn btn-sm" data-act="plCapitals" title="Brisbane, Sydney, Melbourne, Adelaide, Perth">Add the capitals</button></div></div>'+
+    '<div class="field"><label for="pl_no">Notes</label><textarea class="inp" id="pl_no" name="note" placeholder="Who is going, what the package includes, travel.">'+esc(p.note||'')+'</textarea></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      (id? '<button type="button" class="btn btn-d" data-act="planDel" data-id="'+esc(id)+'" style="margin-right:auto">Delete plan</button>':'')+
+      '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">'+(id? 'Save plan':'Create plan')+'</button>'+
+    '</div>'+
+  '</form>';
+}
+/* a roadshow is one name and a list of towns — each town becomes its own event */
+function rsRowsHTML(){
+  const states = '<option value="">—</option>'+EV_STATES.map(function(x){ return '<option value="'+x[0]+'">'+x[0]+'</option>'; }).join('');
+  return (state.rsLocs||[]).map(function(l, i){
+    return '<tr data-i="'+i+'">'+
+      '<td><input class="inp" data-f="city" value="'+esc(l.city||'')+'" placeholder="Melbourne"></td>'+
+      '<td style="width:74px"><select class="inp" data-f="state">'+states.replace('value="'+esc(l.state||'')+'"','value="'+esc(l.state||'')+'" selected')+'</select></td>'+
+      '<td style="width:132px"><input class="inp" data-f="date" type="date" value="'+esc(l.date||'')+'"></td>'+
+      '<td><input class="inp" data-f="place" value="'+esc(l.place||'')+'" placeholder="venue"></td>'+
+      '<td style="width:30px"><button type="button" class="kb-ico" data-act="rsDel" data-i="'+i+'" title="Remove this town">&times;</button></td>'+
+    '</tr>';
+  }).join('') || '<tr><td colspan="5" style="color:var(--ink3);font-size:12px">no towns yet — add the first one</td></tr>';
+}
+function readRoadRows(){
+  const box = document.getElementById('rs_rows');
+  if(!box || !box.querySelectorAll) return state.rsLocs || [];
+  const rows = box.querySelectorAll('tr[data-i]');
+  const out = [];
+  for(let i=0;i<(rows? rows.length : 0);i++){
+    const r = rows[i];
+    const g = function(f){ const el = r.querySelector('[data-f="'+f+'"]'); return el? String(el.value == null? '' : el.value) : ''; };
+    const old = (state.rsLocs||[])[Number(r.dataset.i)] || {};
+    out.push({id: old.id || uid('rl'), city:g('city'), state:g('state'), date:g('date'), place:g('place')});
+  }
+  state.rsLocs = out;
+  return out;
+}
+function refreshRoadRows(){
+  const b = document.getElementById('rs_rows');
+  if(b) b.innerHTML = rsRowsHTML();
+}
+function evTypePicked(sel){
+  const isRoad = String(sel && sel.value || '') === 'Roadshow';
+  const box = document.getElementById('ev_road');
+  if(box) box.style.display = isRoad? '' : 'none';
+  if(!isRoad) return;
+  /* every town is a day on the road, so the clock is not the point */
+  const ad = document.getElementById('ev_ad');
+  if(ad && !ad.checked){ ad.checked = true; evAllDayToggled(ad); }
+  if(!Array.isArray(state.rsLocs) || !state.rsLocs.length){
+    const ci = document.getElementById('ev_ci'), sd = document.getElementById('ev_sd');
+    state.rsLocs = [{id:uid('rl'), city:String(ci && ci.value || '').trim(), state:'', date:String(sd && sd.value || state.evDay || todayISO()), place:''}];
+    refreshRoadRows();
+  }
+}
 function formEvent(ev){
   ev = ev || {};
   const id = ev.id || '';
@@ -3826,6 +4174,10 @@ function formEvent(ev){
   state.evDay = ev.start || state.evDay || todayISO();
   state.evDocs = (Array.isArray(ev.docs)? ev.docs : []).map(function(d){ return {id:d.id||uid('evd'), name:d.name||'', url:d.url||'', size:d.size||0}; });
   state.evDocsFor = id || 'new';
+  if(state.rsFor !== (id || 'new')){
+    state.rsFor = id || 'new';
+    state.rsLocs = [{id:uid('rl'), city:String(ev.city||''), state:evStateCode(ev.state)||'', date:String(ev.start || state.evDay || todayISO()), place:String(ev.place||'')}];
+  }
   const cos = DB.customers.slice().sort(function(a,b){ return String(a.company||'').localeCompare(String(b.company||'')); });
   const coOpts = ['<option value="">— none —</option>'].concat(cos.map(function(x){
     return '<option value="'+x.id+'"'+((ev.cid||'')===x.id? ' selected':'')+'>'+esc(x.company)+'</option>';
@@ -3843,7 +4195,7 @@ function formEvent(ev){
   return '<form data-form="event"'+(id? ' data-id="'+esc(id)+'"':'')+'>'+
     '<div class="field"><label for="ev_ti">Event</label><input class="inp" id="ev_ti" name="title" required value="'+esc(ev.title||'')+'" placeholder="e.g. Solar &amp; Storage Live 2027"></div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="ev_ty">Type</label><select class="inp" id="ev_ty" name="type">'+typeOpts+'</select></div>'+
+      '<div class="field"><label for="ev_ty">Type</label><select class="inp" id="ev_ty" name="type" data-role="evType">'+typeOpts+'</select></div>'+
       '<div class="field"><label for="ev_st">Status</label><select class="inp" id="ev_st" name="status">'+statOpts+'</select></div>'+
     '</div>'+
     '<div class="frow two">'+
@@ -3855,6 +4207,16 @@ function formEvent(ev){
     '<div class="frow two" id="ev_times"'+(ev.allday? ' style="display:none"':'')+'>'+
       '<div class="field"><label for="ev_t1">From</label><input class="inp" id="ev_t1" name="t1" type="time" value="'+esc(ev.t1||'')+'"></div>'+
       '<div class="field"><label for="ev_t2">To</label><input class="inp" id="ev_t2" name="t2" type="time" value="'+esc(ev.t2||'')+'"></div>'+
+    '</div>'+
+    '<div id="ev_road"'+(String(ev.type||'') === 'Roadshow'? '' : ' style="display:none"')+'>'+
+      (id
+        ? '<div class="field"><label>Towns on this tour</label><div class="hint" style="font-size:12px;color:var(--ink3)">This is one town of <b>'+esc(ev.seriesName || 'a roadshow')+'</b>. The whole tour is managed in the Planner, where the package prices live.</div>'+
+            '<button type="button" class="btn btn-sm" style="margin-top:7px" data-act="goPlan">Open the Planner</button></div>'
+        : '<div class="field"><label>Towns on this roadshow <span class="opt">one event per town — the town is added to the name</span></label>'+
+            '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Town</th><th>State</th><th>Date</th><th>Venue</th><th></th></tr></thead><tbody id="rs_rows">'+rsRowsHTML()+'</tbody></table></div>'+
+            '<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap"><button type="button" class="btn btn-sm" data-act="rsAdd">Add a town</button>'+
+            '<button type="button" class="btn btn-sm" data-act="rsCapitals">Add the capitals</button></div>'+
+            '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:6px">On save every town becomes its own event — \u201cSolar Cutters Roadshow \u2014 Melbourne\u201d — so you can open one and give it its own time, stand and documents.</div></div>')+
     '</div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="ev_rp">Repeats</label><select class="inp" id="ev_rp" name="repeat">'+
@@ -5354,6 +5716,102 @@ function onClick(e){
     state.tkLane = el.dataset.v || 'mine';
     render(); return;
   }
+  if(act==='rsAdd'){
+    readRoadRows();
+    state.rsLocs.push({id:uid('rl'), city:'', state:'', date:'', place:''});
+    refreshRoadRows();
+    return;
+  }
+  if(act==='rsDel'){
+    readRoadRows();
+    const i = Number(el.dataset.i);
+    if(!isNaN(i)) state.rsLocs.splice(i, 1);
+    refreshRoadRows();
+    return;
+  }
+  if(act==='rsCapitals'){
+    readRoadRows();
+    PLAN_CAPITALS.forEach(function(c){
+      const has = (state.rsLocs||[]).some(function(l){ return String(l.city||'').trim().toLowerCase() === c[0].toLowerCase(); });
+      if(!has) state.rsLocs.push({id:uid('rl'), city:c[0], state:c[1], date:'', place:''});
+    });
+    refreshRoadRows();
+    return;
+  }
+  if(act==='goPlan'){ closeModal(true); go('#/planner'); return; }
+  if(act==='planAdd'){
+    state.plFor = null;
+    modal('New roadshow plan', formPlan({}), {wide:true});
+    return;
+  }
+  if(act==='planOpen'){
+    const p0 = planById(id);
+    if(!p0) return;
+    state.plFor = null;
+    modal('Roadshow plan', formPlan(p0), {wide:true});
+    return;
+  }
+  if(act==='planDel'){
+    const p0 = planById(id);
+    if(!p0) return;
+    if(!confirm('Delete the plan "'+p0.name+'"? Its events stay on the calendar.')) return;
+    DB.plans = plans().filter(function(x){ return x.id !== p0.id; });
+    save(); closeModal(true); render();
+    toast('Plan deleted — the events it made are still on the calendar');
+    return;
+  }
+  if(act==='planSend'){
+    const p0 = planById(id);
+    if(!p0) return;
+    const r = planSend(p0, false);
+    save(); closeModal(true); render();
+    toast(r.made? r.made+' town'+(r.made===1?'':'s')+' added to the calendar'+(r.kept? ' · '+r.kept+' already there':'') : (r.n? 'Those towns are already on the calendar' : 'Tick the towns you are going to first'));
+    return;
+  }
+  if(act==='planSendAll'){
+    const p0 = planById(id);
+    if(!p0) return;
+    const r = planSend(p0, true);
+    save(); closeModal(true); render();
+    toast(r.made? 'Whole tour on the calendar · '+r.made+' new'+(r.kept? ', '+r.kept+' refreshed':'') : 'Every town was already on the calendar');
+    return;
+  }
+  if(act==='planBudget'){ modal('Annual marketing budget', formPlanBudget(), {}); return; }
+  if(act==='plAddTier'){
+    readPlanForm();
+    state.plTiers.push({n:0, p:0});
+    refreshPlanForm();
+    return;
+  }
+  if(act==='plDelTier'){
+    readPlanForm();
+    const i = Number(el.dataset.i);
+    if(!isNaN(i)) state.plTiers.splice(i, 1);
+    refreshPlanForm();
+    return;
+  }
+  if(act==='plAddLoc'){
+    readPlanForm();
+    state.plLocs.push({id:uid('pl'), city:'', state:'', date:'', place:'', on:true, act:0, evId:''});
+    refreshPlanForm();
+    return;
+  }
+  if(act==='plDelLoc'){
+    readPlanForm();
+    const i = Number(el.dataset.i);
+    if(!isNaN(i)) state.plLocs.splice(i, 1);
+    refreshPlanForm();
+    return;
+  }
+  if(act==='plCapitals'){
+    readPlanForm();
+    PLAN_CAPITALS.forEach(function(c){
+      const has = state.plLocs.some(function(l){ return String(l.city||'').trim().toLowerCase() === c[0].toLowerCase(); });
+      if(!has) state.plLocs.push({id:uid('pl'), city:c[0], state:c[1], date:'', place:'', on:true, act:0, evId:''});
+    });
+    refreshPlanForm();
+    return;
+  }
   if(act==='kbRoute'){
     DB.settings.kbLaneRoute = !kbLaneRoutingOn();
     if(kbLaneRoutingOn()){ kbCards().forEach(function(c0){ kbRouteByOwner(c0); }); }
@@ -6541,10 +6999,67 @@ function onSubmit(e){
     toast(pv.news.length+' added'+(pv.dupes.length? ' · '+pv.dupes.length+' already on file':'')+(filled? ' · '+filled+' topped up':'')+(people? ' · '+people+' contact'+(people===1?'':'s')+' added':''));
     return;
   }
+  if(kind==='plan'){
+    const nm = String(v.name||'').replace(/\s+/g,' ').trim();
+    if(!nm){ toast('Give the tour a name'); return; }
+    readPlanForm();
+    let p = editing? planById(editing) : null;
+    if(!p){ p = {id:uid('plan'), created:todayISO(), locs:[], tiers:[]}; plans().push(p); }
+    p.name = nm;
+    p.note = String(v.note||'').trim();
+    p.unit = Math.max(0, Number(v.unit) || 0);
+    p.tiers = (state.plTiers||[]).filter(function(t){ return (Number(t.n)||0) > 0; }).map(function(t){
+      return {n:Math.max(1, Math.floor(Number(t.n)||0)), p:Math.max(0, Number(t.p)||0)};
+    });
+    p.locs = (state.plLocs||[]).map(function(l){
+      return {id:l.id||uid('pl'), city:String(l.city||'').replace(/\s+/g,' ').trim(), state:evStateCode(l.state),
+        date:(/^\d{4}-\d{2}-\d{2}$/.test(String(l.date||''))? l.date : ''), place:String(l.place||'').trim(),
+        on:!!l.on, act:Math.max(0, Number(l.act)||0), evId:l.evId||''};
+    }).filter(function(l){ return l.city || l.date; });
+    state.plFor = null;
+    save(); clearDraft(); closeModal(); render();
+    const c = planCost(p);
+    toast((editing? 'Plan saved' : 'Plan created')+' · '+c.n+' town'+(c.n===1?'':'s')+' · '+money(c.cost));
+    return;
+  }
+  if(kind==='planbudget'){
+    DB.settings.mktBudget = Math.max(0, Number(v.budget) || 0);
+    save(); clearDraft(); closeModal(); render();
+    toast(DB.settings.mktBudget? 'Annual budget set to '+money(DB.settings.mktBudget) : 'Annual budget cleared');
+    return;
+  }
   if(kind==='event'){
     const nm = String(v.title||'').replace(/\s+/g,' ').trim();
     if(!nm){ toast('Give the event a name'); return; }
     const start = v.start || state.evDay || todayISO();
+    /* a new roadshow is not one event: every town on the list becomes its own */
+    if(String(v.type||'') === 'Roadshow' && !editing){
+      const towns = readRoadRows().filter(function(r){ return String(r.city||'').trim() || String(r.date||'').trim(); });
+      if(towns.length){
+        const sid = uid('rs');
+        let made = 0;
+        towns.forEach(function(t){
+          const town = String(t.city||'').replace(/\s+/g,' ').trim();
+          const when = /^\d{4}-\d{2}-\d{2}$/.test(String(t.date||''))? String(t.date) : start;
+          const child = {id:uid('ev'), created:todayISO(), title:rsTitle(nm, town) || nm, type:'Roadshow',
+            status: EV_STATUS.indexOf(v.status) > -1? v.status : 'Planned',
+            start:when, end:'', allday:true, t1:'', t2:'',
+            place:String(t.place||'').replace(/\s+/g,' ').trim(), city:town, state:evStateCode(t.state),
+            booth:String(v.booth||'').trim(), cid:v.cid || '', mode:'f2f', link:'', addrId:'', addrLine:'',
+            repeat:'none', repeatUntil:'', owner:String(v.owner||'').trim(), people:String(v.people||'').trim(),
+            budget:0, cost:0, note:String(v.note||'').trim(), docs:(state.evDocs||[]).filter(function(d){ return String(d.name||'').trim() || String(d.url||'').trim(); }).map(function(d){
+              return {id:d.id||uid('evd'), name:String(d.name||'').trim() || 'Document', url:String(d.url||'').trim(), size:d.size||0};
+            }),
+            series:sid, seriesName:nm};
+          events().push(child);
+          made++;
+        });
+        state.rsFor = null; state.evDocsFor = null; state.evDocs = [];
+        save(); clearDraft(); closeModal(); render();
+        toast('Roadshow · '+made+' event'+(made===1?'':'s')+' created — each town has its own page');
+        return;
+      }
+    }
     let e = editing? evById(editing) : null;
     if(!e){ e = {id:uid('ev'), created:todayISO()}; events().push(e); }
     e.title = nm;
@@ -6853,6 +7368,8 @@ function onChange(e){
   if(role==='evAddr'){ evAddrSelectPicked(); queueDraft(); return; }
   if(role==='evStart'){ evStartChanged(e.target); return; }
   if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
+  if(role==='evType'){ evTypePicked(e.target); return; }
+  if(role==='plTick'){ readPlanForm(); const sm = document.getElementById('pl_sum'); if(sm) sm.innerHTML = plSummaryHTML(); return; }
   if(role==='orderPdf'){
     const fl = e.target.files && e.target.files[0];
     if(!fl) return;
@@ -7070,6 +7587,7 @@ function onInput(e){
   }
   if(role==='evStart'){ evStartChanged(e.target); return; }
   if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
+  if(role==='plUnit' || role==='plLive'){ const f2 = e.target.closest? e.target.closest('form[data-form="plan"]') : null; if(!f2) return; readPlanForm(); const sm2 = document.getElementById('pl_sum'); if(sm2) sm2.innerHTML = plSummaryHTML(); return; }
   if(role==='evSearch'){
     const drop = document.getElementById('ev_drop');
     if(drop) drop.innerHTML = evOptions(e.target.value);
