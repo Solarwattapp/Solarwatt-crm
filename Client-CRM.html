@@ -3567,11 +3567,19 @@ function evMonthCells(m){
   const first = new Date(y, mo, 1);
   const back = (first.getDay() + 6) % 7;          /* Monday-first grid */
   const start = new Date(y, mo, 1 - back);
+  /* five days across means the weekend is not in the grid at all, so the days must be
+     walked one by one and Saturday/Sunday skipped — never five consecutive dates a row */
+  const per = evCols(), rows = 6, want = per * rows;
   const out = [];
-  for(let i=0;i<42;i++) out.push(isoOf(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)));
+  let d = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  while(out.length < want){
+    const wd = d.getDay();
+    if(per === 7 || (wd !== 0 && wd !== 6)) out.push(isoOf(d));
+    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+  }
   /* a sixth row that belongs entirely to the next month is noise */
-  const lastRow = out.slice(35);
-  if(lastRow.every(function(d){ return d.slice(0,7) !== m; })) return out.slice(0,35);
+  const lastRow = out.slice(out.length - per);
+  if(lastRow.every(function(x){ return x.slice(0,7) !== m; })) return out.slice(0, out.length - per);
   return out;
 }
 function evDateTile(e){
