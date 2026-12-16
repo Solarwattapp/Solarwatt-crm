@@ -856,6 +856,35 @@ function hydrate(p){
           cost:Math.max(0, Number(e2.cost)||0), evId:String(e2.evId||'')};
       })};
   });
+  /* the budget planner keeps its own ledger: categories, the items inside them, and the partner ladder */
+  DB.budgetCats = (Array.isArray(p.budgetCats)? p.budgetCats : []).filter(function(c){ return c && c.id; }).map(function(c){
+    return {id:c.id, name:String(c.name||'Category'), kind:(BUD_KINDS.filter(function(k){ return k[0] === c.kind; })[0]? c.kind : 'other'),
+      note:String(c.note||''), created:String(c.created||''), builtin:(c.builtin? 1 : 0)};
+  });
+  DB.budgetItems = (Array.isArray(p.budgetItems)? p.budgetItems : []).filter(function(it){ return it && it.id; }).map(function(it){
+    return {id:it.id, created:String(it.created||''), cat:String(it.cat||''), title:String(it.title||''),
+      vendor:String(it.vendor||''), amount:Math.max(0, Number(it.amount)||0),
+      gst:(String(it.gst||'') === 'inc'? 'inc' : 'exc'),
+      basis:(['once','monthly','annual'].indexOf(it.basis) > -1? it.basis : 'once'),
+      spent:Math.max(0, Number(it.spent)||0),
+      date:(/^\d{4}-\d{2}-\d{2}$/.test(String(it.date||''))? String(it.date) : ''),
+      status:(BUD_STATUS.indexOf(it.status) > -1? it.status : 'Planned'),
+      cid:String(it.cid||''), note:String(it.note||''),
+      tiers:(Array.isArray(it.tiers)? it.tiers : []).map(function(t){
+        return {id:t.id||uid('bt'), name:String(t.name||''), price:Math.max(0, Number(t.price)||0),
+          basis:(['once','monthly','annual'].indexOf(t.basis) > -1? t.basis : 'annual'), ticked:!!t.ticked};
+      })};
+  });
+  DB.partnerLevels = (Array.isArray(p.partnerLevels)? p.partnerLevels : []).filter(function(l){ return l && l.id; }).map(function(l){
+    return {id:l.id, name:String(l.name||'Level'), fee:Math.max(0, Number(l.fee)||0),
+      basis:(['once','monthly','annual'].indexOf(l.basis) > -1? l.basis : 'annual'),
+      benefits:(Array.isArray(l.benefits)? l.benefits : []).map(function(b){ return {id:b.id||uid('pb'), text:String(b.text||'')}; }),
+      created:String(l.created||'')};
+  });
+  DB.partners = (Array.isArray(p.partners)? p.partners : []).filter(function(x){ return x && x.id; }).map(function(x){
+    return {id:x.id, coId:String(x.coId||''), name:String(x.name||''), level:String(x.level||''),
+      approved:Math.max(0, Number(x.approved)||0), note:String(x.note||''), created:String(x.created||'')};
+  });
   const kbBack = kbLoad(p.kanban);
   if(kbBack) DB.kanban = kbBack;
   DB.kbTemplates = (Array.isArray(p.kbTemplates)? p.kbTemplates : []).filter(t=> t && typeof t === 'object').map(function(t){
@@ -1625,7 +1654,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, kbdSteps:[], actPoints:[], actPointsFor:null, actToKb:false, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evFOwner:'', evFTour:'', evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, kbdSteps:[], actPoints:[], actPointsFor:null, actToKb:false, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evFOwner:'', evFTour:'', budCat:'', budTiers:[], budTiersFor:null, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -1637,7 +1666,8 @@ const NAV_TABS = [
   {k:'tasks',     t:'Tasks',     h:'#/tasks'},
   {k:'kanban',    t:'Kanban',    h:'#/kanban'},
   {k:'events',    t:'Calendar',  h:'#/events'},
-  {k:'planner',   t:'Planner',   h:'#/planner'},
+  {k:'planner',   t:'Budget',    h:'#/planner'},
+  {k:'partners',  t:'Partners',  h:'#/partners'},
   {k:'clients',   t:'Clients',   h:'#/clients'},
   {k:'companies', t:'Companies', h:'#/companies'},
   {k:'stock',     t:'Stock',     h:'#/stock'},
@@ -1725,6 +1755,7 @@ function render(){
   else if(parts[0]==='stc') html = viewSTC();
   else if(parts[0]==='events') html = viewEvents();
   else if(parts[0]==='planner') html = viewPlanner();
+  else if(parts[0]==='partners') html = viewPartners();
   else if(parts[0]==='reports') html = viewReports();
   else if(parts[0]==='data') html = viewData();
   else html = viewDashboard();
@@ -4118,21 +4149,191 @@ function planBarHTML(){
 
 function planInvited(plan){ return planLocs(plan).length; }
 function planSent(plan){ return planLocs(plan).filter(function(l){ return !!l.evId; }).length; }
+/* ---------- BUDGET PLANNER: categories, what sits in them, and the annual total ---------- */
+const BUD_KINDS = [['roadshow','Roadshow'],['membership','Membership'],['sub','Subscription'],
+  ['event','Event or campaign'],['merch','Merchandise'],['partner','Partner package'],['other','Other']];
+const BUD_BASIS = [['once','One-off'],['monthly','Monthly'],['annual','Annual']];
+const BUD_STATUS = ['Planned','Approved','Committed','Spent','Dropped'];
+function budKindName(k){ const h = BUD_KINDS.filter(function(x){ return x[0] === k; })[0]; return h? h[1] : 'Other'; }
+function budBasisName(b){ const h = BUD_BASIS.filter(function(x){ return x[0] === b; })[0]; return h? h[1] : 'One-off'; }
+/* a monthly cost is twelve of itself in a year; everything else counts once */
+function budMult(basis){ return String(basis||'') === 'monthly'? 12 : 1; }
+function budCats(){
+  if(!Array.isArray(DB.budgetCats) || !DB.budgetCats.length){
+    DB.budgetCats = [
+      {id:'bc_road', name:'Roadshows', note:'Tours, packages and the towns we sponsor', kind:'roadshow'},
+      {id:'bc_mem',  name:'Memberships', note:'Industry bodies and associations — one level each', kind:'membership'},
+      {id:'bc_sub',  name:'Subscriptions', note:'Software and services, monthly or annual', kind:'sub'},
+      {id:'bc_evt',  name:'Customer events', note:'Campaigns, dinners, webinars', kind:'event'},
+      {id:'bc_mch',  name:'Merchandise', note:'Swag, stand collateral, giveaway stock', kind:'merch'},
+      {id:'bc_prt',  name:'Partner packages', note:'What we put behind a partner', kind:'partner'}
+    ].map(function(c){ c.created = '', c.builtin = 1; return c; });
+  }
+  return DB.budgetCats;
+}
+function budCatOf(id){ const a = budCats(); for(let i=0;i<a.length;i++){ if(a[i].id === id) return a[i]; } return null; }
+function budItems(){ if(!Array.isArray(DB.budgetItems)) DB.budgetItems = []; return DB.budgetItems; }
+function budItemsOf(catId){ return budItems().filter(function(it){ return it.cat === catId; }); }
+function budItemOf(id){ const a = budItems(); for(let i=0;i<a.length;i++){ if(a[i].id === id) return a[i]; } return null; }
+function budTiers(it){ return (it && Array.isArray(it.tiers))? it.tiers : []; }
+function budTicked(it){
+  const t = budTiers(it).filter(function(x){ return !!x.ticked; })[0];
+  return t || null;
+}
+/* the ticked level of a membership is the one that costs money */
+function budItemCost(it){
+  const lvl = budTicked(it);
+  if(lvl) return gstExcl(Math.max(0, Number(lvl.price)||0), it.gst) * budMult(lvl.basis || it.basis || 'annual');
+  if(budTiers(it).length) return 0;
+  return gstExcl(Math.max(0, Number(it.amount)||0), it.gst) * budMult(it.basis);
+}
+function budItemEach(it){
+  const lvl = budTicked(it);
+  if(lvl) return gstExcl(Math.max(0, Number(lvl.price)||0), it.gst);
+  return gstExcl(Math.max(0, Number(it.amount)||0), it.gst);
+}
+function budItemBasis(it){
+  const lvl = budTicked(it);
+  return lvl? String(lvl.basis || it.basis || 'annual') : String(it.basis || 'once');
+}
+function budItemSpent(it){
+  /* what has actually been paid is not annualised — it is money already gone */
+  return gstExcl(Math.max(0, Number(it.spent)||0), it.gst);
+}
+/* a roadshow category owns the tours themselves and any loose event budget */
+function budCatTotals(cat){
+  let planned = 0, actual = 0, n = 0;
+  budItems().forEach(function(it){
+    if(it.cat !== cat.id) return;
+    n++;
+    planned += budItemCost(it);
+    actual += budItemSpent(it);
+  });
+  if(cat.kind === 'roadshow'){
+    const linked = {};
+    plans().forEach(function(p){
+      const basis = gstBasisOf(p);
+      planned += gstExcl(planCost(p).cost, basis);
+      planLocs(p).forEach(function(l){ actual += gstExcl(Number(l.act)||0, basis); if(l.evId) linked[l.evId] = 1; });
+      planExtras(p).forEach(function(x){ actual += gstExcl(Number(x.cost)||0, basis); if(x.evId) linked[x.evId] = 1; });
+    });
+    events().forEach(function(e){
+      if(e.series || linked[e.id]) return;
+      const b = Math.max(0, Number(e.budget)||0), c = Math.max(0, Number(e.cost)||0);
+      if(!b && !c) return;
+      planned += gstExcl(b, gstBasisOf(e));
+      actual += gstExcl(c, gstBasisOf(e));
+    });
+    n += plans().length;
+  }
+  return {n:n, planned:Math.round(planned*100)/100, actual:Math.round(actual*100)/100,
+    gst:Math.round(planned * GST_RATE * 100)/100};
+}
+function budTotals(){
+  const byCat = {};
+  let planned = 0, actual = 0, n = 0;
+  budCats().forEach(function(c){
+    const t = budCatTotals(c);
+    byCat[c.id] = t;
+    planned += t.planned; actual += t.actual; n += t.n;
+  });
+  const budgetRaw = Math.max(0, Number(DB.settings.mktBudget) || 0);
+  const budget = Math.round(gstExcl(budgetRaw, gstBasisOf({gst:DB.settings.mktBudgetGst})) * 100) / 100;
+  return {planned:Math.round(planned*100)/100, actual:Math.round(actual*100)/100, byCat:byCat, n:n,
+    budget:budget, gst:Math.round(planned * GST_RATE * 100)/100,
+    incl:Math.round(planned * (1 + GST_RATE) * 100)/100};
+}
+function budBarHTML(){
+  const t = budTotals();
+  if(!t.budget) return '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink3)"><span>No annual budget set — add one to see how much room is left.</span><button class="dlink" data-act="planBudget">Set the annual budget</button></div>';
+  const used = Math.min(100, Math.round((t.planned / t.budget) * 100));
+  const over = t.planned > t.budget;
+  return '<div style="display:flex;align-items:baseline;justify-content:space-between;font-size:12px;margin-bottom:7px">'+
+      '<span><b>'+money(t.planned)+'</b> planned of '+money(t.budget)+' <span style="color:var(--ink3)">excl GST</span></span>'+
+      '<span style="color:'+(over? '#B4482E' : 'var(--ink3)')+'">'+(over? money(t.planned - t.budget)+' over' : money(t.budget - t.planned)+' left')+'</span></div>'+
+    '<div style="height:9px;border-radius:5px;background:#EDF2F1;overflow:hidden"><div style="height:100%;width:'+used+'%;background:'+(over? '#B4482E' : 'var(--teal)')+'"></div></div>';
+}
+function budChipsHTML(cur){
+  const t = budTotals();
+  return '<div class="filterbar" style="margin:0 0 12px;flex-wrap:wrap">'+
+    '<button class="fbtn'+(!cur? ' on':'')+'" data-act="budFilter" data-id="">Everything <b style="margin-left:5px">'+money(t.planned)+'</b></button>'+
+    budCats().map(function(c){
+      const s = t.byCat[c.id] || {planned:0};
+      return '<button class="fbtn'+(cur === c.id? ' on':'')+'" data-act="budFilter" data-id="'+esc(c.id)+'">'+esc(c.name)+
+        ' <b style="margin-left:5px;font-weight:600">'+money(s.planned)+'</b></button>';
+    }).join('')+
+  '</div>';
+}
+function budCatTableHTML(){
+  const t = budTotals();
+  const rows = budCats().map(function(c){
+    const s = t.byCat[c.id] || {n:0, planned:0, actual:0, gst:0};
+    return '<tr data-act="budFilter" data-id="'+esc(c.id)+'" style="cursor:pointer">'+
+      '<td><b>'+esc(c.name)+'</b><div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+esc(c.note||'')+'</div></td>'+
+      '<td style="white-space:nowrap;color:var(--ink3)">'+budKindName(c.kind)+'</td>'+
+      '<td style="text-align:right">'+(s.n? s.n : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+      '<td style="text-align:right"><b>'+money(s.planned)+'</b></td>'+
+      '<td style="text-align:right;color:var(--ink3)">'+(s.gst? money(s.gst) : '—')+'</td>'+
+      '<td style="text-align:right">'+(s.actual? money(s.actual) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+    '</tr>';
+  }).join('');
+  return '<div class="card"><div class="card-h"><h2>Where the money goes</h2><span class="hint">'+esc(planYearLabel())+' \u00b7 all figures excl GST</span></div>'+
+    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Category</th><th>Type</th><th style="text-align:right">Items</th>'+
+    '<th style="text-align:right">Planned</th><th style="text-align:right">GST</th><th style="text-align:right">Spent</th></tr></thead>'+
+    '<tbody>'+rows+'</tbody></table></div></div>';
+}
+function budItemRowHTML(it){
+  const cat = budCatOf(it.cat);
+  const n = budTiers(it).length;
+  const ticked = budTicked(it);
+  const partner = it.cid? partnerById(it.cid) : null;
+  const meta = [];
+  if(n) meta.push(n+' level'+(n===1?'':'s')+(ticked? ' \u00b7 '+esc(ticked.name)+' ticked' : ' \u00b7 nothing ticked'));
+  if(partner) meta.push('for '+esc(partner.name));
+  if(it.vendor) meta.push(esc(it.vendor));
+  if(it.status && it.status !== 'Planned') meta.push(esc(it.status));
+  return '<tr data-act="budItemOpen" data-id="'+esc(it.id)+'" style="cursor:pointer">'+
+    '<td style="white-space:normal"><b>'+esc(it.title||'Untitled')+'</b>'+
+      (meta.length? '<div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+meta.join(' \u00b7 ')+'</div>' : '')+'</td>'+
+    '<td style="white-space:nowrap;color:var(--ink3)">'+esc(budBasisName(budItemBasis(it)))+'</td>'+
+    '<td style="text-align:right;white-space:nowrap">'+money(budItemEach(it))+'</td>'+
+    '<td style="text-align:right;white-space:nowrap"><b>'+money(budItemCost(it))+'</b></td>'+
+    '<td style="text-align:right;white-space:nowrap">'+(budItemSpent(it)? money(budItemSpent(it)) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+    '<td style="text-align:right;white-space:nowrap"><button class="kb-ico" data-act="budItemDel" data-id="'+esc(it.id)+'" title="Remove this item">&times;</button></td>'+
+  '</tr>';
+}
+function budItemsCardHTML(cat){
+  const list = budItemsOf(cat.id);
+  const rows = list.map(budItemRowHTML).join('');
+  return '<div class="card"><div class="card-h"><h2>'+esc(cat.name)+'</h2><span class="hint">'+esc(cat.note||'')+'</span></div>'+
+    (rows? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Item</th><th>How often</th><th style="text-align:right">Each</th>'+
+      '<th style="text-align:right">A year</th><th style="text-align:right">Spent</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+      : '<div class="card-b">'+emptyBox('Nothing in '+cat.name+' yet',
+        (cat.kind === 'membership'? 'Add the memberships you hold, put the levels in one item and tick the level you are on.'
+          : cat.kind === 'sub'? 'Add what you pay for, and whether it bills monthly or once a year.'
+          : cat.kind === 'roadshow'? 'Tours live in the plan table below — add one-off show costs here as items.'
+          : 'Add the first expense and the year total will follow.')+'')+'</div>')+
+    '<div class="card-b" style="border-top:1px solid var(--line);padding-top:10px"><button class="btn btn-sm" data-act="budItemAdd" data-id="'+esc(cat.id)+'">Add an item</button></div></div>';
+}
 function viewPlanner(){
-  const t = mktTotals();
+  const t = budTotals();
+  const cats = budCats();
+  const cur = state.budCat || '';
+  const cat = cur? budCatOf(cur) : null;
   const list = plans();
   const rows = list.map(function(p){
     const c = planCost(p);
     const basis = gstBasisOf(p);
     const excl = gstExcl(c.cost, basis), gst = Math.round(excl * GST_RATE * 100) / 100;
     const sent = planSent(p), all = planInvited(p);
-    const spentExcl = planLocs(p).reduce(function(m,l){ return m + gstExcl(Number(l.act)||0, basis); }, 0);
+    const spentExcl = planLocs(p).reduce(function(m,l){ return m + gstExcl(Number(l.act)||0, basis); }, 0)
+      + planExtras(p).reduce(function(m,x){ return m + gstExcl(Number(x.cost)||0, basis); }, 0);
     return '<tr data-act="planOpen" data-id="'+esc(p.id)+'" style="cursor:pointer">'+
       '<td style="white-space:normal"><b>'+esc(p.name)+'</b><div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+
-        (planTiers(p).length? planTiers(p).map(function(x){ return x.n+' towns '+money(x.p); }).join(' · ') : 'no package deal')+
-        (Number(p.unit)? ' · single '+money(Number(p.unit)) : '')+
-        (c.extras? ' · '+c.extras+' one-off'+(c.extras===1?'':'s') : '')+' · '+gstTag(basis)+
-        (String(p.owner||'').trim()? ' · '+esc(p.owner) : ' · no organiser')+'</div></td>'+
+        (planTiers(p).length? planTiers(p).map(function(x){ return x.n+' towns '+money(x.p); }).join(' \u00b7 ') : 'no package deal')+
+        (Number(p.unit)? ' \u00b7 single '+money(Number(p.unit)) : '')+
+        (c.extras? ' \u00b7 '+c.extras+' one-off'+(c.extras===1?'':'s') : '')+' \u00b7 '+gstTag(basis)+
+        (String(p.owner||'').trim()? ' \u00b7 '+esc(p.owner) : ' \u00b7 no organiser')+'</div></td>'+
       '<td style="white-space:nowrap">'+c.n+' part'+(c.visits? '<div style="font-size:11px;color:var(--ink3)">'+c.visits+' visit</div>' : '')+'</td>'+
       '<td style="white-space:normal;color:var(--ink3);font-size:12px">'+esc(c.mix)+'</td>'+
       '<td style="text-align:right;white-space:nowrap"><b>'+money(excl)+'</b></td>'+
@@ -4157,29 +4358,36 @@ function viewPlanner(){
       '<td style="text-align:right">'+(b? money(b) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
       '<td style="text-align:right">'+(c? money(c) : '<span style="color:var(--ink3)">—</span>')+'</td></tr>';
   }).join('');
+  const showPlans = !cat || cat.kind === 'roadshow';
 
-  return '<div class="pg-head"><div><h1>Event planner</h1><p class="sub">'+list.length+' tour'+(list.length===1?'':'s')+' on the drawing board \u00b7 '+t.part+' participating \u00b7 '+t.visits+' visiting \u00b7 marketing spend, '+planYearLabel()+'</p></div>'+
+  return '<div class="pg-head"><div><h1>Budget planner</h1><p class="sub">'+cats.length+' categories \u00b7 '+
+      t.n+' line'+(t.n===1?'':'s')+' of spend \u00b7 '+planYearLabel()+' \u00b7 everything excl GST</p></div>'+
     '<div class="pg-actions"><button class="btn" data-act="planBudget">Annual budget'+(t.budget? ': '+money(t.budget) : '')+'</button>'+
+    '<button class="btn" data-act="budCatAdd">New category</button>'+
     '<button class="btn btn-p" data-act="planAdd">New roadshow plan</button></div></div>'+
 
   '<div class="kpis">'+
-    kpi('Planned spend', money(t.planned), 'excl GST \u00b7 '+money(t.incl)+' incl')+
+    kpi('Planned this year', money(t.planned), 'excl GST \u00b7 '+money(t.incl)+' incl')+
     kpi('Actually spent', money(t.actual), t.planned? Math.round((t.actual/t.planned)*100)+'% of the plan' : 'nothing spent yet')+
-    kpi('GST in the plan', money(t.gst), 'claim it back \u2014 not a real cost')+
+    kpi('GST in the budget', money(t.gst), 'claim it back \u2014 not a real cost')+
     kpi('Room left', t.budget? money(Math.max(0, t.budget - t.planned)) : '—', t.budget? 'of '+money(t.budget)+' '+planYearLabel() : 'set an annual budget')+
   '</div>'+
 
-  '<div class="card"><div class="card-h"><h2>Marketing budget</h2><span class="hint">'+esc(planYearLabel())+' \u00b7 July to June \u00b7 excl GST</span></div><div class="card-b">'+planBarHTML()+'</div></div>'+
+  '<div class="card"><div class="card-h"><h2>Marketing budget</h2><span class="hint">'+esc(planYearLabel())+' \u00b7 July to June \u00b7 excl GST</span></div><div class="card-b">'+budBarHTML()+'</div></div>'+
 
-  '<div class="card"><div class="card-h"><h2>Roadshow plans</h2><span class="hint">packages, towns and what each tour really costs</span></div>'+
+  budChipsHTML(cur)+
+
+  (cat? budItemsCardHTML(cat) : budCatTableHTML())+
+
+  (showPlans? '<div class="card"><div class="card-h"><h2>Roadshow plans</h2><span class="hint">packages, towns and what each tour really costs</span></div>'+
     (rows? '<div class="tbl-wrap"><table class="tbl"><colgroup><col style="width:25%"><col style="width:8%"><col style="width:23%"><col style="width:11%"><col style="width:9%"><col style="width:10%"><col style="width:14%"></colgroup><thead><tr><th>Plan</th><th>Going</th><th>How it is bought</th><th style="text-align:right">Planned</th><th style="text-align:right">GST</th><th style="text-align:right">Spent</th><th>Calendar</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<div class="card-b">'+emptyBox('No roadshow plan yet','Name the tour, list the towns, say which ones you sponsor and which you only visit — the planner works out what the trip costs and can drop every town onto the calendar.')+'</div>')+
-  '</div>'+
+  '</div>' : '')+
 
-  '<div class="card"><div class="card-h"><h2>Events outside a plan</h2><span class="hint">one-off shows and meetings with a budget of their own</span></div>'+
+  (showPlans? '<div class="card"><div class="card-h"><h2>Events outside a plan</h2><span class="hint">one-off shows and meetings with a budget of their own</span></div>'+
     (looseRows? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Event</th><th>Type</th><th>Date</th><th style="text-align:right">Budget</th><th style="text-align:right">Spent</th></tr></thead><tbody>'+looseRows+'</tbody></table></div>'
       : '<div class="card-b">'+emptyBox('Nothing loose','Every event with a budget or a spend sits here, or open an event and add one.')+'</div>')+
-  '</div>';
+  '</div>' : '');
 }
 
 function plTierRows(){
@@ -4322,8 +4530,227 @@ function addTowns(list, rows, prefix){
   });
   return out;
 }
+/* ---------- the category and the expense inside it ---------- */
+function formBudgetCat(cat){
+  cat = cat || {};
+  const id = cat.id || '';
+  const kinds = BUD_KINDS.map(function(k){
+    return '<option value="'+k[0]+'"'+((cat.kind||'other')===k[0]? ' selected':'')+'>'+k[1]+'</option>';
+  }).join('');
+  return '<form data-form="budcat"'+(id? ' data-id="'+esc(id)+'"':'')+'>'+
+    '<div class="field"><label for="bc_nm">Category name</label><input class="inp" id="bc_nm" name="name" required value="'+esc(cat.name||'')+'" placeholder="e.g. Memberships"></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="bc_kd">What kind of spend</label><select class="inp" id="bc_kd" name="kind">'+kinds+'</select>'+
+        '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:5px">Roadshow carries the tours. Membership asks for price levels. Partner package lets you put a partner against an item.</div></div>'+
+      '<div class="field"><label for="bc_nt">What it covers <span class="opt">optional</span></label><input class="inp" id="bc_nt" name="note" value="'+esc(cat.note||'')+'" placeholder="A line to remind you"></div>'+
+    '</div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      (id && !cat.builtin? '<button type="button" class="btn btn-d" data-act="budCatDel" data-id="'+esc(id)+'" style="margin-right:auto">Delete category</button>':'')+
+      '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">'+(id? 'Save category':'Create category')+'</button></div>'+
+  '</form>';
+}
+function biTierRows(){
+  return (state.budTiers||[]).map(function(t, i){
+    return '<tr data-i="'+i+'">'+
+      '<td><input class="inp" data-f="name" value="'+esc(t.name||'')+'" placeholder="Gold" style="width:100%;padding:0 8px;height:30px"></td>'+
+      '<td><input class="inp" data-f="price" type="number" min="0" step="10" style="width:100%;padding:0 6px;height:30px" value="'+(Number(t.price)||'')+'" placeholder="price"></td>'+
+      '<td><select class="inp" data-f="basis" style="width:100%;padding:0 4px;height:30px">'+
+        BUD_BASIS.map(function(b){ return '<option value="'+b[0]+'"'+((t.basis||'annual')===b[0]? ' selected':'')+'>'+b[1]+'</option>'; }).join('')+'</select></td>'+
+      '<td style="text-align:center"><input type="radio" name="butick" data-f="tick" value="1"'+(t.ticked? ' checked':'')+' title="This is the level we are on" style="width:15px;height:15px;accent-color:#0B5754"></td>'+
+      '<td style="text-align:center;padding:0 2px"><button type="button" data-act="biTierDel" data-i="'+i+'" title="Remove this level" style="border:0;background:none;color:var(--ink3);font-size:17px;line-height:1;cursor:pointer;padding:0 4px">&times;</button></td>'+
+    '</tr>';
+  }).join('') || '<tr><td colspan="5" style="color:var(--ink3);font-size:12px">no levels yet</td></tr>';
+}
+function readBudgetForm(){
+  const tb = document.getElementById('bi_tiers');
+  /* only read the table back when the form is really on screen */
+  if(tb && tb.innerHTML && tb.querySelectorAll){
+    const rows = tb.querySelectorAll('tr[data-i]');
+    const out = [];
+    for(let i=0;i<(rows? rows.length : 0);i++){
+      const r = rows[i];
+      const g = function(f){ const el = r.querySelector('[data-f="'+f+'"]'); return el? String(el.value == null? '' : el.value) : ''; };
+      const chk = r.querySelector('[data-f="tick"]');
+      const name = g('name');
+      const price = Math.max(0, Number(g('price')) || 0);
+      if(!name && !price) continue;
+      out.push({id:((state.budTiers||[])[Number(r.dataset.i)]||{}).id || uid('bt'),
+        name:name, price:price, basis:(['once','monthly','annual'].indexOf(g('basis')) > -1? g('basis') : 'annual'),
+        ticked: !!(chk && chk.checked)});
+    }
+    state.budTiers = out;
+  }
+  return state;
+}
+function biTierRefresh(){
+  const b = document.getElementById('bi_tiers');
+  if(b) b.innerHTML = biTierRows();
+}
+function formBudgetItem(it){
+  it = it || {};
+  const id = it.id || '';
+  if(state.budTiersFor !== (id || ('new:'+(it.cat||state.budCat||'')))){
+    state.budTiersFor = id || ('new:'+(it.cat||state.budCat||''));
+    state.budTiers = budTiers(it).map(function(t){
+      return {id:t.id||uid('bt'), name:String(t.name||''), price:Math.max(0, Number(t.price)||0),
+        basis:['once','monthly','annual'].indexOf(t.basis) > -1? t.basis : 'annual', ticked:!!t.ticked};
+    });
+  }
+  const cats = budCats().map(function(c){
+    return '<option value="'+esc(c.id)+'"'+((it.cat||state.budCat)===c.id? ' selected':'')+'>'+esc(c.name)+'</option>';
+  }).join('');
+  const bases = BUD_BASIS.map(function(b){
+    return '<option value="'+b[0]+'"'+((it.basis||'once')===b[0]? ' selected':'')+'>'+b[1]+'</option>';
+  }).join('');
+  const stats = BUD_STATUS.map(function(x){
+    return '<option value="'+x+'"'+((it.status||'Planned')===x? ' selected':'')+'>'+x+'</option>';
+  }).join('');
+  const prts = '<option value="">— none —</option>'+partners().map(function(pt){
+    return '<option value="'+esc(pt.id)+'"'+((it.cid||'')===pt.id? ' selected':'')+'>'+esc(pt.name)+'</option>';
+  }).join('');
+  return '<form data-form="buditem"'+(id? ' data-id="'+esc(id)+'"':'')+'>'+
+    '<div class="field"><label for="bi_ti">What is it</label><input class="inp" id="bi_ti" name="title" required value="'+esc(it.title||'')+'" placeholder="e.g. CEC membership"></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="bi_ct">Category</label><select class="inp" id="bi_ct" name="cat">'+cats+'</select></div>'+
+      '<div class="field"><label for="bi_vn">Paid to <span class="opt">optional</span></label><input class="inp" id="bi_vn" name="vendor" value="'+esc(it.vendor||'')+'" placeholder="e.g. Clean Energy Council"></div>'+
+    '</div>'+
+    '<div class="frow three">'+
+      '<div class="field"><label for="bi_am">Amount</label><input class="inp" id="bi_am" name="amount" type="number" min="0" step="10" value="'+esc(it.amount? String(it.amount):'')+'" placeholder="e.g. 1450"></div>'+
+      '<div class="field"><label for="bi_gs">That figure is</label><select class="inp" id="bi_gs" name="gst">'+
+        '<option value="exc"'+(gstBasisOf(it)==='exc'? ' selected':'')+'>Excl GST</option>'+
+        '<option value="inc"'+(gstBasisOf(it)==='inc'? ' selected':'')+'>Incl GST</option></select></div>'+
+      '<div class="field"><label for="bi_ba">How often</label><select class="inp" id="bi_ba" name="basis">'+bases+'</select></div>'+
+    '</div>'+
+    '<div class="field"><label>Price levels <span class="opt">memberships and partner programmes — put the tiers here and tick the one we are on</span></label>'+
+      '<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:104px"><col style="width:112px"><col style="width:92px"><col style="width:34px"></colgroup><thead><tr><th>Level</th><th>Price</th><th>How often</th><th style="text-align:center">We are on it</th><th></th></tr></thead><tbody id="bi_tiers">'+biTierRows()+'</tbody></table></div>'+
+      '<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap"><button type="button" class="btn btn-sm" data-act="biTierAdd">Add a level</button></div>'+
+      '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:6px">With levels in the table the ticked one is the cost. With no levels the amount above stands.</div></div>'+
+    '<div class="frow three">'+
+      '<div class="field"><label for="bi_sp">Spent so far</label><input class="inp" id="bi_sp" name="spent" type="number" min="0" step="10" value="'+(Number(it.spent)||'')+'" placeholder="0"></div>'+
+      '<div class="field"><label for="bi_dt">When <span class="opt">first payment or the event date</span></label><input class="inp" id="bi_dt" name="date" type="date" value="'+esc(it.date||'')+'"></div>'+
+      '<div class="field"><label for="bi_st">Status</label><select class="inp" id="bi_st" name="status">'+stats+'</select></div>'+
+    '</div>'+
+    '<div class="field"><label for="bi_pt">Against a partner <span class="opt">optional — the spend shows on their page</span></label><select class="inp" id="bi_pt" name="cid">'+prts+'</select></div>'+
+    '<div class="field"><label for="bi_no">Notes</label><textarea class="inp" id="bi_no" name="note" placeholder="What the money buys, renewal date, what is included.">'+esc(it.note||'')+'</textarea></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      (id? '<button type="button" class="btn btn-d" data-act="budItemDel" data-id="'+esc(id)+'" style="margin-right:auto">Delete</button>':'')+
+      '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">'+(id? 'Save item':'Add item')+'</button></div>'+
+  '</form>';
+}
+
+/* ---------- PARTNER PROGRAM ---------- */
+function partnerLevels(){ if(!Array.isArray(DB.partnerLevels)) DB.partnerLevels = []; return DB.partnerLevels; }
+function partnerLevelOf(id){ const a = partnerLevels(); for(let i=0;i<a.length;i++){ if(a[i].id === id) return a[i]; } return null; }
+function partnerLevelName(id){ const l = partnerLevelOf(id); return l? l.name : ''; }
+function partners(){ if(!Array.isArray(DB.partners)) DB.partners = []; return DB.partners; }
+function partnerById(id){ const a = partners(); for(let i=0;i<a.length;i++){ if(a[i].id === id) return a[i]; } return null; }
+function partnerItems(pt){ return budItems().filter(function(it){ return it.cid === pt.id; }); }
+function partnerPlanned(pt){ return partnerItems(pt).reduce(function(m, it){ return m + budItemCost(it); }, 0); }
+function partnerSpent(pt){ return partnerItems(pt).reduce(function(m, it){ return m + budItemSpent(it); }, 0); }
+function partnerBenefits(lv){ return (lv && Array.isArray(lv.benefits))? lv.benefits : []; }
+function formPartnerLevel(lv){
+  lv = lv || {};
+  const id = lv.id || '';
+  const bases = BUD_BASIS.map(function(b){
+    return '<option value="'+b[0]+'"'+((lv.basis||'annual')===b[0]? ' selected':'')+'>'+b[1]+'</option>';
+  }).join('');
+  return '<form data-form="ptlevel"'+(id? ' data-id="'+esc(id)+'"':'')+'>'+
+    '<div class="field"><label for="pl_lv">Level name</label><input class="inp" id="pl_lv" name="name" required value="'+esc(lv.name||'')+'" placeholder="e.g. Gold partner"></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="pl_fee">What it costs them</label><input class="inp" id="pl_fee" name="fee" type="number" min="0" step="100" value="'+(Number(lv.fee)||'')+'" placeholder="e.g. 5000"></div>'+
+      '<div class="field"><label for="pl_bas">Billed</label><select class="inp" id="pl_bas" name="basis">'+bases+'</select></div>'+
+    '</div>'+
+    '<div class="field"><label for="pl_ben">Benefits <span class="opt">one per line — this is what a partner at this level gets</span></label>'+
+      '<textarea class="inp" id="pl_ben" name="benefits" style="min-height:110px" placeholder="Logo on the roadshow back wall\nTwo seats at every city dinner\nQuarterly co-branded email">'+esc(partnerBenefits(lv).map(function(b){ return b.text; }).join('\n'))+'</textarea></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      (id? '<button type="button" class="btn btn-d" data-act="ptLevelDel" data-id="'+esc(id)+'" style="margin-right:auto">Delete level</button>':'')+
+      '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">'+(id? 'Save level':'Create level')+'</button></div>'+
+  '</form>';
+}
+function formPartner(pt){
+  pt = pt || {};
+  const id = pt.id || '';
+  const cos = companyDB().slice().sort(function(a,b){ return String(a.name||'').localeCompare(String(b.name||'')); });
+  const coOpts = ['<option value="">—</option>'].concat(cos.map(function(x){
+    return '<option value="'+esc(x.id)+'"'+((pt.coId||'')===x.id? ' selected':'')+'>'+esc(x.name)+'</option>';
+  })).join('');
+  const lvOpts = ['<option value="">— no level yet —</option>'].concat(partnerLevels().map(function(l){
+    return '<option value="'+esc(l.id)+'"'+((pt.level||'')===l.id? ' selected':'')+'>'+esc(l.name)+'</option>';
+  })).join('');
+  return '<form data-form="partner"'+(id? ' data-id="'+esc(id)+'"':'')+'>'+
+    '<div class="field"><label for="pt_co">Company on file</label><select class="inp" id="pt_co" name="coId">'+coOpts+'</select></div>'+
+    '<div class="field"><label for="pt_nm">…or a new company <span class="opt">typing a name here creates the profile</span></label>'+
+      '<input class="inp" id="pt_nm" name="name" value="'+esc(pt.name||'')+'" placeholder="e.g. Fronius Australia"></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="pt_lv">Level</label><select class="inp" id="pt_lv" name="level">'+lvOpts+'</select></div>'+
+      '<div class="field"><label for="pt_ap">Approved budget</label><input class="inp" id="pt_ap" name="approved" type="number" min="0" step="100" value="'+(Number(pt.approved)||'')+'" placeholder="what we may spend on them"></div>'+
+    '</div>'+
+    '<div class="field"><label for="pt_no">Notes</label><textarea class="inp" id="pt_no" name="note" placeholder="What we agreed, who signed, renewal.">'+esc(pt.note||'')+'</textarea></div>'+
+    '<div class="field"><label>Expenses against this partner <span class="opt">the items tagged to them in the budget</span></label>'+
+      (id? (function(){
+        const list = partnerItems(pt);
+        if(!list.length) return '<span class="hint">Nothing tagged yet — add an expense from the partner list.</span>';
+        return '<div class="ev-links">'+list.map(function(it){
+          return '<span class="ev-link">'+esc(it.title||'Untitled')+' \u00b7 '+money(budItemCost(it))+'</span>';
+        }).join('')+'</div>';
+      })() : '<span class="hint">Save the partner first, then tag expenses to them.</span>')+'</div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+
+      (id? '<button type="button" class="btn btn-d" data-act="ptDel" data-id="'+esc(id)+'" style="margin-right:auto">Delete partner</button>':'')+
+      '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
+      '<button type="submit" class="btn btn-p">'+(id? 'Save partner':'Add partner')+'</button></div>'+
+  '</form>';
+}
+function viewPartners(){
+  const lvls = partnerLevels(), list = partners();
+  const approved = list.reduce(function(m,pt){ return m + (Number(pt.approved)||0); }, 0);
+  const planned = list.reduce(function(m,pt){ return m + partnerPlanned(pt); }, 0);
+  const spent = list.reduce(function(m,pt){ return m + partnerSpent(pt); }, 0);
+  const lvlRows = lvls.map(function(l){
+    const n = list.filter(function(pt){ return pt.level === l.id; }).length;
+    return '<tr data-act="ptLevelOpen" data-id="'+esc(l.id)+'" style="cursor:pointer">'+
+      '<td><b>'+esc(l.name)+'</b></td>'+
+      '<td style="white-space:nowrap">'+(Number(l.fee)? money(Number(l.fee))+' <span style="color:var(--ink3);font-size:11px">'+esc(budBasisName(l.basis))+'</span>' : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+      '<td style="white-space:normal;color:var(--ink3);font-size:12px">'+(partnerBenefits(l).length? partnerBenefits(l).map(function(b){ return esc(b.text); }).join(' \u00b7 ') : 'no benefits yet')+'</td>'+
+      '<td style="text-align:right">'+(n? n : '<span style="color:var(--ink3)">—</span>')+'</td></tr>';
+  }).join('');
+  const ptRows = list.map(function(pt){
+    const pl = partnerPlanned(pt), sp = partnerSpent(pt);
+    return '<tr data-act="ptOpen" data-id="'+esc(pt.id)+'" style="cursor:pointer">'+
+      '<td><b>'+esc(pt.name)+'</b>'+(pt.note? '<div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+esc(pt.note)+'</div>':'')+'</td>'+
+      '<td style="white-space:nowrap">'+(pt.level? esc(partnerLevelName(pt.level)) : '<span style="color:var(--ink3)">no level</span>')+'</td>'+
+      '<td style="text-align:right">'+(Number(pt.approved)? money(Number(pt.approved)) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+      '<td style="text-align:right">'+(pl? money(pl) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+      '<td style="text-align:right">'+(sp? money(sp) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+      '<td style="white-space:nowrap"><button class="btn btn-sm" data-act="ptExpense" data-id="'+esc(pt.id)+'">Add expense</button></td></tr>';
+  }).join('');
+  return '<div class="pg-head"><div><h1>Partner program</h1><p class="sub">'+lvls.length+' level'+(lvls.length===1?'':'s')+' \u00b7 '+
+      list.length+' partner'+(list.length===1?'':'s')+' \u00b7 '+money(approved)+' approved \u00b7 '+money(planned)+' planned</p></div>'+
+    '<div class="pg-actions"><button class="btn" data-act="ptLevelAdd">New level</button>'+
+    '<button class="btn btn-p" data-act="ptAdd">Add partner</button></div></div>'+
+
+  '<div class="kpis">'+
+    kpi('Approved for partners', money(approved), list.length? 'across '+list.length+' partner'+(list.length===1?'':'s') : 'nothing approved yet')+
+    kpi('Planned against them', money(planned), approved? Math.round((planned/approved)*100)+'% of the approved budget' : 'no approved budget')+
+    kpi('Actually spent', money(spent), 'what has gone out the door')+
+    kpi('Levels designed', String(lvls.length), lvls.length? 'benefits per level are below' : 'start with the levels')+
+  '</div>'+
+
+  '<div class="card"><div class="card-h"><h2>Levels and benefits</h2><span class="hint">what a partner gets at each level</span></div>'+
+    (lvlRows? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:22%">Level</th><th style="width:16%">Cost to them</th><th>Benefits</th><th style="width:10%;text-align:right">Partners</th></tr></thead><tbody>'+lvlRows+'</tbody></table></div>'
+      : '<div class="card-b">'+emptyBox('No levels yet','Design the ladder first — Gold, Silver, whatever you sell — with what each level is entitled to. Partners go on a level after that.')+'</div>')+
+  '</div>'+
+
+  '<div class="card"><div class="card-h"><h2>Partners</h2><span class="hint">approved budget, what is planned and what is spent</span></div>'+
+    (ptRows? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Company</th><th>Level</th><th style="text-align:right">Approved</th><th style="text-align:right">Planned</th><th style="text-align:right">Spent</th><th></th></tr></thead><tbody>'+ptRows+'</tbody></table></div>'
+      : '<div class="card-b">'+emptyBox('No partners yet','Add a partner and pick their level. A new company name creates the profile on the spot, and expenses you tag to them land here and in the budget.')+'</div>')+
+  '</div>';
+}
+
 function formPlanBudget(){
-  const t = mktTotals();
+  const t = budTotals();
   const basis = gstBasisOf({gst:DB.settings.mktBudgetGst});
   return '<form data-form="planbudget">'+
     '<div class="field"><label for="pb_v">Annual marketing budget</label>'+
@@ -4331,7 +4758,7 @@ function formPlanBudget(){
     '<div class="field"><label for="pb_g">That figure is</label><select class="inp" id="pb_g" name="budgetGst">'+
       '<option value="exc"'+(basis==='exc'? ' selected':'')+'>Excl GST</option>'+
       '<option value="inc"'+(basis==='inc'? ' selected':'')+'>Incl GST</option></select>'+
-      '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:5px">'+esc(planYearLabel())+' runs July to June. '+money(t.planned)+' excl GST is planned, '+money(t.actual)+' is spent, '+money(t.gst)+' of GST sits in the plan.</div></div>'+
+      '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:5px">'+esc(planYearLabel())+' runs July to June. '+money(t.planned)+' excl GST is planned across '+budCats().length+' categories, '+money(t.actual)+' is spent, '+money(t.gst)+' of GST sits in it.</div></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px"><button type="button" class="btn" data-act="closeModal">Cancel</button>'+
       '<button type="submit" class="btn btn-p">Save budget</button></div>'+
   '</form>';
@@ -6125,6 +6552,83 @@ function onClick(e){
     toast(dated? 'Towns in date order \u00b7 '+dated+' dated, the rest underneath' : 'No town has a date yet \u2014 fill one in and sort again');
     return;
   }
+  if(act==='budFilter'){ state.budCat = String(el.dataset.id||''); render(); return; }
+  if(act==='budCatAdd'){ modal('New category', formBudgetCat({}), {}); return; }
+  if(act==='budCatOpen'){ const c0 = budCatOf(id); if(c0) modal('Category', formBudgetCat(c0), {}); return; }
+  if(act==='budCatDel'){
+    const c0 = budCatOf(id);
+    if(!c0) return;
+    if(c0.builtin){ toast('The built-in categories stay put — rename it instead'); return; }
+    if(budItemsOf(c0.id).length){ toast('Move or delete the '+budItemsOf(c0.id).length+' item'+(budItemsOf(c0.id).length===1?'':'s')+' in it first'); return; }
+    if(c0.kind === 'roadshow'){ toast('This category carries your roadshow plans — it has to stay'); return; }
+    if(!confirm('Delete the category "'+c0.name+'"?')) return;
+    DB.budgetCats = budCats().filter(function(x){ return x.id !== c0.id; });
+    if(state.budCat === c0.id) state.budCat = '';
+    save(); closeModal(true); render();
+    toast('Category deleted');
+    return;
+  }
+  if(act==='budItemAdd'){
+    const c0 = budCatOf(String(el.dataset.id||'')) || budCatOf(state.budCat) || budCats()[0];
+    state.budTiersFor = null;
+    modal('New item', formBudgetItem({cat:c0? c0.id : ''}), {wide:true});
+    return;
+  }
+  if(act==='budItemOpen'){ const it0 = budItemOf(id); if(it0){ modal('Budget item', formBudgetItem(it0), {wide:true}); } return; }
+  if(act==='budItemDel'){
+    const it0 = budItemOf(id);
+    if(!it0) return;
+    if(!confirm('Remove "'+(it0.title||'this item')+'" from the budget?')) return;
+    DB.budgetItems = budItems().filter(function(x){ return x.id !== it0.id; });
+    save(); closeModal(true); render();
+    toast('Item removed');
+    return;
+  }
+  if(act==='biTierAdd'){
+    readBudgetForm();
+    state.budTiers.push({id:uid('bt'), name:'', price:0, basis:'annual', ticked:false});
+    biTierRefresh();
+    return;
+  }
+  if(act==='biTierDel'){
+    readBudgetForm();
+    const i = Number(el.dataset.i);
+    if(!isNaN(i)) state.budTiers.splice(i, 1);
+    biTierRefresh();
+    return;
+  }
+  if(act==='ptLevelAdd'){ modal('New level', formPartnerLevel({}), {}); return; }
+  if(act==='ptLevelOpen'){ const l0 = partnerLevelOf(id); if(l0){ modal('Partner level', formPartnerLevel(l0), {}); } return; }
+  if(act==='ptLevelDel'){
+    const l0 = partnerLevelOf(id);
+    if(!l0) return;
+    if(!confirm('Delete the level "'+l0.name+'"? Partners on it keep their record but lose the level.')) return;
+    DB.partnerLevels = partnerLevels().filter(function(x){ return x.id !== l0.id; });
+    partners().forEach(function(pt){ if(pt.level === l0.id) pt.level = ''; });
+    save(); closeModal(true); render();
+    toast('Level deleted');
+    return;
+  }
+  if(act==='ptAdd'){ modal('Add partner', formPartner({}), {wide:true}); return; }
+  if(act==='ptOpen'){ const p0 = partnerById(id); if(p0){ modal('Partner', formPartner(p0), {wide:true}); } return; }
+  if(act==='ptDel'){
+    const p0 = partnerById(id);
+    if(!p0) return;
+    if(!confirm('Remove "'+p0.name+'" from the partner program? Their company profile stays.')) return;
+    DB.partners = partners().filter(function(x){ return x.id !== p0.id; });
+    budItems().forEach(function(it){ if(it.cid === p0.id) it.cid = ''; });
+    save(); closeModal(true); render();
+    toast('Partner removed');
+    return;
+  }
+  if(act==='ptExpense'){
+    const p0 = partnerById(id);
+    if(!p0) return;
+    const c0 = budCats().filter(function(c){ return c.kind === 'partner'; })[0] || budCatOf(state.budCat) || budCats()[0];
+    state.budTiersFor = null;
+    modal('New expense', formBudgetItem({cat:c0? c0.id : '', cid:p0.id, title:p0.name+' — '}), {wide:true});
+    return;
+  }
   if(act==='plAddExtra'){
     readPlanForm();
     state.plExtras.push({id:uid('ex'), title:'', date:'', cost:0, evId:''});
@@ -7356,6 +7860,84 @@ function onSubmit(e){
     save(); clearDraft(); closeModal(); render();
     const c = planCost(p);
     toast((editing? 'Plan saved' : 'Plan created')+' · '+c.n+' town'+(c.n===1?'':'s')+' · '+money(c.cost));
+    return;
+  }
+  if(kind==='budcat'){
+    const nm = String(v.name||'').replace(/\s+/g,' ').trim();
+    if(!nm){ toast('Give the category a name'); return; }
+    const kind2 = BUD_KINDS.filter(function(k){ return k[0] === v.kind; })[0]? v.kind : 'other';
+    let c0 = editing? budCatOf(editing) : null;
+    if(!c0){ c0 = {id:uid('bc'), name:nm, kind:kind2, note:String(v.note||'').trim(), created:todayISO()}; budCats().push(c0); }
+    c0.name = nm; c0.kind = kind2; c0.note = String(v.note||'').trim();
+    state.budCat = c0.id;
+    save(); clearDraft(); closeModal(); render();
+    toast(editing? 'Category saved' : 'Category created');
+    return;
+  }
+  if(kind==='buditem'){
+    const nm = String(v.title||'').replace(/\s+/g,' ').trim();
+    if(!nm){ toast('Say what the expense is'); return; }
+    readBudgetForm();
+    const cat = budCatOf(v.cat) || budCats()[0];
+    let it = editing? budItemOf(editing) : null;
+    if(!it){ it = {id:uid('bi'), created:todayISO()}; budItems().push(it); }
+    it.cat = cat? cat.id : '';
+    it.title = nm;
+    it.vendor = String(v.vendor||'').replace(/\s+/g,' ').trim();
+    it.amount = Math.max(0, Number(v.amount) || 0);
+    it.gst = String(v.gst||'') === 'inc'? 'inc' : 'exc';
+    it.basis = ['once','monthly','annual'].indexOf(v.basis) > -1? v.basis : 'once';
+    it.spent = Math.max(0, Number(v.spent) || 0);
+    it.date = /^\d{4}-\d{2}-\d{2}$/.test(String(v.date||''))? String(v.date) : '';
+    it.status = BUD_STATUS.indexOf(v.status) > -1? v.status : 'Planned';
+    it.cid = v.cid && partnerById(v.cid)? v.cid : '';
+    it.note = String(v.note||'').trim();
+    it.tiers = (state.budTiers||[]).map(function(t){
+      return {id:t.id||uid('bt'), name:String(t.name||'').trim() || 'Level',
+        price:Math.max(0, Number(t.price)||0),
+        basis:['once','monthly','annual'].indexOf(t.basis) > -1? t.basis : 'annual',
+        ticked:!!t.ticked};
+    }).filter(function(t){ return t.name || t.price; });
+    state.budTiersFor = null;
+    save(); clearDraft(); closeModal(); render();
+    toast((editing? 'Item saved':'Item added')+' \u00b7 '+money(budItemCost(it))+' a year');
+    return;
+  }
+  if(kind==='ptlevel'){
+    const nm = String(v.name||'').replace(/\s+/g,' ').trim();
+    if(!nm){ toast('Give the level a name'); return; }
+    let l0 = editing? partnerLevelOf(editing) : null;
+    if(!l0){ l0 = {id:uid('plv'), created:todayISO()}; partnerLevels().push(l0); }
+    l0.name = nm;
+    l0.fee = Math.max(0, Number(v.fee) || 0);
+    l0.basis = ['once','monthly','annual'].indexOf(v.basis) > -1? v.basis : 'annual';
+    l0.benefits = String(v.benefits||'').split('\n').map(function(x){ return x.replace(/\s+/g,' ').trim(); })
+      .filter(function(x){ return !!x; }).map(function(x){ return {id:uid('pb'), text:x}; });
+    save(); clearDraft(); closeModal(); render();
+    toast(editing? 'Level saved' : 'Level created');
+    return;
+  }
+  if(kind==='partner'){
+    const typed = String(v.name||'').replace(/\s+/g,' ').trim();
+    let co = v.coId? companyDB().filter(function(x){ return x.id === v.coId; })[0] : null;
+    if(!co && typed){
+      co = companyDB().filter(function(x){ return dbNorm(x.name) === dbNorm(typed); })[0] || null;
+      if(!co){
+        co = {id:uid('db'), source:'Partner', added:todayISO(), name:typed, seg:'Partner', stars:0};
+        companyDB().push(co);
+      }
+    }
+    if(!co){ toast('Pick a company or type a new name'); return; }
+    if(!co.seg || co.seg === '') co.seg = 'Partner';
+    let pt = editing? partnerById(editing) : null;
+    if(!pt){ pt = {id:uid('pt'), created:todayISO()}; partners().push(pt); }
+    pt.coId = co.id;
+    pt.name = co.name;
+    pt.level = v.level && partnerLevelOf(v.level)? v.level : '';
+    pt.approved = Math.max(0, Number(v.approved) || 0);
+    pt.note = String(v.note||'').trim();
+    save(); clearDraft(); closeModal(); render();
+    toast(editing? 'Partner saved' : co.name+' is a partner now');
     return;
   }
   if(kind==='planbudget'){
