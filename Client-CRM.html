@@ -5346,6 +5346,13 @@ function onClick(e){
     state.tkLane = el.dataset.v || 'mine';
     render(); return;
   }
+  if(act==='kbRoute'){
+    DB.settings.kbLaneRoute = !kbLaneRoutingOn();
+    if(kbLaneRoutingOn()){ kbCards().forEach(function(c0){ kbRouteByOwner(c0); }); }
+    save(); render();
+    toast(kbLaneRoutingOn()? 'Projects now follow the next step owner' : 'Columns are yours to set by hand');
+    return;
+  }
   if(act==='tkCtlReset'){
     state.tkUrg = 'all'; state.tkSort = 'due';
     render(); return;
@@ -5644,6 +5651,7 @@ function onClick(e){
     const st = kbNextStep(c);
     if(!c || !st) return;
     st.done = true; st.doneAt = todayISO();
+    kbRouteByOwner(c);
     save(); render();
     const nx = kbNextStep(c);
     if(nx) toast('Step done — now: '+nx.title+(nx.owner? ' · '+nx.owner : '')+' → '+tkLaneLabel(nx.owner));
@@ -6643,14 +6651,21 @@ function onSubmit(e){
     c.steps = state.kbSteps.filter(function(x){ return String(x.title||'').trim(); }).map(function(x){
       return {id:x.id||uid('ks'), title:String(x.title).replace(/\s+/g,' ').trim(), owner:String(x.owner||'').trim(), due:x.due||'', urg:(TK_PRIOS.indexOf(String(x.urg||'')) > -1? String(x.urg) : ''), done:!!x.done, doneAt:x.doneAt||''};
     });
-    const wantCol = cols.some(x=> x.id === v.col) ? v.col : (cols[0] ? cols[0].id : '');
-    if(c.col !== wantCol){ c.pos = kbNextPos(wantCol, c.id); c.col = wantCol; }
-    else if(!Number(c.pos)) c.pos = kbNextPos(wantCol, c.id);
+    /* with the rule on there is no picker: the card lands wherever the next step belongs */
+    const wantCol = cols.some(x=> x.id === v.col) ? v.col : '';
+    if(wantCol){
+      if(c.col !== wantCol){ c.pos = kbNextPos(wantCol, c.id); c.col = wantCol; }
+    } else if(!c.col || !kbColById(c.col)){
+      if(cols[0]) c.col = cols[0].id;
+    }
+    kbRouteByOwner(c);                 /* the next open step has the last word on the column */
+    if(!Number(c.pos)) c.pos = kbNextPos(c.col, c.id);
     state.kbStepsFor = null;
     save(); clearDraft(); closeModal(); render();
     const nxk = kbNextStep(c);
+    const hereCol = kbColById(c.col);
     toast((editing? 'Project updated' : 'Project added')+
-      (nxk? ' \u00b7 '+(String(nxk.owner||'').trim() || 'unowned')+' \u2192 '+tkLaneLabel(nxk.owner) : ' \u00b7 no steps yet'));
+      (nxk? ' \u00b7 '+(String(nxk.owner||'').trim() || 'unowned')+' \u2192 '+(hereCol? hereCol.title : tkLaneLabel(nxk.owner)) : ' \u00b7 no steps yet'));
     if(kbAllStepsDone(c)) kbMaybeFinish(c.id);
     return;
   }
@@ -9233,6 +9248,45 @@ function kbNextStep(c){
   for(let i=0;i<a.length;i++){ if(!a[i].done) return a[i]; }
   return null;
 }
+/* ---------- the board follows whoever holds the next open step ---------- */
+const KB_LANE_COLS = [['mine','I need to do'], ['team','Internal team'], ['ext','External']];
+function kbLaneRoutingOn(){ return DB.settings.kbLaneRoute !== false; }
+function kbLaneColTitle(lane){
+  for(let i=0;i<KB_LANE_COLS.length;i++){ if(KB_LANE_COLS[i][0] === lane) return KB_LANE_COLS[i][1]; }
+  return 'External';
+}
+function kbColByTitle(title){
+  const t = String(title||'').trim().toLowerCase();
+  const cols = kbCols();
+  for(let i=0;i<cols.length;i++){ if(String(cols[i].title||'').trim().toLowerCase() === t) return cols[i]; }
+  return null;
+}
+/* the three queues live on the left, in order, ahead of whatever columns were there first */
+function kbLaneCol(lane){
+  const title = kbLaneColTitle(lane);
+  const found = kbColByTitle(title);
+  if(found) return found;
+  const col = {id:uid('kc'), title:title};
+  const cols = kbCols();
+  let at = 0;
+  cols.forEach(function(c, i){
+    for(let j=0;j<KB_LANE_COLS.length;j++){ if(String(c.title||'').trim().toLowerCase() === KB_LANE_COLS[j][1].toLowerCase()) at = Math.max(at, i+1); }
+  });
+  cols.splice(at, 0, col);
+  return col;
+}
+function kbRouteByOwner(c){
+  if(!c || !kbLaneRoutingOn()) return null;
+  const nx = kbNextStep(c);
+  if(!nx) return null;                                  /* nothing open: leave it alone */
+  const done = kbDoneCol();
+  if(done && c.col === done.id) return null;            /* finished projects do not come back */
+  const want = kbLaneCol(tkLaneOf(nx.owner));
+  if(c.col === want.id) return null;                    /* already there */
+  c.col = want.id;
+  c.pos = kbNextPos(want.id, c.id);
+  return want.title;
+}
 function kbDoneCol(){
   const cols = kbCols();
   for(let i=0;i<cols.length;i++){ if(String(cols[i].title||'').trim().toLowerCase() === 'done') return cols[i]; }
@@ -9394,7 +9448,8 @@ function viewKanban(){
     '</div>';
   return '<div class="pg-head"><div><h1>Kanban</h1><p class="sub">'+sub+'</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button><button class="btn" data-act="kbDrafts" title="Plans you use again">Drafts'+(kbTemplates().length? ' <span style="color:var(--ink3)">'+kbTemplates().length+'</span>':'')+'</button><button class="btn" data-act="newKbCol">Add column</button>'+
-      '<button class="btn" data-act="kbDensity" title="'+(state.kbCompact? 'Back to the full cards':'One line per project — click one to open it')+'">'+(state.kbCompact? 'Detailed view':'Compact view')+'</button></div></div>'+
+      '<button class="btn" data-act="kbDensity" title="'+(state.kbCompact? 'Back to the full cards':'One line per project — click one to open it')+'">'+(state.kbCompact? 'Detailed view':'Compact view')+'</button>'+
+    '<button class="btn" data-act="kbRoute" title="'+(kbLaneRoutingOn()? 'Projects jump to I need to do, Internal team or External by who holds the next step':'Columns are yours to set by hand')+'"'+(kbLaneRoutingOn()? ' style="border-color:var(--teal);color:var(--teal)"':'')+'>Auto by owner: '+(kbLaneRoutingOn()? 'on':'off')+'</button></div></div>'+
     sortBar+
   '<div class="kb'+(state.kbCompact? ' compact':'')+'">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
 }
@@ -9540,6 +9595,7 @@ function tkSetDone(key, done){
     if(!st) return false;
     st.done = !!done;
     st.doneAt = done? todayISO() : '';
+    kbRouteByOwner(c);
   } else {
     const t = tkTasks().filter(function(y){ return y.id === x.id; })[0];
     if(!t) return false;
@@ -9991,6 +10047,7 @@ function kbDraftMake(id, startISO){
   if(!card.col){ toast('Add a column to the board first'); return null; }
   card.pos = kbNextPos(card.col, card.id);
   kbCards().push(card);
+  kbRouteByOwner(card);              /* a draft lands in the same place a manual project would */
   save(); render();
   return card;
 }
@@ -10232,7 +10289,11 @@ function formKbCard(c, colId){
     '<input type="hidden" name="eventId" value="'+esc(c.eventId||'')+'">'+
     '<div class="field"><label for="kb_ti">Project</label><input class="inp" id="kb_ti" name="title" required value="'+esc(c.title||'')+'" placeholder="e.g. H3 certification pack"></div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="kb_cl">Column</label><select class="inp" id="kb_cl" name="col">'+colOpts+'</select></div>'+
+      (kbLaneRoutingOn()
+        ? '<div class="field"><label>Column</label><div class="dnote" style="border:0;padding:4px 0 0">Automatic \u2014 the next open step decides: you \u2192 <b>I need to do</b>, your team \u2192 <b>Internal team</b>, anyone else \u2192 <b>External</b>.'+
+            (kbNextStep({steps:state.kbSteps})? ' Right now it goes to <b>'+esc(kbLaneColTitle(tkLaneOf(kbNextStep({steps:state.kbSteps}).owner)))+'</b>.' : '')+
+            '</div><input type="hidden" name="col" value=""></div>'
+        : '<div class="field"><label for="kb_cl">Column</label><select class="inp" id="kb_cl" name="col">'+colOpts+'</select></div>')+
       '<div class="field"><label for="kb_pr">Priority</label><select class="inp" id="kb_pr" name="priority">'+KB_PRIORITIES.map(p=> '<option value="'+p+'"'+((c.priority||'Normal')===p? ' selected':'')+'>'+p+'</option>').join('')+'</select></div>'+
     '</div>'+
     '<div class="field"><label>Colour <span class="opt">optional</span></label>'+
