@@ -848,6 +848,11 @@ function hydrate(p){
           choice:(ch === 'part' || ch === 'visit' || ch === 'skip')? ch : (l.on === false? 'skip' : 'part'),
           visit:Math.max(0, Number(l.visit)||0), on:(ch !== 'skip'),
           act:Math.max(0, Number(l.act)||0), evId:String(l.evId||'')};
+      }),
+      extras:(Array.isArray(x.extras)? x.extras : []).filter(function(e2){ return e2 && typeof e2 === 'object'; }).map(function(e2){
+        return {id:e2.id||uid('ex'), title:String(e2.title||''),
+          date:(/^\d{4}-\d{2}-\d{2}$/.test(String(e2.date||''))? String(e2.date) : ''),
+          cost:Math.max(0, Number(e2.cost)||0), evId:String(e2.evId||'')};
       })};
   });
   const kbBack = kbLoad(p.kanban);
@@ -3930,6 +3935,7 @@ function plans(){ if(!Array.isArray(DB.plans)) DB.plans = []; return DB.plans; }
 function planById(id){ const l = plans(); for(let i=0;i<l.length;i++){ if(l[i].id === id) return l[i]; } return null; }
 function planLocs(p){ return (p && Array.isArray(p.locs))? p.locs : []; }
 function planTiers(p){ return (p && Array.isArray(p.tiers))? p.tiers : []; }
+function planExtras(p){ return (p && Array.isArray(p.extras))? p.extras : []; }
 function planChoice(l){
   const c = String((l && l.choice) || '');
   if(c === 'part' || c === 'visit' || c === 'skip') return c;
@@ -3940,32 +3946,58 @@ function planVisits(p){ return planLocs(p).filter(function(l){ return planChoice
 function planGoing(p){ return planLocs(p).filter(function(l){ return planChoice(l) !== 'skip'; }); }
 /* you can buy the tour as a package (six towns for one price) or town by town.
    the cheapest honest answer wins: whichever mix covers the ticked towns for less. */
+/* the cheapest way to buy exactly n sponsored towns: packages of any size, mixed freely,
+   with the single rate picking up the leftover. a small knapsack, worked out town by town. */
+function planMix(n, tiers, unit){
+  const best = [], pick = [];
+  for(let k=0;k<=n;k++){ best[k] = Infinity; pick[k] = null; }
+  best[0] = 0;
+  for(let k=1;k<=n;k++){
+    if(best[k-1] + unit < best[k]){ best[k] = best[k-1] + unit; pick[k] = {t:-1, s:1}; }
+    tiers.forEach(function(t, ti){
+      const size = Math.floor(Number(t.n) || 0);
+      const price = Math.max(0, Number(t.p) || 0);
+      if(size < 1 || size > k) return;
+      const c = best[k-size] + price;
+      if(c < best[k] - 0.005){ best[k] = c; pick[k] = {t:ti, s:size}; }
+    });
+  }
+  const count = {}; let left = n, singles = 0;
+  while(left > 0){
+    const pc = pick[left];
+    if(!pc) break;
+    if(pc.t < 0) singles++;
+    else count[pc.t] = (count[pc.t] || 0) + 1;
+    left -= pc.s;
+  }
+  const parts = [];
+  Object.keys(count).forEach(function(ti){
+    const size = Math.floor(Number(tiers[Number(ti)].n) || 0);
+    parts.push(count[ti] + ' \u00d7 ' + size + '-town package' + (count[ti] === 1? '' : 's'));
+  });
+  if(singles) parts.push(singles + (singles === 1? ' town at the single rate' : ' at the single rate'));
+  return {cost:best[n], label:parts.join(' + ')};
+}
 function planCost(p){
   const n = planSel(p).length;
   const visits = planVisits(p);
-  const visitCost = visits.reduce(function(m, l){ return m + Math.max(0, Number(l.visit) || 0); }, 0);
-  const unit = Math.max(0, Number(p && p.unit) || 0);
-  if(!n) return {n:0, visits:visits.length, visitCost:visitCost, cost:visitCost, per:0,
-    mix:(visits.length? visits.length+' visit'+(visits.length===1?'':'s')+' only' : 'nothing ticked yet')};
-  let best = n * unit;
-  let label = n + (n === 1? ' town at the single rate' : ' towns at the single rate');
-  planTiers(p).forEach(function(t){
-    const size = Math.floor(Number(t.n) || 0);
-    const price = Math.max(0, Number(t.p) || 0);
-    if(size < 1) return;
-    const packs = Math.floor(n / size);
-    if(!packs) return;
-    const rest = n - packs * size;
-    const cost = packs * price + rest * unit;
-    if(cost < best - 0.005){
-      best = cost;
-      label = packs + ' \u00d7 '+size+'-town package'+(rest? ' + '+rest+' at the single rate' : '');
-    }
+  /* a one-off show is not a sponsored town: it is priced exactly like a visit */
+  const extras = planExtras(p).filter(function(x){
+    return String(x.title||'').trim() || Math.max(0, Number(x.cost) || 0);
   });
-  return {n:n, visits:visits.length, visitCost:visitCost, cost:best + visitCost, per:n? best/n : 0,
-    mix:label + (visits.length? ' + '+visits.length+' visit'+(visits.length===1?'':'s') : '')};
+  const visitCost = visits.reduce(function(m, l){ return m + Math.max(0, Number(l.visit) || 0); }, 0)
+    + extras.reduce(function(m, x){ return m + Math.max(0, Number(x.cost) || 0); }, 0);
+  const visitN = visits.length + extras.length;
+  const unit = Math.max(0, Number(p && p.unit) || 0);
+  const tail = (visits.length? ' + '+visits.length+' visit'+(visits.length===1?'':'s') : '')
+    + (extras.length? ' + '+extras.length+' one-off'+(extras.length===1?'':'s') : '');
+  if(!n) return {n:0, visits:visitN, visitCost:visitCost, extras:extras.length, cost:visitCost, per:0,
+    mix:(visitN? visitN+' visit entr'+(visitN===1?'y':'ies')+' only' : 'nothing ticked yet')};
+  const best = planMix(n, planTiers(p), unit);
+  return {n:n, visits:visitN, visitCost:visitCost, extras:extras.length,
+    cost:best.cost + visitCost, per:n? best.cost/n : 0, mix:best.label + tail};
 }
-/* every figure is brought back to excl GST so the totals are like for like, and the GST is kept apart */
+
 function mktTotals(){
   const linked = {};
   let planned = 0, actual = 0, part = 0, visits = 0;
@@ -4041,6 +4073,26 @@ function planSend(plan, all){
     if(!Array.isArray(e.docs)) e.docs = [];
     l.evId = e.id;
   });
+  /* a one-off show rides along as a visit, with its own entry price */
+  planExtras(plan).forEach(function(x){
+    const title = String(x.title||'').replace(/\s+/g,' ').trim();
+    if(!title && !Number(x.cost)) return;
+    let e = x.evId? evById(x.evId) : null;
+    if(!e){ e = {id:uid('ev'), created:todayISO()}; events().push(e); made++; }
+    else kept++;
+    e.title = title || plan.name;
+    e.type = e.type || 'Other';
+    e.status = e.status || 'Planned';
+    e.start = (/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''))? String(x.date) : (e.start || plan.locs && plan.locs[0] && plan.locs[0].date || todayISO()));
+    e.allday = true;
+    e.series = plan.id;
+    e.seriesName = plan.name;
+    e.part = 'visit';
+    e.gst = basis;
+    e.budget = Math.max(0, Number(x.cost) || 0);
+    if(!Array.isArray(e.docs)) e.docs = [];
+    x.evId = e.id;
+  });
   return {made:made, kept:kept, n:list.length};
 }
 function planYearLabel(){
@@ -4074,7 +4126,8 @@ function viewPlanner(){
     return '<tr data-act="planOpen" data-id="'+esc(p.id)+'" style="cursor:pointer">'+
       '<td style="white-space:normal"><b>'+esc(p.name)+'</b><div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+
         (planTiers(p).length? planTiers(p).map(function(x){ return x.n+' towns '+money(x.p); }).join(' · ') : 'no package deal')+
-        (Number(p.unit)? ' · single '+money(Number(p.unit)) : '')+' · '+gstTag(basis)+'</div></td>'+
+        (Number(p.unit)? ' · single '+money(Number(p.unit)) : '')+
+        (c.extras? ' · '+c.extras+' one-off'+(c.extras===1?'':'s') : '')+' · '+gstTag(basis)+'</div></td>'+
       '<td style="white-space:nowrap">'+c.n+' part'+(c.visits? '<div style="font-size:11px;color:var(--ink3)">'+c.visits+' visit</div>' : '')+'</td>'+
       '<td style="white-space:normal;color:var(--ink3);font-size:12px">'+esc(c.mix)+'</td>'+
       '<td style="text-align:right;white-space:nowrap"><b>'+money(excl)+'</b></td>'+
@@ -4149,13 +4202,27 @@ function plLocRows(){
     '</tr>';
   }).join('') || '<tr><td colspan="7" style="color:var(--ink3);font-size:12px">no towns yet — add the first one</td></tr>';
 }
+function plExtraRows(){
+  return (state.plExtras||[]).map(function(x, i){
+    return '<tr data-i="'+i+'">'+
+      '<td><input class="inp" data-f="title" value="'+esc(x.title||'')+'" placeholder="e.g. Ballarat home show"></td>'+
+      '<td style="width:154px"><input class="inp" data-f="date" type="date" style="padding:0 4px;font-size:12px" value="'+esc(x.date||'')+'"></td>'+
+      '<td style="width:104px"><input class="inp" data-f="cost" type="number" min="0" step="50" style="padding:0 6px" value="'+(Number(x.cost)||'')+'" placeholder="entry cost"></td>'+
+      '<td style="width:46px;white-space:nowrap">'+(x.evId? '<span class="hint" title="This event is on the calendar" style="color:var(--teal);margin-right:4px">&#10003;</span>' : '')+
+        '<button type="button" class="kb-ico" data-act="plDelExtra" data-i="'+i+'" title="Remove this event">&times;</button></td>'+
+    '</tr>';
+  }).join('') || '<tr><td colspan="4" style="color:var(--ink3);font-size:12px">no one-off events on this trip</td></tr>';
+}
 
 function plSummaryHTML(){
   const basis = String(state.plGst || 'exc') === 'inc'? 'inc' : 'exc';
-  const c = planCost({locs:state.plLocs, tiers:state.plTiers, unit:Number(state.plUnit)||0});
+  const c = planCost({locs:state.plLocs, tiers:state.plTiers, extras:state.plExtras, unit:Number(state.plUnit)||0});
   const unit = Number(state.plUnit)||0;
   const excl = gstExcl(c.cost, basis), gst = gstPart(c.cost, basis);
-  const tiers = state.plTiers.filter(function(t){ return (Number(t.n)||0) > 0; });
+  const tiers = state.plTiers.filter(function(t){
+    const size = Math.floor(Number(t.n)||0);
+    return size > 0 && Math.floor(c.n / size) > 0;
+  });
   let alt = '';
   if(tiers.length){
     alt = '<div style="font-size:12px;color:var(--ink3);margin-top:4px">Package check: '+
@@ -4164,7 +4231,7 @@ function plSummaryHTML(){
   }
   return '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:19px">'+money(excl)+'</b>'+
     '<span style="font-size:12px;color:var(--ink3)">excl GST'+(gst? ' \u00b7 '+money(gst)+' GST \u00b7 '+money(excl+gst)+' incl' : '')+'</span></div>'+
-    '<div style="font-size:12px;color:var(--ink3);margin-top:3px">'+c.n+' participating'+(c.visits? ' \u00b7 '+c.visits+' visiting ('+money(c.visitCost)+')' : '')+
+    '<div style="font-size:12px;color:var(--ink3);margin-top:3px">'+c.n+' participating'+(c.visits? ' \u00b7 '+c.visits+' visit entr'+(c.visits===1?'y':'ies')+' ('+money(c.visitCost)+')' : '')+
       (c.n? ' \u00b7 '+money(c.per)+' a sponsored town' : '')+'</div>'+alt;
 }
 
@@ -4198,6 +4265,19 @@ function readPlanForm(){
     }
     state.plLocs = out;
   }
+  const eb = document.getElementById('pl_ext');
+  if(eb && eb.querySelectorAll){
+    const rows = eb.querySelectorAll('tr[data-i]');
+    const out = [];
+    for(let i=0;i<(rows? rows.length : 0);i++){
+      const row = rows[i];
+      const g = function(f){ const el = row.querySelector('[data-f="'+f+'"]'); return el? String(el.value == null? '' : el.value) : ''; };
+      const old = (state.plExtras||[])[Number(row.dataset.i)] || {};
+      out.push({id: old.id || uid('ex'), title:g('title'), date:g('date'),
+        cost: Math.max(0, Number(g('cost')) || 0), evId: old.evId || ''});
+    }
+    state.plExtras = out;
+  }
   const u = document.getElementById('pl_unit');
   if(u) state.plUnit = Math.max(0, Number(u.value) || 0);
   const gg = document.getElementById('pl_gst');
@@ -4208,9 +4288,33 @@ function readPlanForm(){
 function refreshPlanForm(){
   const t = document.getElementById('pl_tiers'); if(t) t.innerHTML = plTierRows();
   const l = document.getElementById('pl_locs'); if(l) l.innerHTML = plLocRows();
+  const e = document.getElementById('pl_ext'); if(e) e.innerHTML = plExtraRows();
   const m = document.getElementById('pl_sum'); if(m) m.innerHTML = plSummaryHTML();
 }
-const PLAN_CAPITALS = [['Brisbane','QLD'],['Sydney','NSW'],['Melbourne','VIC'],['Adelaide','SA'],['Perth','WA']];
+const PLAN_CAPITALS = [['Brisbane','QLD'],['Sydney','NSW'],['Melbourne','VIC'],['Adelaide','SA'],['Perth','WA'],
+  ['Canberra','ACT'],['Hobart','TAS'],['Darwin','NT']];
+/* the regional stops a roadshow usually picks up between the capitals */
+const PLAN_REGIONAL = [['Newcastle','NSW'],['Townsville','QLD'],['Cairns','QLD'],['Gold Coast','QLD'],
+  ['Albury','NSW'],['Geelong','VIC'],['Sunshine Coast','QLD'],['Byron Bay','NSW']];
+/* undated towns sink to the bottom instead of jumping to the top */
+function sortRowsByDate(rows){
+  const key = function(r){
+    const d = String((r && r.date) || '');
+    return /^\d{4}-\d{2}-\d{2}$/.test(d)? d : '9999-99-99';
+  };
+  return (rows || []).map(function(r, i){ return {r:r, i:i}; })
+    .sort(function(a, b){ const ka = key(a.r), kb = key(b.r); return ka === kb? a.i - b.i : (ka < kb? -1 : 1); })
+    .map(function(x){ return x.r; });
+}
+/* one list feeds both add buttons so a town never lands twice */
+function addTowns(list, rows, prefix){
+  const out = (rows || []).slice();
+  (list || []).forEach(function(t){
+    const has = out.some(function(l){ return String(l.city||'').trim().toLowerCase() === String(t[0]).toLowerCase(); });
+    if(!has) out.push({id:uid(prefix || 'pl'), city:t[0], state:t[1], date:'', place:'', choice:'part', visit:0, act:0, evId:''});
+  });
+  return out;
+}
 function formPlanBudget(){
   const t = mktTotals();
   const basis = gstBasisOf({gst:DB.settings.mktBudgetGst});
@@ -4238,6 +4342,10 @@ function formPlan(p){
       choice:planChoice(l), visit:Number(l.visit)||0, act:Number(l.act)||0, evId:l.evId||''}; });
     state.plUnit = Number(p.unit) || 0;
     state.plGst = gstBasisOf(p);
+    state.plExtras = planExtras(p).map(function(x){
+      return {id:x.id||uid('ex'), title:String(x.title||''), date:String(x.date||''),
+        cost:Math.max(0, Number(x.cost)||0), evId:x.evId||''};
+    });
     if(!state.plTiers.length) state.plTiers = [{n:6, p:0}];
     if(!state.plLocs.length) state.plLocs = [{id:uid('pl'), city:'', state:'', date:'', place:'', choice:'part', visit:0, act:0, evId:''}];
   }
@@ -4252,13 +4360,18 @@ function formPlan(p){
         '<option value="inc"'+(gstBasisOf(p)==='inc'? ' selected':'')+'>Incl GST</option></select>'+
         '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:5px">The planner pulls everything back to excl GST, so the totals compare like for like.</div></div>'+
     '</div>'+
+    '<div class="field"><label>One-off events on the trip <span class="opt">a local show or a site visit that is not a sponsored town — priced as a visit entry</span></label>'+
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Event</th><th style="width:154px">Date</th><th style="width:104px">Cost</th><th style="width:46px"></th></tr></thead><tbody id="pl_ext">'+plExtraRows()+'</tbody></table></div>'+
+      '<button type="button" class="btn btn-sm" data-act="plAddExtra" style="margin-top:7px">Add a one-off event</button></div>'+
     '<div class="field"><label>Package deals <span class="opt">the organiser sells sponsored towns in blocks — leave a block at 0 to ignore it</span></label>'+
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:90px">Towns</th><th>Price</th><th></th></tr></thead><tbody id="pl_tiers">'+plTierRows()+'</tbody></table></div>'+
       '<button type="button" class="btn btn-sm" data-act="plAddTier" style="margin-top:7px">Add a package</button></div>'+
     '<div class="field"><label>Towns <span class="opt">participate or just visit — skipping towns stay off the calendar</span></label>'+
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Town</th><th>State</th><th>Date</th><th>Decision</th><th>Visit cost</th><th>Spent</th><th></th></tr></thead><tbody id="pl_locs">'+plLocRows()+'</tbody></table></div>'+
       '<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap"><button type="button" class="btn btn-sm" data-act="plAddLoc">Add a town</button>'+
-      '<button type="button" class="btn btn-sm" data-act="plCapitals" title="Brisbane, Sydney, Melbourne, Adelaide, Perth">Add the capitals</button></div>'+
+      '<button type="button" class="btn btn-sm" data-act="plCapitals" title="Brisbane, Sydney, Melbourne, Adelaide, Perth, Canberra, Hobart, Darwin">Add the capitals</button>'+
+      '<button type="button" class="btn btn-sm" data-act="plRegional" title="Newcastle, Townsville, Cairns, Gold Coast, Albury, Geelong, Sunshine Coast, Byron Bay">Add regional</button>'+
+      '<button type="button" class="btn btn-sm" data-act="plSortDate" title="Put the towns in date order, undated towns last">Sort by date</button></div>'+
       '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:6px">A sponsored town carries its share of the package. A visited town costs only what you put in its visit column. A skipped town is a record only.</div></div>'+
     '<div class="field"><label for="pl_no">Notes</label><textarea class="inp" id="pl_no" name="note" placeholder="Who is going, what the package includes, travel.">'+esc(p.note||'')+'</textarea></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
@@ -4377,7 +4490,9 @@ function formEvent(ev){
         : '<div class="field"><label>Towns on this roadshow <span class="opt">one event per town — the town is added to the name</span></label>'+
             '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Town</th><th>State</th><th>Date</th><th>Decision</th><th>Visit cost</th><th>Venue</th><th></th></tr></thead><tbody id="rs_rows">'+rsRowsHTML()+'</tbody></table></div>'+
             '<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap"><button type="button" class="btn btn-sm" data-act="rsAdd">Add a town</button>'+
-            '<button type="button" class="btn btn-sm" data-act="rsCapitals">Add the capitals</button></div>'+
+            '<button type="button" class="btn btn-sm" data-act="rsCapitals" title="Brisbane, Sydney, Melbourne, Adelaide, Perth, Canberra, Hobart, Darwin">Add the capitals</button>'+
+            '<button type="button" class="btn btn-sm" data-act="rsRegional" title="Newcastle, Townsville, Cairns, Gold Coast, Albury, Geelong, Sunshine Coast, Byron Bay">Add regional</button>'+
+            '<button type="button" class="btn btn-sm" data-act="rsSortDate" title="Put the towns in date order, undated towns last">Sort by date</button></div>'+
             '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:6px">Participating towns get a green event, visited towns an amber one and skipped towns no event at all. Each town you go to becomes its own page — \u201cSolar Cutters Roadshow \u2014 Melbourne\u201d — so you can open one and give it its own time, stand and documents.</div></div>')+
     '</div>'+
     '<div class="frow two">'+
@@ -5896,11 +6011,22 @@ function onClick(e){
   }
   if(act==='rsCapitals'){
     readRoadRows();
-    PLAN_CAPITALS.forEach(function(c){
-      const has = (state.rsLocs||[]).some(function(l){ return String(l.city||'').trim().toLowerCase() === c[0].toLowerCase(); });
-      if(!has) state.rsLocs.push({id:uid('rl'), city:c[0], state:c[1], date:'', place:'', choice:'part', visit:0});
-    });
+    state.rsLocs = addTowns(PLAN_CAPITALS, state.rsLocs, 'rl');
     refreshRoadRows();
+    return;
+  }
+  if(act==='rsRegional'){
+    readRoadRows();
+    state.rsLocs = addTowns(PLAN_REGIONAL, state.rsLocs, 'rl');
+    refreshRoadRows();
+    return;
+  }
+  if(act==='rsSortDate'){
+    readRoadRows();
+    state.rsLocs = sortRowsByDate(state.rsLocs);
+    refreshRoadRows();
+    const dated = (state.rsLocs||[]).filter(function(l){ return /^\d{4}-\d{2}-\d{2}$/.test(String(l.date||'')); }).length;
+    toast(dated? 'Towns in date order \u00b7 '+dated+' dated, the rest underneath' : 'No town has a date yet \u2014 fill one in and sort again');
     return;
   }
   if(act==='goPlan'){ closeModal(true); go('#/planner'); return; }
@@ -5971,10 +6097,35 @@ function onClick(e){
   }
   if(act==='plCapitals'){
     readPlanForm();
-    PLAN_CAPITALS.forEach(function(c){
-      const has = state.plLocs.some(function(l){ return String(l.city||'').trim().toLowerCase() === c[0].toLowerCase(); });
-      if(!has) state.plLocs.push({id:uid('pl'), city:c[0], state:c[1], date:'', place:'', choice:'part', visit:0, act:0, evId:''});
-    });
+    state.plLocs = addTowns(PLAN_CAPITALS, state.plLocs, 'pl');
+    refreshPlanForm();
+    return;
+  }
+  if(act==='plRegional'){
+    readPlanForm();
+    state.plLocs = addTowns(PLAN_REGIONAL, state.plLocs, 'pl');
+    refreshPlanForm();
+    return;
+  }
+  if(act==='plSortDate'){
+    readPlanForm();
+    state.plLocs = sortRowsByDate(state.plLocs);
+    state.plExtras = sortRowsByDate(state.plExtras);
+    refreshPlanForm();
+    const dated = (state.plLocs||[]).filter(function(l){ return /^\d{4}-\d{2}-\d{2}$/.test(String(l.date||'')); }).length;
+    toast(dated? 'Towns in date order \u00b7 '+dated+' dated, the rest underneath' : 'No town has a date yet \u2014 fill one in and sort again');
+    return;
+  }
+  if(act==='plAddExtra'){
+    readPlanForm();
+    state.plExtras.push({id:uid('ex'), title:'', date:'', cost:0, evId:''});
+    refreshPlanForm();
+    return;
+  }
+  if(act==='plDelExtra'){
+    readPlanForm();
+    const i = Number(el.dataset.i);
+    if(!isNaN(i)) state.plExtras.splice(i, 1);
     refreshPlanForm();
     return;
   }
@@ -7186,6 +7337,11 @@ function onSubmit(e){
         visit:Math.max(0, Number(l.visit)||0),
         on:(ch !== 'skip'), act:Math.max(0, Number(l.act)||0), evId:l.evId||''};
     }).filter(function(l){ return l.city || l.date; });
+    p.extras = (state.plExtras||[]).map(function(x){
+      return {id:x.id||uid('ex'), title:String(x.title||'').replace(/\s+/g,' ').trim(),
+        date:(/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''))? String(x.date) : ''),
+        cost:Math.max(0, Number(x.cost)||0), evId:x.evId||''};
+    }).filter(function(x){ return x.title || x.cost; });
     state.plFor = null;
     save(); clearDraft(); closeModal(); render();
     const c = planCost(p);
