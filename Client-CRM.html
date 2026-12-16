@@ -839,6 +839,7 @@ function hydrate(p){
   DB.plans = (Array.isArray(p.plans)? p.plans : []).filter(function(x){ return x && x.id; }).map(function(x){
     return {id:x.id, name:String(x.name||'Roadshow'), created:x.created||'', note:String(x.note||''),
       unit:Math.max(0, Number(x.unit)||0), gst:(String(x.gst||'') === 'inc'? 'inc' : 'exc'),
+      owner:String(x.owner||''),
       tiers:(Array.isArray(x.tiers)? x.tiers : []).filter(function(t){ return t && (Number(t.n)||0) > 0; })
         .map(function(t){ return {n:Math.max(1, Math.floor(Number(t.n)||0)), p:Math.max(0, Number(t.p)||0)}; }),
       locs:(Array.isArray(x.locs)? x.locs : []).filter(function(l){ return l && typeof l === 'object'; }).map(function(l){
@@ -4046,6 +4047,7 @@ function planSend(plan, all){
   const list = all? planGoing(plan) : planGoing(plan);
   const per = planShare(plan);
   const basis = gstBasisOf(plan);
+  const boss = String(plan.owner||'').trim();
   let made = 0, kept = 0;
   list.forEach(function(l){
     if(!String(l.city||'').trim() && !String(l.date||'').trim()) return;
@@ -4067,6 +4069,7 @@ function planSend(plan, all){
     e.series = plan.id;
     e.seriesName = plan.name;
     e.part = planChoice(l);
+    if(boss) e.owner = String(e.owner||'').trim()? e.owner : boss;
     e.gst = basis;
     e.budget = planChoice(l) === 'visit'? Math.max(0, Number(l.visit) || 0) : per;
     if(Number(l.act)) e.cost = Number(l.act);
@@ -4088,6 +4091,7 @@ function planSend(plan, all){
     e.series = plan.id;
     e.seriesName = plan.name;
     e.part = 'visit';
+    if(boss) e.owner = String(e.owner||'').trim()? e.owner : boss;
     e.gst = basis;
     e.budget = Math.max(0, Number(x.cost) || 0);
     if(!Array.isArray(e.docs)) e.docs = [];
@@ -4127,7 +4131,8 @@ function viewPlanner(){
       '<td style="white-space:normal"><b>'+esc(p.name)+'</b><div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+
         (planTiers(p).length? planTiers(p).map(function(x){ return x.n+' towns '+money(x.p); }).join(' · ') : 'no package deal')+
         (Number(p.unit)? ' · single '+money(Number(p.unit)) : '')+
-        (c.extras? ' · '+c.extras+' one-off'+(c.extras===1?'':'s') : '')+' · '+gstTag(basis)+'</div></td>'+
+        (c.extras? ' · '+c.extras+' one-off'+(c.extras===1?'':'s') : '')+' · '+gstTag(basis)+
+        (String(p.owner||'').trim()? ' · '+esc(p.owner) : ' · no organiser')+'</div></td>'+
       '<td style="white-space:nowrap">'+c.n+' part'+(c.visits? '<div style="font-size:11px;color:var(--ink3)">'+c.visits+' visit</div>' : '')+'</td>'+
       '<td style="white-space:normal;color:var(--ink3);font-size:12px">'+esc(c.mix)+'</td>'+
       '<td style="text-align:right;white-space:nowrap"><b>'+money(excl)+'</b></td>'+
@@ -4278,6 +4283,8 @@ function readPlanForm(){
     }
     state.plExtras = out;
   }
+  const ow = document.getElementById('pl_own');
+  if(ow) state.plOwner = String(ow.value||'');
   const u = document.getElementById('pl_unit');
   if(u) state.plUnit = Math.max(0, Number(u.value) || 0);
   const gg = document.getElementById('pl_gst');
@@ -4353,13 +4360,15 @@ function formPlan(p){
     '<div class="field"><label for="pl_nm">Tour name</label><input class="inp" id="pl_nm" name="name" required value="'+esc(p.name||'')+'" placeholder="e.g. Solar Cutters Roadshow 2027"></div>'+
     '<div class="card" style="margin:0 0 12px;background:#F7FAFA;position:sticky;top:0;z-index:2"><div class="card-b" id="pl_sum">'+plSummaryHTML()+'</div></div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="pl_unit">One sponsored town on its own</label>'+
-        '<input class="inp" id="pl_unit" name="unit" data-role="plUnit" type="number" min="0" step="50" value="'+(Number(p.unit)||'')+'" placeholder="e.g. 3200"></div>'+
+      '<div class="field"><label for="pl_own">Organiser <span class="opt">goes on every event this tour creates</span></label>'+
+        '<input class="inp" id="pl_own" name="owner" list="kb_team_pl" data-role="plOwner" value="'+esc(p.owner|| (!id? (DB.settings.me||'') : ''))+'" placeholder="Who is running the tour"><datalist id="kb_team_pl">'+kbTeamOptions()+'</datalist></div>'+
       '<div class="field"><label for="pl_gst">All prices on this tour are</label><select class="inp" id="pl_gst" name="gst" data-role="plGst">'+
         '<option value="exc"'+(gstBasisOf(p)==='exc'? ' selected':'')+'>Excl GST</option>'+
         '<option value="inc"'+(gstBasisOf(p)==='inc'? ' selected':'')+'>Incl GST</option></select>'+
         '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:5px">The planner pulls everything back to excl GST, so the totals compare like for like.</div></div>'+
     '</div>'+
+    '<div class="field"><label for="pl_unit">One sponsored town on its own <span class="opt">the price of a single town when no package applies</span></label>'+
+      '<input class="inp" id="pl_unit" name="unit" data-role="plUnit" type="number" min="0" step="50" value="'+(Number(p.unit)||'')+'" placeholder="e.g. 3200"></div>'+
     '<div class="field"><label>One-off events on the trip <span class="opt">a local show or a site visit that is not a sponsored town — priced as a visit entry</span></label>'+
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Event</th><th style="width:154px">Date</th><th style="width:104px">Cost</th><th style="width:46px"></th></tr></thead><tbody id="pl_ext">'+plExtraRows()+'</tbody></table></div>'+
       '<button type="button" class="btn btn-sm" data-act="plAddExtra" style="margin-top:7px">Add a one-off event</button></div>'+
@@ -4528,7 +4537,7 @@ function formEvent(ev){
       '<div class="field"><label for="ev_co">Customer <span class="opt">optional</span></label><select class="inp" id="ev_co" name="cid" data-role="evCompany">'+coOpts+'</select></div>'+
     '</div>'+
     '<div class="frow two">'+
-      '<div class="field"><label for="ev_ow">Owner</label><input class="inp" id="ev_ow" name="owner" list="kb_team_ev" value="'+esc(ev.owner||'')+'" placeholder="Who is running it"><datalist id="kb_team_ev"></datalist></div>'+
+      '<div class="field"><label for="ev_ow">Owner</label><input class="inp" id="ev_ow" name="owner" list="kb_team_ev" value="'+esc(ev.owner||'')+'" placeholder="Who is running it"><datalist id="kb_team_ev">'+kbTeamOptions()+'</datalist></div>'+
       '<div class="field"><label for="ev_pe">People going <span class="opt">optional</span></label><input class="inp" id="ev_pe" name="people" value="'+esc(ev.people||'')+'" placeholder="Names, comma separated"></div>'+
     '</div>'+
     '<div class="frow three">'+
@@ -7326,6 +7335,7 @@ function onSubmit(e){
     p.note = String(v.note||'').trim();
     p.unit = Math.max(0, Number(v.unit) || 0);
     p.gst = String(v.gst||'') === 'inc'? 'inc' : 'exc';
+    p.owner = String(v.owner||'').replace(/\s+/g,' ').trim();
     p.tiers = (state.plTiers||[]).filter(function(t){ return (Number(t.n)||0) > 0; }).map(function(t){
       return {n:Math.max(1, Math.floor(Number(t.n)||0)), p:Math.max(0, Number(t.p)||0)};
     });
