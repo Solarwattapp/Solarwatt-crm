@@ -880,12 +880,24 @@ function hydrate(p){
   DB.partnerLevels = (Array.isArray(p.partnerLevels)? p.partnerLevels : []).filter(function(l){ return l && l.id; }).map(function(l){
     return {id:l.id, name:String(l.name||'Level'), fee:Math.max(0, Number(l.fee)||0),
       basis:(['once','monthly','annual'].indexOf(l.basis) > -1? l.basis : 'annual'),
+      lines:(Array.isArray(l.lines)? l.lines : []).filter(function(x){ return x && typeof x === 'object'; }).map(function(x){
+        return {id:x.id||uid('pli'), name:String(x.name||''), amount:Math.max(0, Number(x.amount)||0)};
+      }),
       benefits:(Array.isArray(l.benefits)? l.benefits : []).map(function(b){ return {id:b.id||uid('pb'), text:String(b.text||'')}; }),
       created:String(l.created||'')};
   });
   DB.partners = (Array.isArray(p.partners)? p.partners : []).filter(function(x){ return x && x.id; }).map(function(x){
     return {id:x.id, coId:String(x.coId||''), name:String(x.name||''), level:String(x.level||''),
-      approved:Math.max(0, Number(x.approved)||0), note:String(x.note||''), created:String(x.created||'')};
+      approved:Math.max(0, Number(x.approved)||0), note:String(x.note||''), created:String(x.created||''),
+      lines:(Array.isArray(x.lines)? x.lines : []).filter(function(l){ return l && typeof l === 'object'; }).map(function(l){
+        return {id:l.id||uid('pli'), name:String(l.name||''), amount:Math.max(0, Number(l.amount)||0)};
+      }),
+      spend:(Array.isArray(x.spend)? x.spend : []).filter(function(e){ return e && typeof e === 'object'; }).map(function(e){
+        return {id:e.id||uid('ps'), what:String(e.what||''), line:String(e.line||''),
+          date:(/^\d{4}-\d{2}-\d{2}$/.test(String(e.date||''))? String(e.date) : ''),
+          amount:Math.max(0, Number(e.amount)||0),
+          status:(PT_SPEND_STATUS.indexOf(e.status) > -1? e.status : 'Requested')};
+      })};
   });
   const kbBack = kbLoad(p.kanban);
   if(kbBack) DB.kanban = kbBack;
@@ -4306,6 +4318,13 @@ function budCatTotals(cat){
     });
     n += plans().length;
   }
+  if(cat.kind === 'partner' && cat.id === (budCats().filter(function(c){ return c.kind === 'partner'; })[0] || {}).id){
+    /* what is held for a partner is planned spend; it counts once, in the first partner category */
+    partners().forEach(function(pt){
+      planned += ptAllowance(pt);
+      actual += ptSpentTotal(pt);
+    });
+  }
   return {n:n, planned:Math.round(planned*100)/100, actual:Math.round(actual*100)/100,
     gst:Math.round(planned * GST_RATE * 100)/100};
 }
@@ -4731,6 +4750,8 @@ function formBudgetItem(it){
 }
 
 /* ---------- PARTNER PROGRAM ---------- */
+/* ---------- PARTNER PROGRAM ---------- */
+/* a partner level is a ladder step: what it costs them, and what we hold to spend on them */
 function partnerLevels(){ if(!Array.isArray(DB.partnerLevels)) DB.partnerLevels = []; return DB.partnerLevels; }
 function partnerLevelOf(id){ const a = partnerLevels(); for(let i=0;i<a.length;i++){ if(a[i].id === id) return a[i]; } return null; }
 function partnerLevelName(id){ const l = partnerLevelOf(id); return l? l.name : ''; }
@@ -4740,9 +4761,71 @@ function partnerItems(pt){ return budItems().filter(function(it){ return it.cid 
 function partnerPlanned(pt){ return partnerItems(pt).reduce(function(m, it){ return m + budItemCost(it); }, 0); }
 function partnerSpent(pt){ return partnerItems(pt).reduce(function(m, it){ return m + budItemSpent(it); }, 0); }
 function partnerBenefits(lv){ return (lv && Array.isArray(lv.benefits))? lv.benefits : []; }
+
+/* the money: a level lists what is included, a partner copies the list and draws it down */
+const PT_SPEND_STATUS = ['Requested','Approved','Spent'];
+function ptLevelLines(lv){ return (lv && Array.isArray(lv.lines))? lv.lines : []; }
+function ptLines(pt){ return (pt && Array.isArray(pt.lines))? pt.lines : []; }
+function ptEntries(pt){ return (pt && Array.isArray(pt.spend))? pt.spend : []; }
+function ptLineOf(pt, id){
+  const ls = ptLines(pt);
+  for(let i=0;i<ls.length;i++){ if(ls[i].id === id) return ls[i]; }
+  return null;
+}
+function ptLineName(pt, id){ const l = ptLineOf(pt, id); return l? l.name : 'General'; }
+/* what we hold for them: the lines add up, otherwise the flat figure */
+function ptAllowance(pt){
+  const ls = ptLines(pt);
+  if(ls.length) return ls.reduce(function(m,l){ return m + Math.max(0, Number(l.amount)||0); }, 0);
+  return Math.max(0, Number(pt && pt.approved) || 0);
+}
+function ptLineDraw(pt, lineId, status){
+  return ptEntries(pt).reduce(function(m,e){
+    if(lineId && e.line !== lineId) return m;
+    if(status && e.status !== status) return m;
+    return m + Math.max(0, Number(e.amount)||0);
+  }, 0);
+}
+function ptDrawn(pt, lineId){ return ptLineDraw(pt, lineId, 'Spent'); }
+function ptCommitted(pt, lineId){ return ptLineDraw(pt, lineId, 'Approved'); }
+function ptRequested(pt, lineId){ return ptLineDraw(pt, lineId, 'Requested'); }
+function ptSpentTotal(pt){ return ptDrawn(pt, ''); }
+function ptCommittedTotal(pt){ return ptCommitted(pt, ''); }
+function ptRequestedTotal(pt){ return ptRequested(pt, ''); }
+function ptLeftTotal(pt){ return ptAllowance(pt) - ptSpentTotal(pt) - ptCommittedTotal(pt); }
+function ptLeftLine(pt, lineId){
+  const l = ptLineOf(pt, lineId);
+  const allow = l? Math.max(0, Number(l.amount)||0) : 0;
+  return allow - ptDrawn(pt, lineId) - ptCommitted(pt, lineId);
+}
+function ptStatusBadge(s){
+  return badge(s === 'Spent'? 'good' : s === 'Approved'? 'teal' : 'watch', s || 'Requested');
+}
+function ptOverLine(pt, lineId){ return ptLeftLine(pt, lineId) < 0; }
+
+/* ---------- the level form ---------- */
+function ptLineRowsHTML(){
+  const rows = (state.ptLines||[]).map(function(l, i){
+    return '<tr data-i="'+i+'">'+
+      '<td><input class="inp" data-f="name" style="width:100%;padding:0 8px;height:30px" value="'+esc(l.name||'')+'" placeholder="Marketing video"></td>'+
+      '<td><input class="inp" data-f="amount" data-role="ptBudgetLive" type="number" min="0" step="50" style="width:100%;padding:0 6px;height:30px" value="'+(Number(l.amount)||'')+'" placeholder="2000"></td>'+
+      '<td style="text-align:center;padding:0 4px"><button type="button" data-act="ptLineDel" data-i="'+i+'" title="Remove this inclusion" style="border:0;background:none;color:#B4453C;font-size:16px;line-height:1;cursor:pointer;padding:0 2px">&times;</button></td>'+
+    '</tr>';
+  }).join('');
+  return rows || '<tr><td colspan="3" style="color:var(--ink3);font-size:12px">no inclusions yet \u2014 merch, a marketing video, a stand upgrade</td></tr>';
+}
+function ptLineSumOf(list){
+  return (Array.isArray(list)? list : []).reduce(function(m,l){ return m + Math.max(0, Number(l.amount)||0); }, 0);
+}
 function formPartnerLevel(lv){
   lv = lv || {};
   const id = lv.id || '';
+  if(state.ptLinesFor !== (id || 'new')){
+    state.ptLinesFor = id || 'new';
+    state.ptLines = ptLevelLines(lv).map(function(l){
+      return {id:l.id||uid('pli'), name:String(l.name||''), amount:Math.max(0, Number(l.amount)||0)};
+    });
+  }
   const bases = BUD_BASIS.map(function(b){
     return '<option value="'+b[0]+'"'+((lv.basis||'annual')===b[0]? ' selected':'')+'>'+b[1]+'</option>';
   }).join('');
@@ -4752,17 +4835,177 @@ function formPartnerLevel(lv){
       '<div class="field"><label for="pl_fee">What it costs them</label><input class="inp" id="pl_fee" name="fee" type="number" min="0" step="100" value="'+(Number(lv.fee)||'')+'" placeholder="e.g. 5000"></div>'+
       '<div class="field"><label for="pl_bas">Billed</label><select class="inp" id="pl_bas" name="basis">'+bases+'</select></div>'+
     '</div>'+
-    '<div class="field"><label for="pl_ben">Benefits <span class="opt">one per line — this is what a partner at this level gets</span></label>'+
-      '<textarea class="inp" id="pl_ben" name="benefits" style="min-height:110px" placeholder="Logo on the roadshow back wall\nTwo seats at every city dinner\nQuarterly co-branded email">'+esc(partnerBenefits(lv).map(function(b){ return b.text; }).join('\n'))+'</textarea></div>'+
+    '<div class="field"><label>What is included <span class="opt">the budget we hold for a partner at this level \u2014 merch, a video, whatever the money buys</span></label>'+
+      '<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:130px"><col style="width:30px"></colgroup>'+
+        '<thead><tr><th>Inclusion</th><th>Budget</th><th></th></tr></thead><tbody id="ptl_lines">'+ptLineRowsHTML()+'</tbody></table></div>'+
+      '<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap;align-items:center">'+
+        '<button type="button" class="btn btn-sm" data-act="ptLineAdd">Add an inclusion</button>'+
+        '<span class="hint" id="ptl_total" style="font-size:12px;color:var(--ink3)">Budget at this level: '+money(ptLineSumOf(state.ptLines))+'</span></div></div>'+
+    '<div class="field"><label for="pl_ben">Benefits <span class="opt">one per line \u2014 what they get from us that is not money</span></label>'+
+      '<textarea class="inp" id="pl_ben" name="benefits" style="min-height:96px" placeholder="Logo on the roadshow back wall\nTwo seats at every city dinner">'+esc(partnerBenefits(lv).map(function(b){ return b.text; }).join('\n'))+'</textarea></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (id? '<button type="button" class="btn btn-d" data-act="ptLevelDel" data-id="'+esc(id)+'" style="margin-right:auto">Delete level</button>':'')+
       '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
       '<button type="submit" class="btn btn-p">'+(id? 'Save level':'Create level')+'</button></div>'+
   '</form>';
 }
+
+/* ---------- the partner form: the budget lines and the spend against them ---------- */
+function ptPLineRowsHTML(){
+  const rows = (state.ptPLines||[]).map(function(l, i){
+    return '<tr data-i="'+i+'">'+
+      '<td><input class="inp" data-f="name" style="width:100%;padding:0 8px;height:30px" value="'+esc(l.name||'')+'" placeholder="Merch"></td>'+
+      '<td><input class="inp" data-f="amount" data-role="ptMoneyLive" type="number" min="0" step="50" style="width:100%;padding:0 6px;height:30px" value="'+(Number(l.amount)||'')+'" placeholder="500"></td>'+
+      '<td style="text-align:center;padding:0 4px"><button type="button" data-act="ptPLineDel" data-i="'+i+'" title="Remove this category" style="border:0;background:none;color:#B4453C;font-size:16px;line-height:1;cursor:pointer;padding:0 2px">&times;</button></td>'+
+    '</tr>';
+  }).join('');
+  return rows || '<tr><td colspan="3" style="color:var(--ink3);font-size:12px">no categories yet \u2014 add one, or copy the level&rsquo;s inclusions</td></tr>';
+}
+function ptSpendRowsHTML(){
+  const rows = (state.ptPSpend||[]).map(function(s, i){
+    const cats = ['<option value="">—</option>'].concat((state.ptPLines||[]).map(function(l){
+      return '<option value="'+esc(l.id)+'"'+((s.line||'')===l.id? ' selected':'')+'>'+esc(l.name||'Untitled')+'</option>';
+    })).join('');
+    const stats = PT_SPEND_STATUS.map(function(x){
+      return '<option value="'+x+'"'+((s.status||'Requested')===x? ' selected':'')+'>'+x+'</option>';
+    }).join('');
+    return '<tr data-i="'+i+'">'+
+      '<td><input class="inp" data-f="what" style="width:100%;padding:0 8px;height:30px" value="'+esc(s.what||'')+'" placeholder="Hoodies for the Melbourne show"></td>'+
+      '<td><select class="inp" data-f="line" style="width:100%;padding:0 4px;height:30px">'+cats+'</select></td>'+
+      '<td><input class="inp" data-f="date" type="date" style="width:100%;padding:0 4px;height:30px" value="'+esc(s.date||'')+'"></td>'+
+      '<td><input class="inp" data-f="amount" data-role="ptMoneyLive" type="number" min="0" step="10" style="width:100%;padding:0 6px;height:30px" value="'+(Number(s.amount)||'')+'" placeholder="500"></td>'+
+      '<td><select class="inp" data-f="status" data-role="ptMoneyLive" style="width:100%;padding:0 4px;height:30px">'+stats+'</select></td>'+
+      '<td style="text-align:center;padding:0 4px"><button type="button" data-act="ptPSpendDel" data-i="'+i+'" title="Remove this line" style="border:0;background:none;color:#B4453C;font-size:16px;line-height:1;cursor:pointer;padding:0 2px">&times;</button></td>'+
+    '</tr>';
+  }).join('');
+  return rows || '<tr><td colspan="6" style="color:var(--ink3);font-size:12px">nothing requested or spent yet</td></tr>';
+}
+function ptMoneyStripHTML(allow, spent, committed, requested){
+  const left = allow - spent - committed;
+  const over = left < 0;
+  const pct = allow? Math.min(100, Math.round(((spent+committed)/allow)*100)) : 0;
+  return '<div style="display:flex;flex-wrap:wrap;gap:18px;align-items:baseline;font-size:12.5px">'+
+      '<span><b style="font-size:15px">'+money(allow)+'</b> <span style="color:var(--ink3)">held for them</span></span>'+
+      '<span style="color:var(--ink3)">Spent '+money(spent)+'</span>'+
+      '<span style="color:var(--ink3)">Approved '+money(committed)+'</span>'+
+      '<span style="color:var(--ink3)">Requested '+money(requested||0)+'</span>'+
+      '<span style="margin-left:auto;color:'+(over? '#B4482E' : 'var(--ink3)')+'"><b>'+(over? money(-left)+' over' : money(left)+' left')+'</b></span>'+
+    '</div>'+
+    '<div style="height:8px;border-radius:5px;background:#EDF2F1;overflow:hidden;margin-top:8px"><div style="height:100%;width:'+pct+'%;background:'+(over? '#B4482E' : 'var(--teal)')+'"></div></div>';
+}
+function ptMoneyFromForm(){
+  let allow = 0, spent = 0, committed = 0, requested = 0;
+  const lb = document.getElementById('ptp_lines');
+  if(lb && lb.querySelectorAll){
+    const rows = lb.querySelectorAll('tr[data-i]');
+    for(let i=0;i<(rows? rows.length : 0);i++){
+      const a = rows[i].querySelector('[data-f="amount"]');
+      allow += Math.max(0, Number(a? a.value : 0) || 0);
+    }
+  }
+  const sb = document.getElementById('ptp_spend');
+  if(sb && sb.querySelectorAll){
+    const rows = sb.querySelectorAll('tr[data-i]');
+    for(let i=0;i<(rows? rows.length : 0);i++){
+      const a = Math.max(0, Number((rows[i].querySelector('[data-f="amount"]')||{}).value || 0));
+      const st = (rows[i].querySelector('[data-f="status"]')||{}).value;
+      if(st === 'Spent') spent += a;
+      else if(st === 'Approved') committed += a;
+      else requested += a;
+    }
+  }
+  return {allow:allow, spent:spent, committed:committed, requested:requested};
+}
+function refreshPtMoney(){
+  const box = document.getElementById('ptp_money');
+  if(box){
+    const t = ptMoneyFromForm();
+    box.innerHTML = ptMoneyStripHTML(t.allow, t.spent, t.committed, t.requested);
+  }
+  const lt = document.getElementById('ptl_total');
+  if(lt){
+    const lb = document.getElementById('ptl_lines');
+    let allow = 0;
+    if(lb && lb.querySelectorAll){
+      const rows = lb.querySelectorAll('tr[data-i]');
+      for(let i=0;i<(rows? rows.length : 0);i++){
+        const a = rows[i].querySelector('[data-f="amount"]');
+        allow += Math.max(0, Number(a? a.value : 0) || 0);
+      }
+    }
+    lt.innerHTML = 'Budget at this level: '+money(allow);
+  }
+}
+function readPtLinesBox(tableId, cur){
+  const box = document.getElementById(tableId);
+  if(!box || !box.innerHTML || !box.querySelectorAll) return Array.isArray(cur)? cur : [];
+  const rows = box.querySelectorAll('tr[data-i]');
+  const out = [];
+  for(let i=0;i<(rows? rows.length : 0);i++){
+    const r = rows[i], idx = Number(r.dataset.i), old = (Array.isArray(cur)? cur[idx] : null) || {};
+    const nm = r.querySelector('[data-f="name"]'), am = r.querySelector('[data-f="amount"]');
+    out.push({id:old.id || uid('pli'), name:nm? String(nm.value||'').trim() : String(old.name||''),
+      amount:Math.max(0, Number(am? am.value : old.amount) || 0)});
+  }
+  return out;
+}
+function readPtSpendBox(cur){
+  const box = document.getElementById('ptp_spend');
+  if(!box || !box.innerHTML || !box.querySelectorAll) return Array.isArray(cur)? cur : [];
+  const rows = box.querySelectorAll('tr[data-i]');
+  const out = [];
+  for(let i=0;i<(rows? rows.length : 0);i++){
+    const r = rows[i], idx = Number(r.dataset.i), old = (Array.isArray(cur)? cur[idx] : null) || {};
+    const g = function(f){ const el = r.querySelector('[data-f="'+f+'"]'); return el? String(el.value == null? '' : el.value) : ''; };
+    out.push({id:old.id || uid('ps'), what:g('what'), line:g('line'),
+      date:(/^\d{4}-\d{2}-\d{2}$/.test(g('date'))? g('date') : ''),
+      amount:Math.max(0, Number(g('amount')) || 0),
+      status:(PT_SPEND_STATUS.indexOf(g('status')) > -1? g('status') : 'Requested')});
+  }
+  return out;
+}
+function refreshPtLines(){
+  const b = document.getElementById('ptp_linesWrap');
+  if(b) b.innerHTML = '<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:130px"><col style="width:30px"></colgroup><thead><tr><th>Category</th><th>Budget</th><th></th></tr></thead><tbody id="ptp_lines">'+ptPLineRowsHTML()+'</tbody></table></div>';
+  refreshPtMoney();
+}
+function refreshPtSpend(){
+  const b = document.getElementById('ptp_spendWrap');
+  if(b) b.innerHTML = '<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:150px"><col style="width:132px"><col style="width:92px"><col style="width:118px"><col style="width:30px"></colgroup>'+
+    '<thead><tr><th>What</th><th>Category</th><th>Date</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody id="ptp_spend">'+ptSpendRowsHTML()+'</tbody></table></div>';
+  refreshPtMoney();
+}
+function openPartnerForm(pt, withSpend){
+  const id = (pt && pt.id) || '';
+  state.ptPFor = id || 'new';
+  state.ptPLines = ptLines(pt).map(function(l){
+    return {id:l.id||uid('pli'), name:String(l.name||''), amount:Math.max(0, Number(l.amount)||0)};
+  });
+  state.ptPSpend = ptEntries(pt).map(function(e){
+    return {id:e.id||uid('ps'), what:String(e.what||''), line:String(e.line||''),
+      date:String(e.date||''), amount:Math.max(0, Number(e.amount)||0),
+      status:(PT_SPEND_STATUS.indexOf(e.status) > -1? e.status : 'Requested')};
+  });
+  if(withSpend){
+    state.ptPSpend.push({id:uid('ps'), what:'', line:(state.ptPLines[0]||{}).id||'',
+      date:todayISO(), amount:0, status:'Requested'});
+  }
+  modal('Partner', formPartner(pt), {wide:true});
+}
 function formPartner(pt){
   pt = pt || {};
   const id = pt.id || '';
+  if(state.ptPFor !== (id || 'new')){
+    state.ptPFor = id || 'new';
+    state.ptPLines = ptLines(pt).map(function(l){
+      return {id:l.id||uid('pli'), name:String(l.name||''), amount:Math.max(0, Number(l.amount)||0)};
+    });
+    state.ptPSpend = ptEntries(pt).map(function(e){
+      return {id:e.id||uid('ps'), what:String(e.what||''), line:String(e.line||''),
+        date:String(e.date||''), amount:Math.max(0, Number(e.amount)||0),
+        status:(PT_SPEND_STATUS.indexOf(e.status) > -1? e.status : 'Requested')};
+    });
+  }
   const cos = companyDB().slice().sort(function(a,b){ return String(a.name||'').localeCompare(String(b.name||'')); });
   const coOpts = ['<option value="">—</option>'].concat(cos.map(function(x){
     return '<option value="'+esc(x.id)+'"'+((pt.coId||'')===x.id? ' selected':'')+'>'+esc(x.name)+'</option>';
@@ -4770,72 +5013,114 @@ function formPartner(pt){
   const lvOpts = ['<option value="">— no level yet —</option>'].concat(partnerLevels().map(function(l){
     return '<option value="'+esc(l.id)+'"'+((pt.level||'')===l.id? ' selected':'')+'>'+esc(l.name)+'</option>';
   })).join('');
+  const tagged = id? partnerItems(pt) : [];
   return '<form data-form="partner"'+(id? ' data-id="'+esc(id)+'"':'')+'>'+
-    '<div class="field"><label for="pt_co">Company on file</label><select class="inp" id="pt_co" name="coId">'+coOpts+'</select></div>'+
-    '<div class="field"><label for="pt_nm">…or a new company <span class="opt">typing a name here creates the profile</span></label>'+
-      '<input class="inp" id="pt_nm" name="name" value="'+esc(pt.name||'')+'" placeholder="e.g. Fronius Australia"></div>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="pt_co">Company on file</label><select class="inp" id="pt_co" name="coId">'+coOpts+'</select></div>'+
+      '<div class="field"><label for="pt_nm">…or a new company <span class="opt">typing a name creates the profile</span></label>'+
+        '<input class="inp" id="pt_nm" name="name" value="'+esc(pt.name||'')+'" placeholder="e.g. Fronius Australia"></div>'+
+    '</div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="pt_lv">Level</label><select class="inp" id="pt_lv" name="level">'+lvOpts+'</select></div>'+
-      '<div class="field"><label for="pt_ap">Approved budget</label><input class="inp" id="pt_ap" name="approved" type="number" min="0" step="100" value="'+(Number(pt.approved)||'')+'" placeholder="what we may spend on them"></div>'+
+      '<div class="field"><label for="pt_ap">Flat budget <span class="opt">only used when no categories are listed below</span></label>'+
+        '<input class="inp" id="pt_ap" name="approved" type="number" min="0" step="100" value="'+(Number(pt.approved)||'')+'" placeholder="e.g. 8000"></div>'+
     '</div>'+
-    '<div class="field"><label for="pt_no">Notes</label><textarea class="inp" id="pt_no" name="note" placeholder="What we agreed, who signed, renewal.">'+esc(pt.note||'')+'</textarea></div>'+
-    '<div class="field"><label>Expenses against this partner <span class="opt">the items tagged to them in the budget</span></label>'+
-      (id? (function(){
-        const list = partnerItems(pt);
-        if(!list.length) return '<span class="hint">Nothing tagged yet — add an expense from the partner list.</span>';
-        return '<div class="ev-links">'+list.map(function(it){
-          return '<span class="ev-link">'+esc(it.title||'Untitled')+' \u00b7 '+money(budItemCost(it))+'</span>';
-        }).join('')+'</div>';
-      })() : '<span class="hint">Save the partner first, then tag expenses to them.</span>')+'</div>'+
+    '<div class="card" style="margin:0 0 12px;background:#F7FAFA"><div class="card-b" id="ptp_money">'+ptMoneyStripHTML(ptAllowance(pt), ptSpentTotal(pt), ptCommittedTotal(pt), ptRequestedTotal(pt))+'</div></div>'+
+    '<div class="field"><label>Budget categories <span class="opt">what the money is held against \u2014 merch, marketing video, and so on</span></label>'+
+      '<div id="ptp_linesWrap"><div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:130px"><col style="width:30px"></colgroup>'+
+        '<thead><tr><th>Category</th><th>Budget</th><th></th></tr></thead><tbody id="ptp_lines">'+ptPLineRowsHTML()+'</tbody></table></div></div>'+
+      '<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap">'+
+        '<button type="button" class="btn btn-sm" data-act="ptPLineAdd">Add a category</button>'+
+        (pt.level? '<button type="button" class="btn btn-sm" data-act="ptFromLevel">Copy the level&rsquo;s inclusions</button>' : '')+
+      '</div></div>'+
+    '<div class="field"><label>Spend and requests <span class="opt">every request or purchase takes it off the category it belongs to</span></label>'+
+      '<div id="ptp_spendWrap"><div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:150px"><col style="width:132px"><col style="width:92px"><col style="width:118px"><col style="width:30px"></colgroup>'+
+        '<thead><tr><th>What</th><th>Category</th><th>Date</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody id="ptp_spend">'+ptSpendRowsHTML()+'</tbody></table></div></div>'+
+      '<button type="button" class="btn btn-sm" data-act="ptPSpendAdd" style="margin-top:7px">Record a spend</button></div>'+
+    '<div class="field"><label for="pt_no">Notes</label><textarea class="inp" id="pt_no" name="note" placeholder="What we agreed, who signed, renewal.">'+esc(pt.note||'')+'</textarea>'+
+      (tagged.length? '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:6px">Also tagged to them in the budget: '+tagged.map(function(it){ return esc(it.title||'Untitled'); }).join(', ')+'</div>' : '')+'</div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (id? '<button type="button" class="btn btn-d" data-act="ptDel" data-id="'+esc(id)+'" style="margin-right:auto">Delete partner</button>':'')+
       '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
       '<button type="submit" class="btn btn-p">'+(id? 'Save partner':'Add partner')+'</button></div>'+
   '</form>';
 }
+
+/* ---------- the page ---------- */
 function viewPartners(){
   const lvls = partnerLevels(), list = partners();
-  const approved = list.reduce(function(m,pt){ return m + (Number(pt.approved)||0); }, 0);
-  const planned = list.reduce(function(m,pt){ return m + partnerPlanned(pt); }, 0);
-  const spent = list.reduce(function(m,pt){ return m + partnerSpent(pt); }, 0);
+  const allowance = list.reduce(function(m,pt){ return m + ptAllowance(pt); }, 0);
+  const spent = list.reduce(function(m,pt){ return m + ptSpentTotal(pt); }, 0);
+  const committed = list.reduce(function(m,pt){ return m + ptCommittedTotal(pt); }, 0);
+  const requested = list.reduce(function(m,pt){ return m + ptRequestedTotal(pt); }, 0);
+  const left = allowance - spent - committed;
   const lvlRows = lvls.map(function(l){
     const n = list.filter(function(pt){ return pt.level === l.id; }).length;
+    const inc = ptLevelLines(l);
     return '<tr data-act="ptLevelOpen" data-id="'+esc(l.id)+'" style="cursor:pointer">'+
       '<td><b>'+esc(l.name)+'</b></td>'+
       '<td style="white-space:nowrap">'+(Number(l.fee)? money(Number(l.fee))+' <span style="color:var(--ink3);font-size:11px">'+esc(budBasisName(l.basis))+'</span>' : '<span style="color:var(--ink3)">—</span>')+'</td>'+
-      '<td style="white-space:normal;color:var(--ink3);font-size:12px">'+(partnerBenefits(l).length? partnerBenefits(l).map(function(b){ return esc(b.text); }).join(' \u00b7 ') : 'no benefits yet')+'</td>'+
+      '<td style="white-space:nowrap"><b>'+(ptLineSumOf(inc)? money(ptLineSumOf(inc)) : '<span style="color:var(--ink3)">—</span>')+'</b></td>'+
+      '<td style="white-space:normal;color:var(--ink3);font-size:12px">'+(inc.length? inc.map(function(x){ return esc(x.name)+' '+money(Number(x.amount)||0); }).join(' \u00b7 ') : 'not itemised yet')+'</td>'+
       '<td style="text-align:right">'+(n? n : '<span style="color:var(--ink3)">—</span>')+'</td></tr>';
   }).join('');
   const ptRows = list.map(function(pt){
-    const pl = partnerPlanned(pt), sp = partnerSpent(pt);
+    const al = ptAllowance(pt), sp = ptSpentTotal(pt), cm = ptCommittedTotal(pt), lf = al - sp - cm;
     return '<tr data-act="ptOpen" data-id="'+esc(pt.id)+'" style="cursor:pointer">'+
       '<td><b>'+esc(pt.name)+'</b>'+(pt.note? '<div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+esc(pt.note)+'</div>':'')+'</td>'+
       '<td style="white-space:nowrap">'+(pt.level? esc(partnerLevelName(pt.level)) : '<span style="color:var(--ink3)">no level</span>')+'</td>'+
-      '<td style="text-align:right">'+(Number(pt.approved)? money(Number(pt.approved)) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
-      '<td style="text-align:right">'+(pl? money(pl) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+      '<td style="text-align:right">'+(al? money(al) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
       '<td style="text-align:right">'+(sp? money(sp) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
-      '<td style="white-space:nowrap"><button class="btn btn-sm" data-act="ptExpense" data-id="'+esc(pt.id)+'">Add expense</button></td></tr>';
+      '<td style="text-align:right">'+(cm? money(cm) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+      '<td style="text-align:right;color:'+(lf<0? '#B4482E' : 'inherit')+'"><b>'+(al? money(lf) : '<span style="color:var(--ink3)">—</span>')+'</b></td>'+
+      '<td style="white-space:nowrap"><button class="btn btn-sm" data-act="ptSpend" data-id="'+esc(pt.id)+'">Record spend</button></td></tr>';
+  }).join('');
+  const draw = list.filter(function(pt){ return ptLines(pt).length || ptEntries(pt).length; }).map(function(pt){
+    const rows = ptLines(pt).map(function(l){
+      const lf = ptLeftLine(pt, l.id);
+      return '<tr data-act="ptSpend" data-id="'+esc(pt.id)+'" style="cursor:pointer">'+
+        '<td>'+esc(l.name||'Untitled')+'</td>'+
+        '<td style="text-align:right">'+money(Math.max(0, Number(l.amount)||0))+'</td>'+
+        '<td style="text-align:right;color:var(--ink3)">'+(ptRequested(pt,l.id)? money(ptRequested(pt,l.id)) : '—')+'</td>'+
+        '<td style="text-align:right;color:var(--ink3)">'+(ptCommitted(pt,l.id)? money(ptCommitted(pt,l.id)) : '—')+'</td>'+
+        '<td style="text-align:right">'+(ptDrawn(pt,l.id)? money(ptDrawn(pt,l.id)) : '—')+'</td>'+
+        '<td style="text-align:right;color:'+(lf<0? '#B4482E':'inherit')+'"><b>'+money(lf)+'</b></td></tr>';
+    }).join('');
+    return '<div style="padding:12px 0;border-top:1px solid var(--line2)">'+
+      '<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px"><b>'+esc(pt.name)+'</b>'+
+        '<span class="hint" style="font-size:11px">'+(ptAllowance(pt)? money(ptLeftTotal(pt))+' left of '+money(ptAllowance(pt)) : 'no budget set')+'</span>'+
+        '<button class="btn btn-sm" data-act="ptSpend" data-id="'+esc(pt.id)+'" style="margin-left:auto">Record spend</button></div>'+
+      (rows? '<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:110px"><col style="width:104px"><col style="width:104px"><col style="width:100px"><col style="width:104px"></colgroup>'+
+        '<thead><tr><th>Category</th><th style="text-align:right">Budget</th><th style="text-align:right">Requested</th><th style="text-align:right">Approved</th><th style="text-align:right">Spent</th><th style="text-align:right">Left</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+        : '<div class="hint" style="font-size:12px">No categories — the spend below is not split up.</div>')+
+    '</div>';
   }).join('');
   return '<div class="pg-head"><div><h1>Partner program</h1><p class="sub">'+lvls.length+' level'+(lvls.length===1?'':'s')+' \u00b7 '+
-      list.length+' partner'+(list.length===1?'':'s')+' \u00b7 '+money(approved)+' approved \u00b7 '+money(planned)+' planned</p></div>'+
+      list.length+' partner'+(list.length===1?'':'s')+' \u00b7 '+money(allowance)+' of budget held \u00b7 '+money(spent)+' spent</p></div>'+
     '<div class="pg-actions"><button class="btn" data-act="ptLevelAdd">New level</button>'+
     '<button class="btn btn-p" data-act="ptAdd">Add partner</button></div></div>'+
 
   '<div class="kpis">'+
-    kpi('Approved for partners', money(approved), list.length? 'across '+list.length+' partner'+(list.length===1?'':'s') : 'nothing approved yet')+
-    kpi('Planned against them', money(planned), approved? Math.round((planned/approved)*100)+'% of the approved budget' : 'no approved budget')+
-    kpi('Actually spent', money(spent), 'what has gone out the door')+
-    kpi('Levels designed', String(lvls.length), lvls.length? 'benefits per level are below' : 'start with the levels')+
+    kpi('Held for partners', money(allowance), list.length? 'across '+list.length+' partner'+(list.length===1?'':'s') : 'nothing set yet')+
+    kpi('Spent', money(spent), allowance? Math.round((spent/allowance)*100)+'% of the budget' : 'nothing spent')+
+    kpi('Approved, not yet spent', money(committed), requested? money(requested)+' still requested' : 'no requests waiting')+
+    kpi('Left to spend', money(left), left<0? 'over the budget' : 'room for the rest of the year')+
   '</div>'+
 
-  '<div class="card"><div class="card-h"><h2>Levels and benefits</h2><span class="hint">what a partner gets at each level</span></div>'+
-    (lvlRows? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:22%">Level</th><th style="width:16%">Cost to them</th><th>Benefits</th><th style="width:10%;text-align:right">Partners</th></tr></thead><tbody>'+lvlRows+'</tbody></table></div>'
-      : '<div class="card-b">'+emptyBox('No levels yet','Design the ladder first — Gold, Silver, whatever you sell — with what each level is entitled to. Partners go on a level after that.')+'</div>')+
+  '<div class="card"><div class="card-h"><h2>Levels</h2><span class="hint">what it costs them, and what we hold for them</span></div>'+
+    (lvlRows? '<div class="tbl-wrap"><table class="tbl"><colgroup><col style="width:20%"><col style="width:14%"><col style="width:13%"><col><col style="width:9%"></colgroup>'+
+      '<thead><tr><th>Level</th><th>Cost to them</th><th>Budget we hold</th><th>Inclusions</th><th style="text-align:right">Partners</th></tr></thead><tbody>'+lvlRows+'</tbody></table></div>'
+      : '<div class="card-b">'+emptyBox('No levels yet','Design the ladder first — Gold, Silver, whatever you sell — with the budget each level holds and what that money buys. Partners go on a level after that.')+'</div>')+
   '</div>'+
 
-  '<div class="card"><div class="card-h"><h2>Partners</h2><span class="hint">approved budget, what is planned and what is spent</span></div>'+
-    (ptRows? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Company</th><th>Level</th><th style="text-align:right">Approved</th><th style="text-align:right">Planned</th><th style="text-align:right">Spent</th><th></th></tr></thead><tbody>'+ptRows+'</tbody></table></div>'
-      : '<div class="card-b">'+emptyBox('No partners yet','Add a partner and pick their level. A new company name creates the profile on the spot, and expenses you tag to them land here and in the budget.')+'</div>')+
+  '<div class="card"><div class="card-h"><h2>Partners</h2><span class="hint">budget, spent and what is left'+(requested? ' \u00b7 '+money(requested)+' requested' : '')+'</span></div>'+
+    (ptRows? '<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:14%"><col style="width:12%"><col style="width:11%"><col style="width:11%"><col style="width:12%"><col style="width:13%"></colgroup>'+
+      '<thead><tr><th>Company</th><th>Level</th><th style="text-align:right">Budget</th><th style="text-align:right">Spent</th><th style="text-align:right">Approved</th><th style="text-align:right">Left</th><th></th></tr></thead><tbody>'+ptRows+'</tbody></table></div>'
+      : '<div class="card-b">'+emptyBox('No partners yet','Add a partner and pick their level. A new company name creates the profile on the spot, then every request and purchase draws down the category it belongs to.')+'</div>')+
+  '</div>'+
+
+  '<div class="card"><div class="card-h"><h2>Where the money is going</h2><span class="hint">category by category, per partner</span></div>'+
+    '<div class="card-b" style="padding-top:0">'+(draw || emptyBox('Nothing itemised yet','Give a level inclusions — merch, a marketing video — and a partner on that level starts with those categories and their budgets.'))+'</div>'+
   '</div>';
 }
 
@@ -6708,6 +6993,56 @@ function onClick(e){
     biTierRefresh();
     return;
   }
+  if(act==='ptLineAdd' || act==='ptLineDel'){
+    state.ptLines = readPtLinesBox('ptl_lines', state.ptLines);
+    if(act === 'ptLineAdd') state.ptLines.push({id:uid('pli'), name:'', amount:0});
+    else { const i = Number(el.dataset.i); if(!isNaN(i)) state.ptLines.splice(i, 1); }
+    const tb = document.getElementById('ptl_lines');
+    if(tb) tb.innerHTML = ptLineRowsHTML();
+    refreshPtMoney();
+    return;
+  }
+  if(act==='ptPLineAdd' || act==='ptPLineDel'){
+    state.ptPLines = readPtLinesBox('ptp_lines', state.ptPLines);
+    state.ptPSpend = readPtSpendBox(state.ptPSpend);
+    if(act === 'ptPLineAdd') state.ptPLines.push({id:uid('pli'), name:'', amount:0});
+    else { const i = Number(el.dataset.i); if(!isNaN(i)) state.ptPLines.splice(i, 1); }
+    refreshPtLines();
+    refreshPtSpend();
+    return;
+  }
+  if(act==='ptPSpendAdd' || act==='ptPSpendDel'){
+    state.ptPLines = readPtLinesBox('ptp_lines', state.ptPLines);
+    state.ptPSpend = readPtSpendBox(state.ptPSpend);
+    if(act === 'ptPSpendAdd'){
+      state.ptPSpend.push({id:uid('ps'), what:'', line:(state.ptPLines[0]||{}).id||'',
+        date:todayISO(), amount:0, status:'Requested'});
+    } else {
+      const i = Number(el.dataset.i);
+      if(!isNaN(i)) state.ptPSpend.splice(i, 1);
+    }
+    refreshPtSpend();
+    refreshPtMoney();
+    return;
+  }
+  if(act==='ptFromLevel'){
+    const sel = document.getElementById('pt_lv');
+    const lv = partnerLevelOf(sel? String(sel.value||'') : '');
+    if(!lv){ toast('Pick a level first'); return; }
+    state.ptPLines = readPtLinesBox('ptp_lines', state.ptPLines);
+    const have = {};
+    state.ptPLines.forEach(function(l){ have[String(l.name||'').toLowerCase()] = 1; });
+    ptLevelLines(lv).forEach(function(x){
+      const nm = String(x.name||'');
+      if(!nm || have[nm.toLowerCase()]) return;
+      state.ptPLines.push({id:uid('pli'), name:nm, amount:Math.max(0, Number(x.amount)||0)});
+      have[nm.toLowerCase()] = 1;
+    });
+    refreshPtLines();
+    toast('Inclusions copied from '+lv.name);
+    return;
+  }
+  if(act==='ptSpend'){ const p0 = partnerById(id); if(p0) openPartnerForm(p0, true); return; }
   if(act==='ptLevelAdd'){ modal('New level', formPartnerLevel({}), {}); return; }
   if(act==='ptLevelOpen'){ const l0 = partnerLevelOf(id); if(l0){ modal('Partner level', formPartnerLevel(l0), {}); } return; }
   if(act==='ptLevelDel'){
@@ -6720,8 +7055,8 @@ function onClick(e){
     toast('Level deleted');
     return;
   }
-  if(act==='ptAdd'){ modal('Add partner', formPartner({}), {wide:true}); return; }
-  if(act==='ptOpen'){ const p0 = partnerById(id); if(p0){ modal('Partner', formPartner(p0), {wide:true}); } return; }
+  if(act==='ptAdd'){ openPartnerForm({}, false); return; }
+  if(act==='ptOpen'){ const p0 = partnerById(id); if(p0){ openPartnerForm(p0, false); } return; }
   if(act==='ptDel'){
     const p0 = partnerById(id);
     if(!p0) return;
@@ -8026,8 +8361,13 @@ function onSubmit(e){
     l0.name = nm;
     l0.fee = Math.max(0, Number(v.fee) || 0);
     l0.basis = ['once','monthly','annual'].indexOf(v.basis) > -1? v.basis : 'annual';
+    state.ptLines = readPtLinesBox('ptl_lines', state.ptLines);
+    l0.lines = (state.ptLines||[]).map(function(l){
+      return {id:l.id||uid('pli'), name:String(l.name||'').replace(/\s+/g,' ').trim(), amount:Math.max(0, Number(l.amount)||0)};
+    }).filter(function(l){ return l.name || l.amount; });
     l0.benefits = String(v.benefits||'').split('\n').map(function(x){ return x.replace(/\s+/g,' ').trim(); })
       .filter(function(x){ return !!x; }).map(function(x){ return {id:uid('pb'), text:x}; });
+    state.ptLinesFor = null;
     save(); clearDraft(); closeModal(); render();
     toast(editing? 'Level saved' : 'Level created');
     return;
@@ -8051,6 +8391,18 @@ function onSubmit(e){
     pt.level = v.level && partnerLevelOf(v.level)? v.level : '';
     pt.approved = Math.max(0, Number(v.approved) || 0);
     pt.note = String(v.note||'').trim();
+    state.ptPLines = readPtLinesBox('ptp_lines', state.ptPLines);
+    pt.lines = (state.ptPLines||[]).map(function(l){
+      return {id:l.id||uid('pli'), name:String(l.name||'').replace(/\s+/g,' ').trim(), amount:Math.max(0, Number(l.amount)||0)};
+    }).filter(function(l){ return l.name || l.amount; });
+    state.ptPSpend = readPtSpendBox(state.ptPSpend);
+    pt.spend = (state.ptPSpend||[]).map(function(e){
+      return {id:e.id||uid('ps'), what:String(e.what||'').replace(/\s+/g,' ').trim(), line:String(e.line||''),
+        date:(/^\d{4}-\d{2}-\d{2}$/.test(String(e.date||''))? String(e.date) : ''),
+        amount:Math.max(0, Number(e.amount)||0),
+        status:(PT_SPEND_STATUS.indexOf(e.status) > -1? e.status : 'Requested')};
+    }).filter(function(e){ return e.what || e.amount; });
+    state.ptPFor = null;
     save(); clearDraft(); closeModal(); render();
     toast(editing? 'Partner saved' : co.name+' is a partner now');
     return;
@@ -8350,6 +8702,7 @@ function onSubmit(e){
 
 function onChange(e){
   if(modalOpen) queueDraft();
+  if(e.target && e.target.dataset && e.target.dataset.role === 'ptMoneyLive'){ refreshPtMoney(); return; }
   if(e.target.id==='importFile'){ importJSONFile(e.target.files[0]); return; }
   const role = e.target.dataset.role;
   if(!role) return;
@@ -8638,6 +8991,7 @@ function onInput(e){
   }
   if(role==='evStart'){ evStartChanged(e.target); return; }
   if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
+  if(role==='ptBudgetLive' || role==='ptMoneyLive'){ refreshPtMoney(); return; }
   if(role==='plUnit' || role==='plLive'){ const f2 = e.target.closest? e.target.closest('form[data-form="plan"]') : null; if(!f2) return; readPlanForm(); const sm2 = document.getElementById('pl_sum'); if(sm2) sm2.innerHTML = plSummaryHTML(); return; }
   if(role==='evSearch'){
     const drop = document.getElementById('ev_drop');
