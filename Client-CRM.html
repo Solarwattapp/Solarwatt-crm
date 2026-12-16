@@ -5646,7 +5646,7 @@ function onClick(e){
     st.done = true; st.doneAt = todayISO();
     save(); render();
     const nx = kbNextStep(c);
-    if(nx) toast('Step done — now: '+nx.title+(nx.owner? ' ('+nx.owner+')':''));
+    if(nx) toast('Step done — now: '+nx.title+(nx.owner? ' · '+nx.owner : '')+' → '+tkLaneLabel(nx.owner));
     else if(!kbMaybeFinish(c.id)) toast('All steps done on '+c.title);
     return;
   }
@@ -6648,7 +6648,9 @@ function onSubmit(e){
     else if(!Number(c.pos)) c.pos = kbNextPos(wantCol, c.id);
     state.kbStepsFor = null;
     save(); clearDraft(); closeModal(); render();
-    toast(editing? 'Project updated' : 'Project added');
+    const nxk = kbNextStep(c);
+    toast((editing? 'Project updated' : 'Project added')+
+      (nxk? ' \u00b7 '+(String(nxk.owner||'').trim() || 'unowned')+' \u2192 '+tkLaneLabel(nxk.owner) : ' \u00b7 no steps yet'));
     if(kbAllStepsDone(c)) kbMaybeFinish(c.id);
     return;
   }
@@ -9561,15 +9563,40 @@ function tkMe(){
   if(typeof DB.settings.me === 'string') return DB.settings.me.trim();
   return '';   /* nobody picked yet — unowned steps count as yours */
 }
+/* a step can carry a full name, a first name, an initial or an email - all of them are the same person */
+function tkNameTokens(who){
+  return String(who||'').toLowerCase()
+    .replace(/@[^\s,;]+/g,' ')      /* eldar.nasrutdinov@fox-ess.com is the person, not the domain */
+    .replace(/[._-]+/g,' ')
+    .replace(/[^a-z0-9\s]/g,' ')
+    .replace(/\s+/g,' ').trim().split(' ').filter(Boolean);
+}
+function tkSamePerson(a, b){
+  const A = tkNameTokens(a), B = tkNameTokens(b);
+  if(!A.length || !B.length) return false;
+  if(A.join(' ') === B.join(' ')) return true;
+  /* one is a shorter version of the other: "Eldar" or "Eldar N" vs "Eldar Nasrutdinov" */
+  const small = A.length <= B.length? A : B, big = A.length <= B.length? B : A;
+  const same = function(x, y){ return x === y || (x.length === 1 && y.charAt(0) === x); };
+  if(small.length === 1) return same(small[0], big[0]) || same(small[0], big[big.length-1]);
+  if(small.length === 2 && same(small[0], big[0]) && same(small[1], big[big.length-1])) return true;
+  return false;
+}
 function tkLaneOf(owner){
-  const o = String(owner||'').trim().toLowerCase();
+  const o = String(owner||'').trim();
   if(!o) return 'mine';
-  const me = tkMe().toLowerCase();
-  if(me && o === me) return 'mine';
-  for(let i=0;i<allTeam().length;i++){
-    if(String(allTeam()[i]||'').trim().toLowerCase() === o) return 'team';
+  const me = tkMe();
+  if(me && tkSamePerson(o, me)) return 'mine';
+  const team = allTeam();
+  for(let i=0;i<team.length;i++){
+    if(tkSamePerson(o, team[i])) return 'team';
   }
   return 'ext';
+}
+function tkLaneLabel(owner){
+  const lane = tkLaneOf(owner);
+  for(let i=0;i<TK_LANES.length;i++){ if(TK_LANES[i][0] === lane) return TK_LANES[i][1]; }
+  return 'I need to do';
 }
 function tkLaneItems(lane){
   const out = [];
@@ -9868,7 +9895,8 @@ function kbStepsTable(){
       '<button type="button" class="btn btn-sm" data-act="kbStepSort" title="Order the steps by their due date, undated ones last">Sort by due date</button>'+
       '<span style="font-size:11px;color:var(--ink3);margin-left:auto">&#9650;&#9660; puts them in your own order</span>'+
     '</div>'+
-    '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Tick a step done and the first open one in this list becomes the step holding the project \u2014 so the order here is the order you work through them. The owner field suggests this company\'s contacts and your team \u2014 the envelope emails them a follow-up. Urgency sits on Auto until you pick one: 10+ days out reads <b style="color:#1E7A4C">!</b>, 2\u20139 days <b style="color:#B8720E">!!</b>, anything closer or late <b style="color:#B3261E">!!!</b>.</div>';
+    '<div style="font-size:11px;color:var(--ink3);margin-top:5px">Tick a step done and the first open one in this list becomes the step holding the project \u2014 so the order here is the order you work through them. The owner field suggests this company\'s contacts and your team \u2014 the envelope emails them a follow-up. Urgency sits on Auto until you pick one: 10+ days out reads <b style="color:#1E7A4C">!</b>, 2\u20139 days <b style="color:#B8720E">!!</b>, anything closer or late <b style="color:#B3261E">!!!</b>.</div>'+
+    '<div style="font-size:11px;color:var(--ink3);margin-top:4px">On save, the first open step decides where the project waits in Tasks: <b>you \u2192 I need to do</b>, <b>a name from your team \u2192 Internal team</b>, <b>anyone else \u2192 External</b>. A short name is enough \u2014 \u201cEldar\u201d matches \u201cEldar Nasrutdinov\u201d. Steps further down stay in Later steps until their turn.</div>';
 }
 function refreshKbSteps(){
   const box = document.getElementById('kb_stepsWrap');
