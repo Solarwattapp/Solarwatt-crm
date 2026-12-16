@@ -838,13 +838,16 @@ function hydrate(p){
   /* roadshow plans: the tour, its packages and its towns come back with the rest of the book */
   DB.plans = (Array.isArray(p.plans)? p.plans : []).filter(function(x){ return x && x.id; }).map(function(x){
     return {id:x.id, name:String(x.name||'Roadshow'), created:x.created||'', note:String(x.note||''),
-      unit:Math.max(0, Number(x.unit)||0),
+      unit:Math.max(0, Number(x.unit)||0), gst:(String(x.gst||'') === 'inc'? 'inc' : 'exc'),
       tiers:(Array.isArray(x.tiers)? x.tiers : []).filter(function(t){ return t && (Number(t.n)||0) > 0; })
         .map(function(t){ return {n:Math.max(1, Math.floor(Number(t.n)||0)), p:Math.max(0, Number(t.p)||0)}; }),
       locs:(Array.isArray(x.locs)? x.locs : []).filter(function(l){ return l && typeof l === 'object'; }).map(function(l){
+        const ch = String(l.choice||'');
         return {id:l.id||uid('pl'), city:String(l.city||''), state:evStateCode(l.state),
           date:(/^\d{4}-\d{2}-\d{2}$/.test(String(l.date||''))? String(l.date) : ''), place:String(l.place||''),
-          on:!!l.on, act:Math.max(0, Number(l.act)||0), evId:String(l.evId||'')};
+          choice:(ch === 'part' || ch === 'visit' || ch === 'skip')? ch : (l.on === false? 'skip' : 'part'),
+          visit:Math.max(0, Number(l.visit)||0), on:(ch !== 'skip'),
+          act:Math.max(0, Number(l.act)||0), evId:String(l.evId||'')};
       })};
   });
   const kbBack = kbLoad(p.kanban);
@@ -1616,7 +1619,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, kbdSteps:[], actPoints:[], actPointsFor:null, actToKb:false, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, kbdSteps:[], actPoints:[], actPointsFor:null, actToKb:false, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evFOwner:'', evFTour:'', evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -3059,6 +3062,45 @@ function viewSTC(){
 /* A show, a roadshow, a customer visit. Each one can carry its own prep projects
    on the board (a project points back here through card.eventId), notes and links. */
 const EV_TYPES = ['Trade show','Roadshow','Customer meeting','Site visit','Training','Webinar','Internal','Other'];
+/* a town – or a whole event – is either sponsored, just visited, or skipped. The diary says which at a glance. */
+const EV_PARTS = [['part','Participate'],['visit','Visit only'],['skip','Skipping']];
+const EV_PART_TONE = {
+  part:  {k:'#2F7A46', bg:'#E9F5EC', bd:'#BBDFC6', n:'Participating'},
+  visit: {k:'#B07C0B', bg:'#FCF4E1', bd:'#EDD9A8', n:'Visiting'},
+  skip:  {k:'#B4482E', bg:'#FBEAE6', bd:'#EFC7BC', n:'Skipping'}
+};
+function evPartOf(e){
+  const p = String((e && e.part) || '');
+  for(let i=0;i<EV_PARTS.length;i++){ if(EV_PARTS[i][0] === p) return p; }
+  return '';
+}
+function evPartName(p){ for(let i=0;i<EV_PARTS.length;i++){ if(EV_PARTS[i][0] === p) return EV_PARTS[i][1]; } return ''; }
+function evToneOf(e){
+  const p = evPartOf(e);
+  if(p) return EV_PART_TONE[p].k;
+  return EV_TONE[(e && e.type) || 'Other'] || '#7C8A94';
+}
+function evPartStyle(e){
+  const p = evPartOf(e);
+  if(!p) return '';
+  const t = EV_PART_TONE[p];
+  return 'background:'+t.bg+';border-color:'+t.bd;
+}
+/* GST: ten per cent (GST_RATE lives with the stock code), and every figure remembers which way it was quoted */
+function gstBasisOf(x){ return String((x && x.gst) || '') === 'inc'? 'inc' : 'exc'; }
+function gstExcl(amount, basis){
+  const a = Math.max(0, Number(amount) || 0);
+  return basis === 'inc'? Math.round((a / (1 + GST_RATE)) * 100) / 100 : a;
+}
+function gstIncl(amount, basis){
+  const a = Math.max(0, Number(amount) || 0);
+  return basis === 'inc'? a : Math.round(a * (1 + GST_RATE) * 100) / 100;
+}
+function gstPart(amount, basis){
+  const a = Math.max(0, Number(amount) || 0);
+  return Math.round((a - gstExcl(a, basis)) * 100) / 100;
+}
+function gstTag(basis){ return basis === 'inc'? 'incl GST' : 'excl GST'; }
 const EV_STATUS = ['Planned','Confirmed','Attending','Done','Cancelled'];
 const EV_LIVE = ['Planned','Confirmed','Attending'];
 const EV_TONE = {'Trade show':'#0B5754','Roadshow':'#25547C','Customer meeting':'#215F45','Site visit':'#9A6714','Training':'#5B4B8A','Webinar':'#25547C','Internal':'#7C8A94','Other':'#7C8A94'};
@@ -3206,9 +3248,50 @@ function evOcc(e, startISO){
   o.occOf = e.id;
   return o;
 }
+/* the calendar filter: one organiser, one tour, or everything */
+function evFClear(){ state.evFOwner = ''; state.evFTour = ''; }
+function evOwners(){
+  const seen = {}, out = [];
+  events().forEach(function(e){
+    const o = String(e.owner||'').trim();
+    if(!o || seen[o]) return;
+    seen[o] = 1; out.push(o);
+  });
+  return out.sort();
+}
+function evTours(){
+  const seen = {}, out = [];
+  events().forEach(function(e){
+    const t = String(e.seriesName||'').trim();
+    if(!t || seen[t]) return;
+    seen[t] = 1; out.push(t);
+  });
+  return out.sort();
+}
+function evPass(e){
+  const o = String(state.evFOwner||''), t = String(state.evFTour||'');
+  if(o && String(e.owner||'').trim() !== o) return false;
+  if(t && String(e.seriesName||'').trim() !== t) return false;
+  return true;
+}
+function evFilterBarHTML(){
+  const own = evOwners(), tour = evTours();
+  if(!own.length && !tour.length) return '';
+  const oSel = '<option value="">Every organiser</option>'+own.map(function(o){ return '<option value="'+esc(o)+'"'+((state.evFOwner||'')===o? ' selected':'')+'>'+esc(o)+'</option>'; }).join('');
+  const tSel = '<option value="">Every tour</option>'+tour.map(function(t){ return '<option value="'+esc(t)+'"'+((state.evFTour||'')===t? ' selected':'')+'>'+esc(t)+'</option>'; }).join('');
+  const on = !!(state.evFOwner || state.evFTour);
+  return '<div class="filterbar" style="margin:0 0 12px">'+
+    '<span style="font-size:11px;color:var(--ink3);text-transform:uppercase;letter-spacing:.05em;margin-right:2px">Show</span>'+
+    '<select class="inp" id="ev_fowner" data-role="evFOwner" style="max-width:200px;height:32px;padding:0 8px;font-size:12.5px">'+oSel+'</select>'+
+    '<select class="inp" id="ev_ftour" data-role="evFTour" style="max-width:220px;height:32px;padding:0 8px;font-size:12.5px">'+tSel+'</select>'+
+    (on? '<button class="fbtn" data-act="evFClear">Clear filter</button>' : '')+
+    '<span style="font-size:11.5px;color:var(--ink3);margin-left:auto">green \u00b7 participating &nbsp; amber \u00b7 visiting &nbsp; red \u00b7 skipping</span>'+
+  '</div>';
+}
 function evDayOccs(iso){
   const out = [];
   events().forEach(function(e){
+    if(!evPass(e)) return;
     evOccDates(e, iso, iso).forEach(function(d){ out.push(evOcc(e, d)); });
   });
   return out.sort(function(a, b){
@@ -3223,6 +3306,7 @@ function evComingOccs(horizon){
   const to = addDaysISO(today, typeof horizon === 'number'? horizon : 400);
   const out = [];
   events().filter(evLive).forEach(function(e){
+    if(!evPass(e)) return;
     const ds = evOccDates(e, today, to);
     if(ds.length) out.push(evOcc(e, ds[0]));
   });
@@ -3527,15 +3611,15 @@ function evChipLabel(e){
 function evChip(e){
   const base = e.occOf || e.id;
   const rp = evRepeatKey(e) !== 'none'? '<span class="cal-rp" title="'+esc(evRepeatText(e))+'">&#8635;</span>' : '';
-  return '<button type="button" class="cal-ev" data-act="viewEvent" data-id="'+base+'" data-v="'+esc(e.start||'')+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
-    '<i style="background:'+(EV_TONE[e.type||'Other'] || '#7C8A94')+'"></i><span>'+esc(evChipLabel(e))+'</span>'+rp+'</button>';
+  return '<button type="button" class="cal-ev" data-act="viewEvent" data-id="'+base+'" data-v="'+esc(e.start||'')+'"'+(evPartStyle(e)? ' style="'+evPartStyle(e)+'"':'')+' title="'+esc(evLabel(e))+' — click for the full picture">'+
+    '<i style="background:'+evToneOf(e)+'"></i><span>'+esc(evChipLabel(e))+'</span>'+rp+'</button>';
 }
 function evBigCard(e){
-  const tone = EV_TONE[e.type||'Other'] || '#7C8A94';
+  const tone = evToneOf(e);
   const clock = e.allday? 'All day' : (evTime(e) || '');
   const where = [e.city, evStateCode(e.state)].filter(Boolean).join(' ');
-  const meta = [e.type || '', where, e.booth? 'Stand '+e.booth : ''].filter(Boolean).join(' · ');
-  return '<button type="button" class="cal-ev big" data-act="viewEvent" data-id="'+(e.occOf || e.id)+'" data-v="'+esc(e.start||'')+'" title="'+esc(evLabel(e))+' — click for the full picture">'+
+  const meta = [e.type || '', evPartName(evPartOf(e)), where, e.booth? 'Stand '+e.booth : ''].filter(Boolean).join(' · ');
+  return '<button type="button" class="cal-ev big" data-act="viewEvent" data-id="'+(e.occOf || e.id)+'" data-v="'+esc(e.start||'')+'"'+(evPartStyle(e)? ' style="'+evPartStyle(e)+'"':'')+' title="'+esc(evLabel(e))+' — click for the full picture">'+
     '<i style="background:'+tone+'"></i>'+
     '<span class="bk">'+
       (clock || evRepeatKey(e) !== 'none'? '<span class="tm">'+esc([clock, evRepeatKey(e) !== 'none'? '↻':'', evModeOf(e) === 'online'? 'Online':''].filter(Boolean).join(' · '))+'</span>' : '')+
@@ -3650,6 +3734,7 @@ function viewEvents(){
   const gridCls = 'cal'+(v === 'month'? '' : v === 'week'? ' wk' : ' fn');
   const gridStyle = cols === 5? ' style="grid-template-columns:repeat(5,minmax(0,1fr))"' : '';
 
+  const filterBar = evFilterBarHTML();
   return ''+
   '<div class="pg-head"><div><h1>Calendar</h1><p class="sub">'+events().length+' events · '+liveNow.length+' to come · '+inView+' '+scope+' · meetings, site visits and shows, with the prep projects that make them happen</p></div>'+
     '<div class="pg-actions">'+
@@ -3659,6 +3744,7 @@ function viewEvents(){
       '</div>'+
       '<button class="btn" data-act="evMonth" data-v="today">Today</button><button class="btn btn-p" data-act="newEvent">New event</button></div></div>'+
 
+  filterBar+
   '<div class="card"><div class="card-h"><h2>'+esc(title)+'</h2>'+
     '<div class="ev-tools">'+
       '<div class="seg">'+EV_VIEWS.map(function(x){
@@ -3844,13 +3930,23 @@ function plans(){ if(!Array.isArray(DB.plans)) DB.plans = []; return DB.plans; }
 function planById(id){ const l = plans(); for(let i=0;i<l.length;i++){ if(l[i].id === id) return l[i]; } return null; }
 function planLocs(p){ return (p && Array.isArray(p.locs))? p.locs : []; }
 function planTiers(p){ return (p && Array.isArray(p.tiers))? p.tiers : []; }
-function planSel(p){ return planLocs(p).filter(function(l){ return !!l.on; }); }
+function planChoice(l){
+  const c = String((l && l.choice) || '');
+  if(c === 'part' || c === 'visit' || c === 'skip') return c;
+  return (l && l.on)? 'part' : 'skip';          /* rows saved before the towns had a decision */
+}
+function planSel(p){ return planLocs(p).filter(function(l){ return planChoice(l) === 'part'; }); }
+function planVisits(p){ return planLocs(p).filter(function(l){ return planChoice(l) === 'visit'; }); }
+function planGoing(p){ return planLocs(p).filter(function(l){ return planChoice(l) !== 'skip'; }); }
 /* you can buy the tour as a package (six towns for one price) or town by town.
    the cheapest honest answer wins: whichever mix covers the ticked towns for less. */
 function planCost(p){
   const n = planSel(p).length;
+  const visits = planVisits(p);
+  const visitCost = visits.reduce(function(m, l){ return m + Math.max(0, Number(l.visit) || 0); }, 0);
   const unit = Math.max(0, Number(p && p.unit) || 0);
-  if(!n) return {n:0, cost:0, per:0, mix:'nothing ticked yet'};
+  if(!n) return {n:0, visits:visits.length, visitCost:visitCost, cost:visitCost, per:0,
+    mix:(visits.length? visits.length+' visit'+(visits.length===1?'':'s')+' only' : 'nothing ticked yet')};
   let best = n * unit;
   let label = n + (n === 1? ' town at the single rate' : ' towns at the single rate');
   planTiers(p).forEach(function(t){
@@ -3866,29 +3962,40 @@ function planCost(p){
       label = packs + ' \u00d7 '+size+'-town package'+(rest? ' + '+rest+' at the single rate' : '');
     }
   });
-  return {n:n, cost:best, per:n? best/n : 0, mix:label};
+  return {n:n, visits:visits.length, visitCost:visitCost, cost:best + visitCost, per:n? best/n : 0,
+    mix:label + (visits.length? ' + '+visits.length+' visit'+(visits.length===1?'':'s') : '')};
 }
+/* every figure is brought back to excl GST so the totals are like for like, and the GST is kept apart */
 function mktTotals(){
   const linked = {};
-  let planned = 0, actual = 0, ticked = 0;
+  let planned = 0, actual = 0, part = 0, visits = 0;
   plans().forEach(function(p){
+    const basis = gstBasisOf(p);
     const c = planCost(p);
-    planned += c.cost;
-    ticked += c.n;
+    planned += gstExcl(c.cost, basis);
+    part += c.n; visits += c.visits;
     planLocs(p).forEach(function(l){
       if(l.evId) linked[l.evId] = 1;
-      actual += Math.max(0, Number(l.act) || 0);
+      actual += gstExcl(Number(l.act) || 0, basis);
     });
   });
   let loosePlanned = 0, looseActual = 0, looseN = 0;
   events().forEach(function(e){
     if(linked[e.id]) return;
+    const basis = gstBasisOf(e);
     const b = Math.max(0, Number(e.budget) || 0), c = Math.max(0, Number(e.cost) || 0);
     if(b || c) looseN++;
-    loosePlanned += b; looseActual += c;
+    loosePlanned += gstExcl(b, basis); looseActual += gstExcl(c, basis);
   });
-  return {planned:planned + loosePlanned, actual:actual + looseActual, budget:Math.max(0, Number(DB.settings.mktBudget) || 0),
-    ticked:ticked, loosePlanned:loosePlanned, looseActual:looseActual, looseN:looseN};
+  const plannedExcl = Math.round((planned + loosePlanned) * 100) / 100;
+  const actualExcl = Math.round((actual + looseActual) * 100) / 100;
+  const budgetRaw = Math.max(0, Number(DB.settings.mktBudget) || 0);
+  const budgetExcl = Math.round(gstExcl(budgetRaw, gstBasisOf({gst:DB.settings.mktBudgetGst})) * 100) / 100;
+  return {planned:plannedExcl, actual:actualExcl, budget:budgetExcl,
+    gst:Math.round(plannedExcl * GST_RATE * 100) / 100, actualGst:Math.round(actualExcl * GST_RATE * 100) / 100,
+    incl:Math.round(plannedExcl * (1 + GST_RATE) * 100) / 100,
+    part:part, visits:visits, ticked:part + visits,
+    loosePlanned:loosePlanned, looseActual:looseActual, looseN:looseN};
 }
 /* one roadshow, many towns: the town goes on the end of the name */
 function rsTitle(name, city){
@@ -3903,8 +4010,10 @@ function planShare(p){ const c = planCost(p); return Math.round(c.per * 100) / 1
    a town already on the calendar is kept up to date, never doubled. */
 function planSend(plan, all){
   if(!plan) return {made:0, kept:0, n:0};
-  const list = all? planLocs(plan) : planSel(plan);
+  /* skipping towns never reach the diary; a visit gets its own line with the visit price */
+  const list = all? planGoing(plan) : planGoing(plan);
   const per = planShare(plan);
+  const basis = gstBasisOf(plan);
   let made = 0, kept = 0;
   list.forEach(function(l){
     if(!String(l.city||'').trim() && !String(l.date||'').trim()) return;
@@ -3925,7 +4034,9 @@ function planSend(plan, all){
     e.place = String(l.place||'').trim() || e.place || '';
     e.series = plan.id;
     e.seriesName = plan.name;
-    e.budget = per;
+    e.part = planChoice(l);
+    e.gst = basis;
+    e.budget = planChoice(l) === 'visit'? Math.max(0, Number(l.visit) || 0) : per;
     if(Number(l.act)) e.cost = Number(l.act);
     if(!Array.isArray(e.docs)) e.docs = [];
     l.evId = e.id;
@@ -3944,10 +4055,11 @@ function planBarHTML(){
   const used = Math.min(100, Math.round((t.planned / t.budget) * 100));
   const over = t.planned > t.budget;
   return '<div style="display:flex;align-items:baseline;justify-content:space-between;font-size:12px;margin-bottom:7px">'+
-      '<span><b>'+money(t.planned)+'</b> planned of '+money(t.budget)+'</span>'+
+      '<span><b>'+money(t.planned)+'</b> planned of '+money(t.budget)+' <span style="color:var(--ink3)">excl GST</span></span>'+
       '<span style="color:'+(over? '#B4482E' : 'var(--ink3)')+'">'+(over? money(t.planned - t.budget)+' over' : money(t.budget - t.planned)+' left')+'</span></div>'+
     '<div style="height:9px;border-radius:5px;background:#EDF2F1;overflow:hidden"><div style="height:100%;width:'+used+'%;background:'+(over? '#B4482E' : 'var(--teal)')+'"></div></div>';
 }
+
 function planInvited(plan){ return planLocs(plan).length; }
 function planSent(plan){ return planLocs(plan).filter(function(l){ return !!l.evId; }).length; }
 function viewPlanner(){
@@ -3955,17 +4067,21 @@ function viewPlanner(){
   const list = plans();
   const rows = list.map(function(p){
     const c = planCost(p);
+    const basis = gstBasisOf(p);
+    const excl = gstExcl(c.cost, basis), gst = Math.round(excl * GST_RATE * 100) / 100;
     const sent = planSent(p), all = planInvited(p);
+    const spentExcl = planLocs(p).reduce(function(m,l){ return m + gstExcl(Number(l.act)||0, basis); }, 0);
     return '<tr data-act="planOpen" data-id="'+esc(p.id)+'" style="cursor:pointer">'+
-      '<td style="white-space:normal"><b>'+esc(p.name)+'</b><div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+(planTiers(p).length? planTiers(p).map(function(x){ return x.n+' towns '+money(x.p); }).join(' · ') : 'no package deal')+(Number(p.unit)? ' · single '+money(Number(p.unit)) : '')+'</div></td>'+
-      '<td style="white-space:nowrap">'+c.n+' of '+all+'</td>'+
+      '<td style="white-space:normal"><b>'+esc(p.name)+'</b><div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+
+        (planTiers(p).length? planTiers(p).map(function(x){ return x.n+' towns '+money(x.p); }).join(' · ') : 'no package deal')+
+        (Number(p.unit)? ' · single '+money(Number(p.unit)) : '')+' · '+gstTag(basis)+'</div></td>'+
+      '<td style="white-space:nowrap">'+c.n+' part'+(c.visits? '<div style="font-size:11px;color:var(--ink3)">'+c.visits+' visit</div>' : '')+'</td>'+
       '<td style="white-space:normal;color:var(--ink3);font-size:12px">'+esc(c.mix)+'</td>'+
-      '<td style="text-align:right;white-space:nowrap"><b>'+money(c.cost)+'</b></td>'+
-      '<td style="text-align:right;white-space:nowrap">'+(function(){
-        const act = planLocs(p).reduce(function(m,l){ return m + Math.max(0, Number(l.act)||0); }, 0);
-        return act? money(act) : '<span style="color:var(--ink3)">—</span>';
-      })()+'</td>'+
-      '<td style="white-space:nowrap">'+(sent? badge('teal', sent+' in calendar')+' ' : '')+'<button class="btn btn-sm" data-act="planSend" data-id="'+esc(p.id)+'">'+(sent? 'Send new':'Send ticked')+'</button></td>'+
+      '<td style="text-align:right;white-space:nowrap"><b>'+money(excl)+'</b></td>'+
+      '<td style="text-align:right;white-space:nowrap;color:var(--ink3)">'+(gst? money(gst) : '—')+'</td>'+
+      '<td style="text-align:right;white-space:nowrap">'+(spentExcl? money(spentExcl) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+      '<td style="white-space:nowrap">'+(sent? '<div style="font-size:11px;color:var(--ink3);margin-bottom:4px">'+sent+' of '+all+' in calendar</div>' : '')+
+        '<button class="btn btn-sm" data-act="planSend" data-id="'+esc(p.id)+'">'+(sent? 'Send new':'Send to calendar')+'</button></td>'+
     '</tr>';
   }).join('');
   const loose = events().filter(function(e){
@@ -3973,29 +4089,33 @@ function viewPlanner(){
     return Math.max(0, Number(e.budget)||0) || Math.max(0, Number(e.cost)||0);
   }).sort(function(a,b){ return String(a.start||'').localeCompare(String(b.start||'')); });
   const looseRows = loose.map(function(e){
+    const basis = gstBasisOf(e);
+    const b = gstExcl(Number(e.budget)||0, basis), c = gstExcl(Number(e.cost)||0, basis);
+    const part = evPartOf(e);
     return '<tr data-act="viewEvent" data-id="'+esc(e.id)+'" style="cursor:pointer">'+
-      '<td>'+esc(evLabel(e))+'</td><td style="white-space:nowrap">'+esc(e.type||'')+'</td>'+
+      '<td>'+esc(evLabel(e))+(part? ' '+badge(part==='part'? 'good' : part==='visit'? 'watch' : 'risk', evPartName(part)) : '')+'</td>'+
+      '<td style="white-space:nowrap">'+esc(e.type||'')+'</td>'+
       '<td style="white-space:nowrap">'+(e.start? esc(fmtShort(e.start)) : '—')+'</td>'+
-      '<td style="text-align:right">'+(Number(e.budget)? money(Number(e.budget)) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
-      '<td style="text-align:right">'+(Number(e.cost)? money(Number(e.cost)) : '<span style="color:var(--ink3)">—</span>')+'</td></tr>';
+      '<td style="text-align:right">'+(b? money(b) : '<span style="color:var(--ink3)">—</span>')+'</td>'+
+      '<td style="text-align:right">'+(c? money(c) : '<span style="color:var(--ink3)">—</span>')+'</td></tr>';
   }).join('');
 
-  return '<div class="pg-head"><div><h1>Event planner</h1><p class="sub">'+list.length+' tour'+(list.length===1?'':'s')+' on the drawing board \u00b7 '+t.ticked+' towns ticked \u00b7 marketing spend, '+planYearLabel()+'</p></div>'+
+  return '<div class="pg-head"><div><h1>Event planner</h1><p class="sub">'+list.length+' tour'+(list.length===1?'':'s')+' on the drawing board \u00b7 '+t.part+' participating \u00b7 '+t.visits+' visiting \u00b7 marketing spend, '+planYearLabel()+'</p></div>'+
     '<div class="pg-actions"><button class="btn" data-act="planBudget">Annual budget'+(t.budget? ': '+money(t.budget) : '')+'</button>'+
     '<button class="btn btn-p" data-act="planAdd">New roadshow plan</button></div></div>'+
 
   '<div class="kpis">'+
-    kpi('Planned spend', money(t.planned), 'ticked towns + events with a budget')+
+    kpi('Planned spend', money(t.planned), 'excl GST \u00b7 '+money(t.incl)+' incl')+
     kpi('Actually spent', money(t.actual), t.planned? Math.round((t.actual/t.planned)*100)+'% of the plan' : 'nothing spent yet')+
-    kpi('Roadshow towns', String(t.ticked), list.length+' tour'+(list.length===1?'':'s')+' on the board')+
+    kpi('GST in the plan', money(t.gst), 'claim it back \u2014 not a real cost')+
     kpi('Room left', t.budget? money(Math.max(0, t.budget - t.planned)) : '—', t.budget? 'of '+money(t.budget)+' '+planYearLabel() : 'set an annual budget')+
   '</div>'+
 
-  '<div class="card"><div class="card-h"><h2>Marketing budget</h2><span class="hint">'+esc(planYearLabel())+' \u00b7 July to June</span></div><div class="card-b">'+planBarHTML()+'</div></div>'+
+  '<div class="card"><div class="card-h"><h2>Marketing budget</h2><span class="hint">'+esc(planYearLabel())+' \u00b7 July to June \u00b7 excl GST</span></div><div class="card-b">'+planBarHTML()+'</div></div>'+
 
   '<div class="card"><div class="card-h"><h2>Roadshow plans</h2><span class="hint">packages, towns and what each tour really costs</span></div>'+
-    (rows? '<div class="tbl-wrap"><table class="tbl"><colgroup><col style="width:31%"><col style="width:9%"><col style="width:26%"><col style="width:11%"><col style="width:10%"><col style="width:13%"></colgroup><thead><tr><th>Plan</th><th>Ticked</th><th>How it is bought</th><th style="text-align:right">Planned</th><th style="text-align:right">Spent</th><th>Calendar</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
-      : '<div class="card-b">'+emptyBox('No roadshow plan yet','Name the tour, list the towns, put in the package prices — the planner works out what the trip costs and can drop every town onto the calendar.')+'</div>')+
+    (rows? '<div class="tbl-wrap"><table class="tbl"><colgroup><col style="width:25%"><col style="width:8%"><col style="width:23%"><col style="width:11%"><col style="width:9%"><col style="width:10%"><col style="width:14%"></colgroup><thead><tr><th>Plan</th><th>Going</th><th>How it is bought</th><th style="text-align:right">Planned</th><th style="text-align:right">GST</th><th style="text-align:right">Spent</th><th>Calendar</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+      : '<div class="card-b">'+emptyBox('No roadshow plan yet','Name the tour, list the towns, say which ones you sponsor and which you only visit — the planner works out what the trip costs and can drop every town onto the calendar.')+'</div>')+
   '</div>'+
 
   '<div class="card"><div class="card-h"><h2>Events outside a plan</h2><span class="hint">one-off shows and meetings with a budget of their own</span></div>'+
@@ -4003,6 +4123,7 @@ function viewPlanner(){
       : '<div class="card-b">'+emptyBox('Nothing loose','Every event with a budget or a spend sits here, or open an event and add one.')+'</div>')+
   '</div>';
 }
+
 function plTierRows(){
   return state.plTiers.map(function(t, i){
     return '<tr class="pl-tier" data-i="'+i+'">'+
@@ -4013,34 +4134,40 @@ function plTierRows(){
 }
 function plLocRows(){
   const states = '<option value="">—</option>'+EV_STATES.map(function(x){ return '<option value="'+x[0]+'">'+x[0]+'</option>'; }).join('');
+  const choices = EV_PARTS.map(function(x){ return '<option value="'+x[0]+'">'+x[1]+'</option>'; }).join('');
   return state.plLocs.map(function(l, i){
-    const st = '<select class="inp" data-f="state">'+states.replace('value="'+esc(l.state)+'"','value="'+esc(l.state)+'" selected')+'</select>';
+    const pick = planChoice(l);
     return '<tr data-i="'+i+'">'+
-      '<td style="width:30px"><input type="checkbox" data-f="on"'+(l.on? ' checked':'')+' data-role="plTick"></td>'+
       '<td><input class="inp" data-f="city" value="'+esc(l.city||'')+'" placeholder="Melbourne"></td>'+
-      '<td style="width:74px">'+st+'</td>'+
-      '<td style="width:130px"><input class="inp" data-f="date" type="date" value="'+esc(l.date||'')+'"></td>'+
-      '<td style="width:104px"><input class="inp" data-f="act" type="number" min="0" step="50" value="'+(Number(l.act)||'')+'" placeholder="spent"></td>'+
-      '<td style="width:30px">'+(l.evId? '<span class="hint" title="This town is on the calendar" style="color:var(--teal)">&#10003;</span>' : '')+
+      '<td style="width:64px"><select class="inp" data-f="state">'+states.replace('value="'+esc(l.state||'')+'"','value="'+esc(l.state||'')+'" selected')+'</select></td>'+
+      '<td style="width:154px"><input class="inp" data-f="date" type="date" style="padding:0 4px;font-size:12px" value="'+esc(l.date||'')+'"></td>'+
+      '<td style="width:114px"><select class="inp" data-f="choice" data-role="plChoice" style="padding:0 4px">'+choices.replace('value="'+pick+'"','value="'+pick+'" selected')+'</select></td>'+
+      '<td style="width:96px"><input class="inp" data-f="visit" type="number" min="0" step="50" style="padding:0 6px" value="'+(Number(l.visit)||'')+'" placeholder="'+(pick==='visit'? 'cost':'—')+'"'+(pick==='visit'? '':' disabled')+'></td>'+
+      '<td style="width:88px"><input class="inp" data-f="act" type="number" min="0" step="50" style="padding:0 6px" value="'+(Number(l.act)||'')+'" placeholder="spent"></td>'+
+      '<td style="width:46px;white-space:nowrap">'+(l.evId? '<span class="hint" title="This town is on the calendar" style="color:var(--teal);margin-right:4px">&#10003;</span>' : '')+
         '<button type="button" class="kb-ico" data-act="plDelLoc" data-i="'+i+'" title="Remove this town">&times;</button></td>'+
     '</tr>';
-  }).join('') || '<tr><td colspan="6" style="color:var(--ink3);font-size:12px">no towns yet — add the first one</td></tr>';
+  }).join('') || '<tr><td colspan="7" style="color:var(--ink3);font-size:12px">no towns yet — add the first one</td></tr>';
 }
+
 function plSummaryHTML(){
+  const basis = String(state.plGst || 'exc') === 'inc'? 'inc' : 'exc';
   const c = planCost({locs:state.plLocs, tiers:state.plTiers, unit:Number(state.plUnit)||0});
   const unit = Number(state.plUnit)||0;
-  const n = c.n;
-  let alt = '';
+  const excl = gstExcl(c.cost, basis), gst = gstPart(c.cost, basis);
   const tiers = state.plTiers.filter(function(t){ return (Number(t.n)||0) > 0; });
+  let alt = '';
   if(tiers.length){
     alt = '<div style="font-size:12px;color:var(--ink3);margin-top:4px">Package check: '+
-      tiers.map(function(t){ return Math.floor(n/Number(t.n))+' \u00d7 '+t.n+' towns for '+money(Number(t.p)||0); }).join(' · ')+
+      tiers.map(function(t){ return Math.floor(c.n/Number(t.n))+' \u00d7 '+t.n+' towns for '+money(Number(t.p)||0); }).join(' · ')+
       (unit? ' · single town '+money(unit) : '')+'</div>';
   }
-  return '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:19px">'+money(c.cost)+'</b>'+
-    '<span style="font-size:12px;color:var(--ink3)">'+c.n+' town'+(c.n===1?'':'s')+' ticked \u00b7 '+esc(c.mix)+(c.n? ' \u00b7 '+money(c.per)+' a town' : '')+'</span></div>'+alt;
+  return '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:19px">'+money(excl)+'</b>'+
+    '<span style="font-size:12px;color:var(--ink3)">excl GST'+(gst? ' \u00b7 '+money(gst)+' GST \u00b7 '+money(excl+gst)+' incl' : '')+'</span></div>'+
+    '<div style="font-size:12px;color:var(--ink3);margin-top:3px">'+c.n+' participating'+(c.visits? ' \u00b7 '+c.visits+' visiting ('+money(c.visitCost)+')' : '')+
+      (c.n? ' \u00b7 '+money(c.per)+' a sponsored town' : '')+'</div>'+alt;
 }
-/* the rows are read back off the screen so half-typed numbers survive an add or a delete */
+
 function readPlanForm(){
   const tb = document.getElementById('pl_tiers');
   if(tb && tb.querySelectorAll){
@@ -4062,17 +4189,22 @@ function readPlanForm(){
     for(let i=0;i<(rows? rows.length : 0);i++){
       const row = rows[i];
       const g = function(f){ const el = row.querySelector('[data-f="'+f+'"]'); return el? String(el.value == null? '' : el.value) : ''; };
-      const box = row.querySelector('[data-f="on"]');
       const old = state.plLocs[Number(row.dataset.i)] || {};
+      const ch = g('choice');
       out.push({id: old.id || uid('pl'), city:g('city'), state:g('state'), date:g('date'), place: old.place || '',
-        on: box? !!box.checked : !!old.on, act: Math.max(0, Number(g('act')) || 0), evId: old.evId || ''});
+        choice: (ch === 'part' || ch === 'visit' || ch === 'skip')? ch : 'part',
+        visit: Math.max(0, Number(g('visit')) || 0),
+        act: Math.max(0, Number(g('act')) || 0), evId: old.evId || ''});
     }
     state.plLocs = out;
   }
   const u = document.getElementById('pl_unit');
   if(u) state.plUnit = Math.max(0, Number(u.value) || 0);
+  const gg = document.getElementById('pl_gst');
+  if(gg) state.plGst = String(gg.value) === 'inc'? 'inc' : 'exc';
   return state;
 }
+
 function refreshPlanForm(){
   const t = document.getElementById('pl_tiers'); if(t) t.innerHTML = plTierRows();
   const l = document.getElementById('pl_locs'); if(l) l.innerHTML = plLocRows();
@@ -4081,14 +4213,19 @@ function refreshPlanForm(){
 const PLAN_CAPITALS = [['Brisbane','QLD'],['Sydney','NSW'],['Melbourne','VIC'],['Adelaide','SA'],['Perth','WA']];
 function formPlanBudget(){
   const t = mktTotals();
+  const basis = gstBasisOf({gst:DB.settings.mktBudgetGst});
   return '<form data-form="planbudget">'+
     '<div class="field"><label for="pb_v">Annual marketing budget</label>'+
-      '<input class="inp" id="pb_v" name="budget" type="number" min="0" step="1000" value="'+(Number(DB.settings.mktBudget)||'')+'" placeholder="e.g. 120000">'+
-      '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:5px">'+esc(planYearLabel())+' runs July to June. '+money(t.planned)+' is planned right now, '+money(t.actual)+' is spent.</div></div>'+
+      '<input class="inp" id="pb_v" name="budget" type="number" min="0" step="1000" value="'+(Number(DB.settings.mktBudget)||'')+'" placeholder="e.g. 120000"></div>'+
+    '<div class="field"><label for="pb_g">That figure is</label><select class="inp" id="pb_g" name="budgetGst">'+
+      '<option value="exc"'+(basis==='exc'? ' selected':'')+'>Excl GST</option>'+
+      '<option value="inc"'+(basis==='inc'? ' selected':'')+'>Incl GST</option></select>'+
+      '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:5px">'+esc(planYearLabel())+' runs July to June. '+money(t.planned)+' excl GST is planned, '+money(t.actual)+' is spent, '+money(t.gst)+' of GST sits in the plan.</div></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px"><button type="button" class="btn" data-act="closeModal">Cancel</button>'+
       '<button type="submit" class="btn btn-p">Save budget</button></div>'+
   '</form>';
 }
+
 function formPlan(p){
   p = p || {};
   const id = p.id || '';
@@ -4097,23 +4234,32 @@ function formPlan(p){
   if(state.plFor !== (id || 'new')){
     state.plFor = id || 'new';
     state.plTiers = planTiers(p).map(function(t){ return {n:Number(t.n)||0, p:Number(t.p)||0}; });
-    state.plLocs = planLocs(p).map(function(l){ return {id:l.id||uid('pl'), city:l.city||'', state:l.state||'', date:l.date||'', place:l.place||'', on:!!l.on, act:Number(l.act)||0, evId:l.evId||''}; });
+    state.plLocs = planLocs(p).map(function(l){ return {id:l.id||uid('pl'), city:l.city||'', state:l.state||'', date:l.date||'', place:l.place||'',
+      choice:planChoice(l), visit:Number(l.visit)||0, act:Number(l.act)||0, evId:l.evId||''}; });
     state.plUnit = Number(p.unit) || 0;
+    state.plGst = gstBasisOf(p);
     if(!state.plTiers.length) state.plTiers = [{n:6, p:0}];
-    if(!state.plLocs.length) state.plLocs = [{id:uid('pl'), city:'', state:'', date:'', place:'', on:true, act:0, evId:''}];
+    if(!state.plLocs.length) state.plLocs = [{id:uid('pl'), city:'', state:'', date:'', place:'', choice:'part', visit:0, act:0, evId:''}];
   }
   return '<form data-form="plan"'+(id? ' data-id="'+esc(id)+'"':'')+'>'+
     '<div class="field"><label for="pl_nm">Tour name</label><input class="inp" id="pl_nm" name="name" required value="'+esc(p.name||'')+'" placeholder="e.g. Solar Cutters Roadshow 2027"></div>'+
     '<div class="card" style="margin:0 0 12px;background:#F7FAFA;position:sticky;top:0;z-index:2"><div class="card-b" id="pl_sum">'+plSummaryHTML()+'</div></div>'+
-    '<div class="field"><label for="pl_unit">One town on its own <span class="opt">the single-event price</span></label>'+
-      '<input class="inp" id="pl_unit" name="unit" data-role="plUnit" type="number" min="0" step="50" value="'+(Number(p.unit)||'')+'" placeholder="e.g. 3200"></div>'+
-    '<div class="field"><label>Package deals <span class="opt">the organiser sells towns in blocks — leave a block at 0 to ignore it</span></label>'+
+    '<div class="frow two">'+
+      '<div class="field"><label for="pl_unit">One sponsored town on its own</label>'+
+        '<input class="inp" id="pl_unit" name="unit" data-role="plUnit" type="number" min="0" step="50" value="'+(Number(p.unit)||'')+'" placeholder="e.g. 3200"></div>'+
+      '<div class="field"><label for="pl_gst">All prices on this tour are</label><select class="inp" id="pl_gst" name="gst" data-role="plGst">'+
+        '<option value="exc"'+(gstBasisOf(p)==='exc'? ' selected':'')+'>Excl GST</option>'+
+        '<option value="inc"'+(gstBasisOf(p)==='inc'? ' selected':'')+'>Incl GST</option></select>'+
+        '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:5px">The planner pulls everything back to excl GST, so the totals compare like for like.</div></div>'+
+    '</div>'+
+    '<div class="field"><label>Package deals <span class="opt">the organiser sells sponsored towns in blocks — leave a block at 0 to ignore it</span></label>'+
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:90px">Towns</th><th>Price</th><th></th></tr></thead><tbody id="pl_tiers">'+plTierRows()+'</tbody></table></div>'+
       '<button type="button" class="btn btn-sm" data-act="plAddTier" style="margin-top:7px">Add a package</button></div>'+
-    '<div class="field"><label>Towns <span class="opt">tick the ones you are going to, add the date once it is fixed</span></label>'+
-      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th></th><th>Town</th><th>State</th><th>Date</th><th>Spent</th><th></th></tr></thead><tbody id="pl_locs">'+plLocRows()+'</tbody></table></div>'+
+    '<div class="field"><label>Towns <span class="opt">participate or just visit — skipping towns stay off the calendar</span></label>'+
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Town</th><th>State</th><th>Date</th><th>Decision</th><th>Visit cost</th><th>Spent</th><th></th></tr></thead><tbody id="pl_locs">'+plLocRows()+'</tbody></table></div>'+
       '<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap"><button type="button" class="btn btn-sm" data-act="plAddLoc">Add a town</button>'+
-      '<button type="button" class="btn btn-sm" data-act="plCapitals" title="Brisbane, Sydney, Melbourne, Adelaide, Perth">Add the capitals</button></div></div>'+
+      '<button type="button" class="btn btn-sm" data-act="plCapitals" title="Brisbane, Sydney, Melbourne, Adelaide, Perth">Add the capitals</button></div>'+
+      '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:6px">A sponsored town carries its share of the package. A visited town costs only what you put in its visit column. A skipped town is a record only.</div></div>'+
     '<div class="field"><label for="pl_no">Notes</label><textarea class="inp" id="pl_no" name="note" placeholder="Who is going, what the package includes, travel.">'+esc(p.note||'')+'</textarea></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (id? '<button type="button" class="btn btn-d" data-act="planDel" data-id="'+esc(id)+'" style="margin-right:auto">Delete plan</button>':'')+
@@ -4122,18 +4268,22 @@ function formPlan(p){
     '</div>'+
   '</form>';
 }
-/* a roadshow is one name and a list of towns — each town becomes its own event */
+
 function rsRowsHTML(){
   const states = '<option value="">—</option>'+EV_STATES.map(function(x){ return '<option value="'+x[0]+'">'+x[0]+'</option>'; }).join('');
+  const choices = EV_PARTS.map(function(x){ return '<option value="'+x[0]+'">'+x[1]+'</option>'; }).join('');
   return (state.rsLocs||[]).map(function(l, i){
+    const pick = (l.choice === 'visit' || l.choice === 'skip')? l.choice : 'part';
     return '<tr data-i="'+i+'">'+
       '<td><input class="inp" data-f="city" value="'+esc(l.city||'')+'" placeholder="Melbourne"></td>'+
       '<td style="width:74px"><select class="inp" data-f="state">'+states.replace('value="'+esc(l.state||'')+'"','value="'+esc(l.state||'')+'" selected')+'</select></td>'+
-      '<td style="width:132px"><input class="inp" data-f="date" type="date" value="'+esc(l.date||'')+'"></td>'+
+      '<td style="width:154px"><input class="inp" data-f="date" type="date" style="padding:0 4px;font-size:12px" value="'+esc(l.date||'')+'"></td>'+
+      '<td style="width:114px"><select class="inp" data-f="choice" data-role="rsChoice" style="padding:0 4px">'+choices.replace('value="'+pick+'"','value="'+pick+'" selected')+'</select></td>'+
+      '<td style="width:92px"><input class="inp" data-f="visit" type="number" min="0" step="50" style="padding:0 6px" value="'+(Number(l.visit)||'')+'" placeholder="'+(pick==='visit'? 'cost':'—')+'"'+(pick==='visit'? '':' disabled')+'></td>'+
       '<td><input class="inp" data-f="place" value="'+esc(l.place||'')+'" placeholder="venue"></td>'+
       '<td style="width:30px"><button type="button" class="kb-ico" data-act="rsDel" data-i="'+i+'" title="Remove this town">&times;</button></td>'+
     '</tr>';
-  }).join('') || '<tr><td colspan="5" style="color:var(--ink3);font-size:12px">no towns yet — add the first one</td></tr>';
+  }).join('') || '<tr><td colspan="7" style="color:var(--ink3);font-size:12px">no towns yet — add the first one</td></tr>';
 }
 function readRoadRows(){
   const box = document.getElementById('rs_rows');
@@ -4144,7 +4294,10 @@ function readRoadRows(){
     const r = rows[i];
     const g = function(f){ const el = r.querySelector('[data-f="'+f+'"]'); return el? String(el.value == null? '' : el.value) : ''; };
     const old = (state.rsLocs||[])[Number(r.dataset.i)] || {};
-    out.push({id: old.id || uid('rl'), city:g('city'), state:g('state'), date:g('date'), place:g('place')});
+    const ch = g('choice');
+    out.push({id: old.id || uid('rl'), city:g('city'), state:g('state'), date:g('date'), place:g('place'),
+      choice: (ch === 'part' || ch === 'visit' || ch === 'skip')? ch : 'part',
+      visit: Math.max(0, Number(g('visit')) || 0)});
   }
   state.rsLocs = out;
   return out;
@@ -4157,13 +4310,16 @@ function evTypePicked(sel){
   const isRoad = String(sel && sel.value || '') === 'Roadshow';
   const box = document.getElementById('ev_road');
   if(box) box.style.display = isRoad? '' : 'none';
+  /* on a roadshow every town carries its own decision, so there is nothing to pick here */
+  const pw = document.getElementById('ev_partw');
+  if(pw) pw.style.display = isRoad? 'none' : '';
   if(!isRoad) return;
   /* every town is a day on the road, so the clock is not the point */
   const ad = document.getElementById('ev_ad');
   if(ad && !ad.checked){ ad.checked = true; evAllDayToggled(ad); }
   if(!Array.isArray(state.rsLocs) || !state.rsLocs.length){
     const ci = document.getElementById('ev_ci'), sd = document.getElementById('ev_sd');
-    state.rsLocs = [{id:uid('rl'), city:String(ci && ci.value || '').trim(), state:'', date:String(sd && sd.value || state.evDay || todayISO()), place:''}];
+    state.rsLocs = [{id:uid('rl'), city:String(ci && ci.value || '').trim(), state:'', date:String(sd && sd.value || state.evDay || todayISO()), place:'', choice:'part', visit:0}];
     refreshRoadRows();
   }
 }
@@ -4176,7 +4332,8 @@ function formEvent(ev){
   state.evDocsFor = id || 'new';
   if(state.rsFor !== (id || 'new')){
     state.rsFor = id || 'new';
-    state.rsLocs = [{id:uid('rl'), city:String(ev.city||''), state:evStateCode(ev.state)||'', date:String(ev.start || state.evDay || todayISO()), place:String(ev.place||'')}];
+    state.rsLocs = [{id:uid('rl'), city:String(ev.city||''), state:evStateCode(ev.state)||'', date:String(ev.start || state.evDay || todayISO()), place:String(ev.place||''),
+      choice:(ev.part === 'visit' || ev.part === 'skip')? ev.part : 'part', visit:Number(ev.budget)||0}];
   }
   const cos = DB.customers.slice().sort(function(a,b){ return String(a.company||'').localeCompare(String(b.company||'')); });
   const coOpts = ['<option value="">— none —</option>'].concat(cos.map(function(x){
@@ -4198,6 +4355,11 @@ function formEvent(ev){
       '<div class="field"><label for="ev_ty">Type</label><select class="inp" id="ev_ty" name="type" data-role="evType">'+typeOpts+'</select></div>'+
       '<div class="field"><label for="ev_st">Status</label><select class="inp" id="ev_st" name="status">'+statOpts+'</select></div>'+
     '</div>'+
+    '<div class="field" id="ev_partw"'+(String(ev.type||'') === 'Roadshow'? ' style="display:none"':'')+'><label for="ev_pt">Solarwatt is <span class="opt">colours the day: green participating, amber visiting, red skipping</span></label>'+
+      '<select class="inp" id="ev_pt" name="part">'+
+        '<option value=""'+((evPartOf(ev)||'')===''? ' selected':'')+'>— not set —</option>'+
+        EV_PARTS.map(function(x){ return '<option value="'+x[0]+'"'+(evPartOf(ev)===x[0]? ' selected':'')+'>'+x[1]+'</option>'; }).join('')+
+      '</select></div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="ev_sd">Starts</label><input class="inp" id="ev_sd" name="start" type="date" data-role="evStart" data-prev="'+esc(ev.start||'')+'" value="'+esc(ev.start|| state.evDay ||'')+'"></div>'+
       '<div class="field"><label for="ev_ed">Ends <span class="opt">optional</span></label><input class="inp" id="ev_ed" name="end" type="date"'+(ev.start? ' min="'+esc(ev.start)+'"':'')+' value="'+esc(ev.end|| ev.start ||'')+'"></div>'+
@@ -4213,10 +4375,10 @@ function formEvent(ev){
         ? '<div class="field"><label>Towns on this tour</label><div class="hint" style="font-size:12px;color:var(--ink3)">This is one town of <b>'+esc(ev.seriesName || 'a roadshow')+'</b>. The whole tour is managed in the Planner, where the package prices live.</div>'+
             '<button type="button" class="btn btn-sm" style="margin-top:7px" data-act="goPlan">Open the Planner</button></div>'
         : '<div class="field"><label>Towns on this roadshow <span class="opt">one event per town — the town is added to the name</span></label>'+
-            '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Town</th><th>State</th><th>Date</th><th>Venue</th><th></th></tr></thead><tbody id="rs_rows">'+rsRowsHTML()+'</tbody></table></div>'+
+            '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Town</th><th>State</th><th>Date</th><th>Decision</th><th>Visit cost</th><th>Venue</th><th></th></tr></thead><tbody id="rs_rows">'+rsRowsHTML()+'</tbody></table></div>'+
             '<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap"><button type="button" class="btn btn-sm" data-act="rsAdd">Add a town</button>'+
             '<button type="button" class="btn btn-sm" data-act="rsCapitals">Add the capitals</button></div>'+
-            '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:6px">On save every town becomes its own event — \u201cSolar Cutters Roadshow \u2014 Melbourne\u201d — so you can open one and give it its own time, stand and documents.</div></div>')+
+            '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:6px">Participating towns get a green event, visited towns an amber one and skipped towns no event at all. Each town you go to becomes its own page — \u201cSolar Cutters Roadshow \u2014 Melbourne\u201d — so you can open one and give it its own time, stand and documents.</div></div>')+
     '</div>'+
     '<div class="frow two">'+
       '<div class="field"><label for="ev_rp">Repeats</label><select class="inp" id="ev_rp" name="repeat">'+
@@ -4254,9 +4416,12 @@ function formEvent(ev){
       '<div class="field"><label for="ev_ow">Owner</label><input class="inp" id="ev_ow" name="owner" list="kb_team_ev" value="'+esc(ev.owner||'')+'" placeholder="Who is running it"><datalist id="kb_team_ev"></datalist></div>'+
       '<div class="field"><label for="ev_pe">People going <span class="opt">optional</span></label><input class="inp" id="ev_pe" name="people" value="'+esc(ev.people||'')+'" placeholder="Names, comma separated"></div>'+
     '</div>'+
-    '<div class="frow two">'+
+    '<div class="frow three">'+
       '<div class="field"><label for="ev_bu">Budget <span class="opt">optional</span></label><input class="inp" id="ev_bu" name="budget" type="number" min="0" step="50" value="'+esc(ev.budget? String(ev.budget):'')+'" placeholder="e.g. 12000"></div>'+
       '<div class="field"><label for="ev_cs">Spent so far <span class="opt">optional</span></label><input class="inp" id="ev_cs" name="cost" type="number" min="0" step="50" value="'+esc(ev.cost? String(ev.cost):'')+'" placeholder="e.g. 4500"></div>'+
+      '<div class="field"><label for="ev_gs">Those figures are</label><select class="inp" id="ev_gs" name="gst">'+
+        '<option value="exc"'+(gstBasisOf(ev)==='exc'? ' selected':'')+'>Excl GST</option>'+
+        '<option value="inc"'+(gstBasisOf(ev)==='inc'? ' selected':'')+'>Incl GST</option></select></div>'+
     '</div>'+
     '<div class="field"><label>Project on the board <span class="opt">the prep, with steps and owners</span></label>'+
       '<div class="ev-links">'+linkedHtml+'</div>'+
@@ -5718,7 +5883,7 @@ function onClick(e){
   }
   if(act==='rsAdd'){
     readRoadRows();
-    state.rsLocs.push({id:uid('rl'), city:'', state:'', date:'', place:''});
+    state.rsLocs.push({id:uid('rl'), city:'', state:'', date:'', place:'', choice:'part', visit:0});
     refreshRoadRows();
     return;
   }
@@ -5733,12 +5898,13 @@ function onClick(e){
     readRoadRows();
     PLAN_CAPITALS.forEach(function(c){
       const has = (state.rsLocs||[]).some(function(l){ return String(l.city||'').trim().toLowerCase() === c[0].toLowerCase(); });
-      if(!has) state.rsLocs.push({id:uid('rl'), city:c[0], state:c[1], date:'', place:''});
+      if(!has) state.rsLocs.push({id:uid('rl'), city:c[0], state:c[1], date:'', place:'', choice:'part', visit:0});
     });
     refreshRoadRows();
     return;
   }
   if(act==='goPlan'){ closeModal(true); go('#/planner'); return; }
+  if(act==='evFClear'){ evFClear(); render(); return; }
   if(act==='planAdd'){
     state.plFor = null;
     modal('New roadshow plan', formPlan({}), {wide:true});
@@ -5765,7 +5931,7 @@ function onClick(e){
     if(!p0) return;
     const r = planSend(p0, false);
     save(); closeModal(true); render();
-    toast(r.made? r.made+' town'+(r.made===1?'':'s')+' added to the calendar'+(r.kept? ' · '+r.kept+' already there':'') : (r.n? 'Those towns are already on the calendar' : 'Tick the towns you are going to first'));
+    toast(r.made? r.made+' town'+(r.made===1?'':'s')+' added to the calendar'+(r.kept? ' · '+r.kept+' already there':'') : (r.n? 'Those towns are already on the calendar' : 'Set at least one town to Participate or Visit first'));
     return;
   }
   if(act==='planSendAll'){
@@ -5792,7 +5958,7 @@ function onClick(e){
   }
   if(act==='plAddLoc'){
     readPlanForm();
-    state.plLocs.push({id:uid('pl'), city:'', state:'', date:'', place:'', on:true, act:0, evId:''});
+    state.plLocs.push({id:uid('pl'), city:'', state:'', date:'', place:'', choice:'part', visit:0, act:0, evId:''});
     refreshPlanForm();
     return;
   }
@@ -5807,7 +5973,7 @@ function onClick(e){
     readPlanForm();
     PLAN_CAPITALS.forEach(function(c){
       const has = state.plLocs.some(function(l){ return String(l.city||'').trim().toLowerCase() === c[0].toLowerCase(); });
-      if(!has) state.plLocs.push({id:uid('pl'), city:c[0], state:c[1], date:'', place:'', on:true, act:0, evId:''});
+      if(!has) state.plLocs.push({id:uid('pl'), city:c[0], state:c[1], date:'', place:'', choice:'part', visit:0, act:0, evId:''});
     });
     refreshPlanForm();
     return;
@@ -7008,13 +7174,17 @@ function onSubmit(e){
     p.name = nm;
     p.note = String(v.note||'').trim();
     p.unit = Math.max(0, Number(v.unit) || 0);
+    p.gst = String(v.gst||'') === 'inc'? 'inc' : 'exc';
     p.tiers = (state.plTiers||[]).filter(function(t){ return (Number(t.n)||0) > 0; }).map(function(t){
       return {n:Math.max(1, Math.floor(Number(t.n)||0)), p:Math.max(0, Number(t.p)||0)};
     });
     p.locs = (state.plLocs||[]).map(function(l){
+      const ch = String(l.choice||'');
       return {id:l.id||uid('pl'), city:String(l.city||'').replace(/\s+/g,' ').trim(), state:evStateCode(l.state),
         date:(/^\d{4}-\d{2}-\d{2}$/.test(String(l.date||''))? l.date : ''), place:String(l.place||'').trim(),
-        on:!!l.on, act:Math.max(0, Number(l.act)||0), evId:l.evId||''};
+        choice:(ch === 'part' || ch === 'visit' || ch === 'skip')? ch : 'part',
+        visit:Math.max(0, Number(l.visit)||0),
+        on:(ch !== 'skip'), act:Math.max(0, Number(l.act)||0), evId:l.evId||''};
     }).filter(function(l){ return l.city || l.date; });
     state.plFor = null;
     save(); clearDraft(); closeModal(); render();
@@ -7024,6 +7194,7 @@ function onSubmit(e){
   }
   if(kind==='planbudget'){
     DB.settings.mktBudget = Math.max(0, Number(v.budget) || 0);
+    DB.settings.mktBudgetGst = String(v.budgetGst||'') === 'inc'? 'inc' : 'exc';
     save(); clearDraft(); closeModal(); render();
     toast(DB.settings.mktBudget? 'Annual budget set to '+money(DB.settings.mktBudget) : 'Annual budget cleared');
     return;
@@ -7034,7 +7205,7 @@ function onSubmit(e){
     const start = v.start || state.evDay || todayISO();
     /* a new roadshow is not one event: every town on the list becomes its own */
     if(String(v.type||'') === 'Roadshow' && !editing){
-      const towns = readRoadRows().filter(function(r){ return String(r.city||'').trim() || String(r.date||'').trim(); });
+      const towns = readRoadRows().filter(function(r){ return (String(r.city||'').trim() || String(r.date||'').trim()) && r.choice !== 'skip'; });
       if(towns.length){
         const sid = uid('rs');
         let made = 0;
@@ -7047,7 +7218,9 @@ function onSubmit(e){
             place:String(t.place||'').replace(/\s+/g,' ').trim(), city:town, state:evStateCode(t.state),
             booth:String(v.booth||'').trim(), cid:v.cid || '', mode:'f2f', link:'', addrId:'', addrLine:'',
             repeat:'none', repeatUntil:'', owner:String(v.owner||'').trim(), people:String(v.people||'').trim(),
-            budget:0, cost:0, note:String(v.note||'').trim(), docs:(state.evDocs||[]).filter(function(d){ return String(d.name||'').trim() || String(d.url||'').trim(); }).map(function(d){
+            budget:(t.choice === 'visit'? Math.max(0, Number(t.visit)||0) : 0), cost:0,
+            part:(t.choice === 'visit'? 'visit' : 'part'), gst:(String(v.gst||'') === 'inc'? 'inc' : 'exc'),
+            note:String(v.note||'').trim(), docs:(state.evDocs||[]).filter(function(d){ return String(d.name||'').trim() || String(d.url||'').trim(); }).map(function(d){
               return {id:d.id||uid('evd'), name:String(d.name||'').trim() || 'Document', url:String(d.url||'').trim(), size:d.size||0};
             }),
             series:sid, seriesName:nm};
@@ -7056,7 +7229,8 @@ function onSubmit(e){
         });
         state.rsFor = null; state.evDocsFor = null; state.evDocs = [];
         save(); clearDraft(); closeModal(); render();
-        toast('Roadshow · '+made+' event'+(made===1?'':'s')+' created — each town has its own page');
+        const skipped = (state.rsLocs||[]).filter(function(r){ return r.choice === 'skip'; }).length;
+        toast('Roadshow \u00b7 '+made+' event'+(made===1?'':'s')+' created'+(skipped? ' \u00b7 '+skipped+' town'+(skipped===1?'':'s')+' skipped' : '')+' \u2014 each stop has its own page');
         return;
       }
     }
@@ -7092,6 +7266,8 @@ function onSubmit(e){
     e.people = String(v.people||'').trim();
     e.budget = Number(v.budget) || 0;
     e.cost = Number(v.cost) || 0;
+    e.part = (v.part === 'part' || v.part === 'visit' || v.part === 'skip')? v.part : '';
+    e.gst = String(v.gst||'') === 'inc'? 'inc' : 'exc';
     e.note = String(v.note||'').trim();
     state.evDocs = readEvDocs();
     e.docs = state.evDocs.filter(function(d){ return String(d.name||'').trim() || String(d.url||'').trim(); }).map(function(d){
@@ -7369,7 +7545,11 @@ function onChange(e){
   if(role==='evStart'){ evStartChanged(e.target); return; }
   if(role==='evAllDay'){ evAllDayToggled(e.target); return; }
   if(role==='evType'){ evTypePicked(e.target); return; }
-  if(role==='plTick'){ readPlanForm(); const sm = document.getElementById('pl_sum'); if(sm) sm.innerHTML = plSummaryHTML(); return; }
+  if(role==='plChoice'){ readPlanForm(); refreshPlanForm(); return; }
+  if(role==='rsChoice'){ readRoadRows(); refreshRoadRows(); return; }
+  if(role==='plGst'){ readPlanForm(); const sm = document.getElementById('pl_sum'); if(sm) sm.innerHTML = plSummaryHTML(); return; }
+  if(role==='evFOwner'){ state.evFOwner = String(e.target.value||''); render(); return; }
+  if(role==='evFTour'){ state.evFTour = String(e.target.value||''); render(); return; }
   if(role==='orderPdf'){
     const fl = e.target.files && e.target.files[0];
     if(!fl) return;
