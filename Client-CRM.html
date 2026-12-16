@@ -850,6 +850,7 @@ function hydrate(p){
           visit:Math.max(0, Number(l.visit)||0), on:(ch !== 'skip'),
           act:Math.max(0, Number(l.act)||0), evId:String(l.evId||'')};
       }),
+      docs:cleanDocs(x.docs),
       extras:(Array.isArray(x.extras)? x.extras : []).filter(function(e2){ return e2 && typeof e2 === 'object'; }).map(function(e2){
         return {id:e2.id||uid('ex'), title:String(e2.title||''),
           date:(/^\d{4}-\d{2}-\d{2}$/.test(String(e2.date||''))? String(e2.date) : ''),
@@ -870,6 +871,7 @@ function hydrate(p){
       date:(/^\d{4}-\d{2}-\d{2}$/.test(String(it.date||''))? String(it.date) : ''),
       status:(BUD_STATUS.indexOf(it.status) > -1? it.status : 'Planned'),
       cid:String(it.cid||''), note:String(it.note||''),
+      docs:cleanDocs(it.docs),
       tiers:(Array.isArray(it.tiers)? it.tiers : []).map(function(t){
         return {id:t.id||uid('bt'), name:String(t.name||''), price:Math.max(0, Number(t.price)||0),
           basis:(['once','monthly','annual'].indexOf(t.basis) > -1? t.basis : 'annual'), ticked:!!t.ticked};
@@ -3921,6 +3923,82 @@ function refreshEvDocs(){
   const box = document.getElementById('ev_docsWrap');
   if(box) box.innerHTML = evDocsTable();
 }
+/* ---------- a file-and-link list any record can carry ---------- */
+function cleanDocs(list){
+  return (Array.isArray(list)? list : []).map(function(d){
+    return {id:(d && d.id) || uid('doc'), name:String((d&&d.name)||'').replace(/\s+/g,' ').trim(),
+      url:String((d&&d.url)||'').trim(), size:Math.max(0, Number(d&&d.size)||0)};
+  }).filter(function(d){ return d.name || d.url; });
+}
+function docRowHTML(d, i, delAct){
+  const isFile = /^data:/.test(d.url || '');
+  const kb = d.size? Math.round(d.size/1024)+' KB' : '';
+  return '<tr data-i="'+i+'">'+
+    '<td><input class="inp" data-f="name" value="'+esc(d.name||'')+'" placeholder="Name - sponsor deck, venue contract, invoice"></td>'+
+    '<td>'+(isFile
+      ? '<span class="hint">attached file'+(kb? ' \u00b7 '+kb : '')+'</span><input type="hidden" data-f="url" value="">'
+      : '<input class="inp" data-f="url" value="'+esc(d.url||'')+'" placeholder="https://...">')+'</td>'+
+    '<td style="width:52px">'+(d.url? '<a class="btn btn-sm" href="'+esc(d.url)+'" target="_blank" rel="noopener"'+(isFile? ' download="'+esc(d.name||'file')+'"':'')+'>Open</a>' : '')+'</td>'+
+    '<td style="text-align:center;padding:0 4px"><button type="button" data-act="'+delAct+'" data-i="'+i+'" style="border:0;background:none;color:#B4453C;font-size:16px;line-height:1;cursor:pointer;padding:0 2px" title="Remove">&times;</button></td>'+
+  '</tr>';
+}
+function docsTableHTML(tableId, docs, delAct){
+  const list = Array.isArray(docs)? docs : [];
+  const rows = list.map(function(d, i){ return docRowHTML(d, i, delAct); }).join('');
+  return '<div style="border:1px solid var(--line2);border-radius:4px;overflow:hidden">'+
+    '<table class="tbl" id="'+tableId+'"><colgroup><col><col><col style="width:54px"><col style="width:30px"></colgroup>'+
+    '<thead><tr><th>File or link</th><th>Address</th><th></th><th></th></tr></thead><tbody>'+
+    (rows || '<tr><td colspan="4"><div style="font-size:11.5px;color:var(--ink3);padding:6px 8px">Nothing attached yet \u2014 a link, or a small file kept inside the app.</div></td></tr>')+
+    '</tbody></table></div>';
+}
+function readDocsTable(tableId, cur){
+  const box = document.getElementById(tableId);
+  if(!box || !box.innerHTML || !box.querySelectorAll) return Array.isArray(cur)? cur : [];
+  const rows = box.querySelectorAll('tbody tr[data-i]');
+  if(!rows || !rows.length) return [];
+  const out = [];
+  for(let i=0;i<rows.length;i++){
+    const r = rows[i], idx = Number(r.dataset.i), old = (Array.isArray(cur)? cur[idx] : null) || {};
+    const nm = r.querySelector('[data-f="name"]');
+    const ur = r.querySelector('[data-f="url"]');
+    let url = ur? String(ur.value||'').trim() : '';
+    if(!url && /^data:/.test(old.url||'')) url = old.url;
+    out.push({id:old.id || uid('doc'), name:nm? String(nm.value||'').trim() : String(old.name||''),
+      url:url, size:Math.max(0, Number(old.size)||0)});
+  }
+  return out;
+}
+function refreshDocsBox(wrapId, tableId, docs, delAct){
+  const box = document.getElementById(wrapId);
+  if(box) box.innerHTML = docsTableHTML(tableId, docs, delAct);
+}
+function attachDocFile(stateKey, wrapId, tableId, delAct){
+  return function(fl, box){
+    if(!fl) return;
+    if(fl.size > 716800){ toast('Keep attachments under 700 KB \u2014 link bigger files instead'); if(box) box.value=''; return; }
+    const rd = new FileReader();
+    rd.onload = function(){
+      state[stateKey] = Array.isArray(state[stateKey])? state[stateKey] : [];
+      state[stateKey].push({id:uid('doc'), name:fl.name, url:String(rd.result||''), size:fl.size});
+      refreshDocsBox(wrapId, tableId, state[stateKey], delAct);
+      if(box) box.value = '';
+      toast(fl.name+' attached \u2014 Save to keep it');
+    };
+    rd.readAsDataURL(fl);
+  };
+}
+function docsFieldHTML(wrapId, tableId, docs, addAct, delAct, fileRole, label, hint){
+  return '<div class="field"><label>'+label+' <span class="opt">'+hint+'</span></label>'+
+    '<div id="'+wrapId+'">'+docsTableHTML(tableId, docs, delAct)+'</div>'+
+    '<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap">'+
+      '<button type="button" class="btn btn-sm" data-act="'+addAct+'">Add link</button>'+
+      '<label class="btn btn-sm" style="position:relative;overflow:hidden;margin:0">Attach file<input type="file" data-role="'+fileRole+'" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>'+
+    '</div></div>';
+}
+function docsCountLabel(docs){
+  const n = (Array.isArray(docs)? docs : []).length;
+  return n? n+' file'+(n===1?'':'s') : '';
+}
 /* the address picks itself off the customer record */
 function evAddrOptions(cid, pick){
   const c = cid? byId.c(cid) : null;
@@ -3967,6 +4045,7 @@ function plans(){ if(!Array.isArray(DB.plans)) DB.plans = []; return DB.plans; }
 function planById(id){ const l = plans(); for(let i=0;i<l.length;i++){ if(l[i].id === id) return l[i]; } return null; }
 function planLocs(p){ return (p && Array.isArray(p.locs))? p.locs : []; }
 function planTiers(p){ return (p && Array.isArray(p.tiers))? p.tiers : []; }
+function planDocs(p){ return (p && Array.isArray(p.docs))? p.docs : []; }
 function planExtras(p){ return (p && Array.isArray(p.extras))? p.extras : []; }
 function planChoice(l){
   const c = String((l && l.choice) || '');
@@ -4176,6 +4255,7 @@ function budItems(){ if(!Array.isArray(DB.budgetItems)) DB.budgetItems = []; ret
 function budItemsOf(catId){ return budItems().filter(function(it){ return it.cat === catId; }); }
 function budItemOf(id){ const a = budItems(); for(let i=0;i<a.length;i++){ if(a[i].id === id) return a[i]; } return null; }
 function budTiers(it){ return (it && Array.isArray(it.tiers))? it.tiers : []; }
+function budDocs(it){ return (it && Array.isArray(it.docs))? it.docs : []; }
 function budTicked(it){
   const t = budTiers(it).filter(function(x){ return !!x.ticked; })[0];
   return t || null;
@@ -4292,6 +4372,7 @@ function budItemRowHTML(it){
   if(partner) meta.push('for '+esc(partner.name));
   if(it.vendor) meta.push(esc(it.vendor));
   if(it.status && it.status !== 'Planned') meta.push(esc(it.status));
+  if(budDocs(it).length) meta.push(docsCountLabel(budDocs(it)));
   return '<tr data-act="budItemOpen" data-id="'+esc(it.id)+'" style="cursor:pointer">'+
     '<td style="white-space:normal"><b>'+esc(it.title||'Untitled')+'</b>'+
       (meta.length? '<div class="meta" style="font-size:11px;color:var(--ink3);white-space:normal">'+meta.join(' \u00b7 ')+'</div>' : '')+'</td>'+
@@ -4333,7 +4414,8 @@ function viewPlanner(){
         (planTiers(p).length? planTiers(p).map(function(x){ return x.n+' towns '+money(x.p); }).join(' \u00b7 ') : 'no package deal')+
         (Number(p.unit)? ' \u00b7 single '+money(Number(p.unit)) : '')+
         (c.extras? ' \u00b7 '+c.extras+' one-off'+(c.extras===1?'':'s') : '')+' \u00b7 '+gstTag(basis)+
-        (String(p.owner||'').trim()? ' \u00b7 '+esc(p.owner) : ' \u00b7 no organiser')+'</div></td>'+
+        (String(p.owner||'').trim()? ' \u00b7 '+esc(p.owner) : ' \u00b7 no organiser')+
+        (planDocs(p).length? ' \u00b7 '+docsCountLabel(planDocs(p)) : '')+'</div></td>'+
       '<td style="white-space:nowrap">'+c.n+' part'+(c.visits? '<div style="font-size:11px;color:var(--ink3)">'+c.visits+' visit</div>' : '')+'</td>'+
       '<td style="white-space:normal;color:var(--ink3);font-size:12px">'+esc(c.mix)+'</td>'+
       '<td style="text-align:right;white-space:nowrap"><b>'+money(excl)+'</b></td>'+
@@ -4597,6 +4679,12 @@ function formBudgetItem(it){
         basis:['once','monthly','annual'].indexOf(t.basis) > -1? t.basis : 'annual', ticked:!!t.ticked};
     });
   }
+  if(state.biDocsFor !== (id || ('new:'+(it.cat||state.budCat||'')))){
+    state.biDocsFor = id || ('new:'+(it.cat||state.budCat||''));
+    state.biDocs = budDocs(it).map(function(d){
+      return {id:d.id||uid('doc'), name:String(d.name||''), url:String(d.url||''), size:Math.max(0, Number(d.size)||0)};
+    });
+  }
   const cats = budCats().map(function(c){
     return '<option value="'+esc(c.id)+'"'+((it.cat||state.budCat)===c.id? ' selected':'')+'>'+esc(c.name)+'</option>';
   }).join('');
@@ -4632,6 +4720,8 @@ function formBudgetItem(it){
       '<div class="field"><label for="bi_st">Status</label><select class="inp" id="bi_st" name="status">'+stats+'</select></div>'+
     '</div>'+
     '<div class="field"><label for="bi_pt">Against a partner <span class="opt">optional — the spend shows on their page</span></label><select class="inp" id="bi_pt" name="cid">'+prts+'</select></div>'+
+    docsFieldHTML('bi_docsWrap', 'bi_docs', state.biDocs, 'biDocAdd', 'biDocDel', 'biFile',
+      'Files and links', 'the quote, the invoice, the sponsorship agreement')+
     '<div class="field"><label for="bi_no">Notes</label><textarea class="inp" id="bi_no" name="note" placeholder="What the money buys, renewal date, what is included.">'+esc(it.note||'')+'</textarea></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (id? '<button type="button" class="btn btn-d" data-act="budItemDel" data-id="'+esc(id)+'" style="margin-right:auto">Delete</button>':'')+
@@ -4780,6 +4870,9 @@ function formPlan(p){
       return {id:x.id||uid('ex'), title:String(x.title||''), date:String(x.date||''),
         cost:Math.max(0, Number(x.cost)||0), evId:x.evId||''};
     });
+    state.plDocs = planDocs(p).map(function(d){
+      return {id:d.id||uid('doc'), name:String(d.name||''), url:String(d.url||''), size:Math.max(0, Number(d.size)||0)};
+    });
     if(!state.plTiers.length) state.plTiers = [{n:6, p:0}];
     if(!state.plLocs.length) state.plLocs = [{id:uid('pl'), city:'', state:'', date:'', place:'', choice:'part', visit:0, act:0, evId:''}];
   }
@@ -4809,6 +4902,8 @@ function formPlan(p){
       '<button type="button" class="btn btn-sm" data-act="plRegional" title="Newcastle, Townsville, Cairns, Gold Coast, Albury, Geelong, Sunshine Coast, Byron Bay">Add regional</button>'+
       '<button type="button" class="btn btn-sm" data-act="plSortDate" title="Put the towns in date order, undated towns last">Sort by date</button></div>'+
       '<div class="hint" style="font-size:11px;color:var(--ink3);margin-top:6px">A sponsored town carries its share of the package. A visited town costs only what you put in its visit column. A skipped town is a record only.</div></div>'+
+    docsFieldHTML('pl_docsWrap', 'pl_docs', state.plDocs, 'plDocAdd', 'plDocDel', 'plFile',
+      'Files and links', 'sponsor deck, venue contract, travel bookings \u2014 a link, or a small file kept inside the app')+
     '<div class="field"><label for="pl_no">Notes</label><textarea class="inp" id="pl_no" name="note" placeholder="Who is going, what the package includes, travel.">'+esc(p.note||'')+'</textarea></div>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (id? '<button type="button" class="btn btn-d" data-act="planDel" data-id="'+esc(id)+'" style="margin-right:auto">Delete plan</button>':'')+
@@ -6552,6 +6647,22 @@ function onClick(e){
     toast(dated? 'Towns in date order \u00b7 '+dated+' dated, the rest underneath' : 'No town has a date yet \u2014 fill one in and sort again');
     return;
   }
+  if(act==='plDocAdd' || act==='plDocDel' || act==='biDocAdd' || act==='biDocDel'){
+    const isPl = act.indexOf('pl') === 0;
+    const key = isPl? 'plDocs' : 'biDocs';
+    const tid = isPl? 'pl_docs' : 'bi_docs';
+    const wrap = isPl? 'pl_docsWrap' : 'bi_docsWrap';
+    const del = isPl? 'plDocDel' : 'biDocDel';
+    state[key] = readDocsTable(tid, state[key]);
+    if(act.indexOf('Add') > -1){
+      state[key].push({id:uid('doc'), name:'', url:''});
+    } else {
+      const i = Number(el.dataset.i);
+      if(!isNaN(i)) state[key].splice(i, 1);
+    }
+    refreshDocsBox(wrap, tid, state[key], del);
+    return;
+  }
   if(act==='budFilter'){ state.budCat = String(el.dataset.id||''); render(); return; }
   if(act==='budCatAdd'){ modal('New category', formBudgetCat({}), {}); return; }
   if(act==='budCatOpen'){ const c0 = budCatOf(id); if(c0) modal('Category', formBudgetCat(c0), {}); return; }
@@ -6570,7 +6681,7 @@ function onClick(e){
   }
   if(act==='budItemAdd'){
     const c0 = budCatOf(String(el.dataset.id||'')) || budCatOf(state.budCat) || budCats()[0];
-    state.budTiersFor = null;
+    state.budTiersFor = null; state.biDocsFor = null;
     modal('New item', formBudgetItem({cat:c0? c0.id : ''}), {wide:true});
     return;
   }
@@ -6625,7 +6736,7 @@ function onClick(e){
     const p0 = partnerById(id);
     if(!p0) return;
     const c0 = budCats().filter(function(c){ return c.kind === 'partner'; })[0] || budCatOf(state.budCat) || budCats()[0];
-    state.budTiersFor = null;
+    state.budTiersFor = null; state.biDocsFor = null;
     modal('New expense', formBudgetItem({cat:c0? c0.id : '', cid:p0.id, title:p0.name+' — '}), {wide:true});
     return;
   }
@@ -7856,6 +7967,8 @@ function onSubmit(e){
         date:(/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''))? String(x.date) : ''),
         cost:Math.max(0, Number(x.cost)||0), evId:x.evId||''};
     }).filter(function(x){ return x.title || x.cost; });
+    state.plDocs = readDocsTable('pl_docs', state.plDocs);
+    p.docs = cleanDocs(state.plDocs);
     state.plFor = null;
     save(); clearDraft(); closeModal(); render();
     const c = planCost(p);
@@ -7898,6 +8011,8 @@ function onSubmit(e){
         basis:['once','monthly','annual'].indexOf(t.basis) > -1? t.basis : 'annual',
         ticked:!!t.ticked};
     }).filter(function(t){ return t.name || t.price; });
+    state.biDocs = readDocsTable('bi_docs', state.biDocs);
+    it.docs = cleanDocs(state.biDocs);
     state.budTiersFor = null;
     save(); clearDraft(); closeModal(); render();
     toast((editing? 'Item saved':'Item added')+' \u00b7 '+money(budItemCost(it))+' a year');
@@ -8311,6 +8426,14 @@ function onChange(e){
       if(row) row.innerHTML = pdfRowHTML();
       if(box) box.value = '';
     });
+    return;
+  }
+  if(role==='plFile'){
+    attachDocFile('plDocs', 'pl_docsWrap', 'pl_docs', 'plDocDel')(e.target.files && e.target.files[0], e.target);
+    return;
+  }
+  if(role==='biFile'){
+    attachDocFile('biDocs', 'bi_docsWrap', 'bi_docs', 'biDocDel')(e.target.files && e.target.files[0], e.target);
     return;
   }
   if(role==='evFile'){
