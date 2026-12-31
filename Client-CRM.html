@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SOLARWATT CRM</title>
 <meta name="theme-color" content="#0B5754">
 <meta name="description" content="Client CRM for Solarwatt distribution — clients, contacts, calls, follow-ups, pipeline and map.">
@@ -458,7 +458,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb.compact .kb-drop{gap:4px;padding:6px}
 .kb-mini{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:12px;line-height:1.5}
 /* tasks: possible on the left, today on the right */
-.tk-shell{display:grid;grid-template-columns:minmax(268px,332px) minmax(0,1fr);gap:14px;align-items:stretch}
+.tk-shell{display:grid;grid-template-columns:minmax(0,1fr) minmax(268px,332px);gap:14px;align-items:stretch}
+.tk-stack{display:grid;gap:14px;min-width:0}
 .tk-pane{background:#fff;border:1px solid var(--line2);border-radius:5px;overflow:hidden;display:flex;flex-direction:column;min-height:552px}
 .tk-h{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line2);background:#FBFDFC}
 .tk-h b{font-size:12.5px}
@@ -520,7 +521,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .tk-foot{margin-top:auto;padding:8px 12px;border-top:1px solid var(--line2);background:#FBFDFC;font-size:10.5px;color:var(--ink3)}
 .tk-empty{padding:18px 14px;font-size:11.5px;color:var(--ink3);text-align:center;line-height:1.5}
 .tk-empty a{color:var(--teal)}
-@media (max-width:900px){.tk-shell{grid-template-columns:1fr}}
+@media (max-width:900px){.tk-shell{grid-template-columns:1fr}.tk-pane{min-height:0}}
 
 /* events */
 .cal-wrap{border:1px solid var(--line2);border-radius:4px;overflow:hidden}
@@ -650,12 +651,70 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .kb-ops{opacity:1}
 }
 .sticky-cta{display:none}
+.bnav{display:none}
+.kb-coltabs{display:none}
+.client-acts{display:none}
 @media(max-width:767px){
-  .sticky-cta{position:fixed;right:14px;bottom:16px;z-index:50;display:flex;box-shadow:0 10px 26px -8px rgba(7,67,64,.5);border-radius:999px;height:48px;padding:0 18px}
+  html,body{overflow-x:hidden}
+  body{font-size:16px;padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  .bar{padding-top:env(safe-area-inset-top,0px)}
+  .tabs{display:none}
+  .bar-in{grid-template-columns:1fr auto;grid-template-areas:"brand act";padding:10px 12px}
+  .view{padding:14px 12px calc(28px + env(safe-area-inset-bottom,0px))}
+  .pg-head h1{font-size:24px}
+  .sub,.card-h .hint,.row .meta,.tk-body .meta,.contact .ti,.contact .lines{font-size:13px}
+  .btn,.btn-sm,.fbtn,.tab,.sync-chip,.tk-tab{min-height:44px}
+  .btn-sm{font-size:14px;padding:0 12px}
+  .fbtn{height:44px;font-size:14px;padding:0 12px}
+  .inp,.sel,textarea.inp,input,select,textarea{font-size:16px}
+  .inp{height:44px}
+  .sel{height:44px}
+  .tk-chk,.tk-sun,.tk-back{width:44px;height:44px;flex-basis:44px;font-size:18px}
+  .tk-row{padding:8px 6px;gap:8px}
+  .tk-body b,.tk-row.big .tk-body b{font-size:16px;white-space:normal}
+  .tk-tab{font-size:13px;padding:0 12px}
+  .tk-h b{font-size:15px}
+  .row b,.contact .nm{font-size:16px}
+  .tbl{font-size:15px}
+  .tbl th,.tbl td{white-space:normal}
+  .modal{max-height:calc(100dvh - env(safe-area-inset-top,0px));border-radius:14px 14px 0 0}
+  .m-body{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  .m-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));flex-wrap:wrap}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .sticky-cta{display:none}
+  .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:45;background:rgba(255,255,255,.96);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));gap:2px}
+  .bnav a{flex:1;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:8px;font-size:11px;font-weight:600;color:var(--ink2)}
+  .bnav a.on{background:var(--teal-soft);color:var(--teal)}
+  .kb-coltabs{display:flex;gap:6px;overflow-x:auto;padding:0 0 10px;-webkit-overflow-scrolling:touch}
+  .kb-coltab{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:14px;color:var(--ink2)}
+  .kb-coltab.on{background:var(--teal);border-color:var(--teal);color:#fff}
+  .kb{overflow:visible;display:block}
+  .kb-col,.kb.compact .kb-col{display:none;width:100%;flex:none;max-height:none}
+  .kb-col.on,.kb.compact .kb-col.on{display:flex}
+  .kb-newcol{display:none}
+  .kb-card-t{font-size:16px;padding-right:8px}
+  .kb-ops{position:static;opacity:1;margin-top:8px}
+  .kb-ops button,.kb-ico,.kb-chk{width:44px;height:44px;font-size:18px}
+  .kb-add{min-height:44px;font-size:15px}
+  .cal-c{min-height:72px;padding:6px 4px}
+  .cal-n{font-size:13px}
+  .cal-h{font-size:11px;padding:8px 2px}
+  .cal-ev{min-height:22px;font-size:11px}
+  .ev-search,.ev-search .inp{width:100%;max-width:none}
+  .ev-search .inp{height:44px;font-size:16px}
+  .ev-row{align-items:flex-start;padding:12px}
+  .ev-row b{font-size:16px}
+  .client-card{display:block;padding:14px}
+  .client-card b{font-size:16px}
+  .row:has(.client-acts){flex-wrap:wrap;align-items:flex-start}
+  .client-acts{display:flex;gap:8px;margin-top:10px;width:100%}
+  .row .client-acts{margin:8px 0 2px 38px;width:calc(100% - 38px)}
+  .client-acts a{flex:1;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:var(--rs);color:var(--teal);font-weight:600;background:#fff}
+  .contact .lines a{min-height:44px;font-size:15px}
 }
 </style>
-<script src="drive-config.js?v=102"></script>
-<script src="drive-sync.js?v=102"></script>
+<script src="drive-config.js?v=103"></script>
+<script src="drive-sync.js?v=103"></script>
 </head>
 <body>
 <header class="bar">
@@ -691,6 +750,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 </header>
 
 <main id="view" class="view" aria-live="polite"></main>
+<nav class="bnav" id="bnav" aria-label="Phone sections"></nav>
 <button class="btn btn-p sticky-cta" data-act="quicklog">Log activity</button>
 <div id="modal-root"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -1747,8 +1807,25 @@ function renderNav(){
   box.innerHTML = html;
   if(box.classList && box.classList.toggle) box.classList.toggle('menu-open', !!state.navOpen);
 }
+function renderBottomNav(){
+  const box = document.getElementById('bnav');
+  if(!box) return;
+  const items = [
+    ['dashboard','Home','#/dashboard'],
+    ['tasks','Tasks','#/tasks'],
+    ['kanban','Board','#/kanban'],
+    ['events','Calendar','#/events'],
+    ['clients','Clients','#/clients']
+  ];
+  const r = currentRoute().split('/')[0];
+  const active = r==='client' ? 'clients' : (r==='lead' ? 'leads' : r);
+  box.innerHTML = items.map(function(it){
+    return '<a href="'+it[2]+'" class="'+(active===it[0]?'on':'')+'">'+it[1]+'</a>';
+  }).join('') + '<a href="#/data" class="'+(active==='data'?'on':'')+'">More</a>';
+}
 function markTabs(){
   renderNav();
+  renderBottomNav();
   const r = currentRoute().split('/')[0];
   const active = r==='client' ? 'clients' : (r==='lead' ? 'leads' : r);
   $$('.tab').forEach(t=> t.classList.toggle('on', t.dataset.route===active));
@@ -2150,6 +2227,10 @@ function distributorCard(dists){
           (c.partner? partnerBadge(c.partner):'')+
           statusBadge(c.status)+
           '<span class="chipx">'+(lt? relDate(lt):'no contact')+'</span>'+
+          ((c.phone || c.email)? '<span class="client-acts">'+
+            (c.phone? '<a href="tel:'+esc(String(c.phone).replace(/\s/g,''))+'">Call</a>':'')+
+            (c.email? '<a href="mailto:'+esc(c.email)+'">Email</a>':'')+
+          '</span>' : '')+
         '</div>';
       }).join('') : emptyBox('No distributors match','Clear the status, state or search filters to see them.'))+
     '</div></div>';
@@ -2535,16 +2616,22 @@ function viewClients(){
 
   '<div class="only-narrow stack">'+(list.length? list.map(c=>{
       const lt=lastTouch(c.id); const leads = assignmentsOfClient(c).length;
-      return '<a class="card" href="#/client/'+c.id+'" style="display:block;padding:11px 13px">'+
+      const phone = String(c.phone||'').replace(/\s/g,'');
+      return '<div class="card client-card" data-act="openClient" data-id="'+c.id+'">'+
         '<div style="display:flex;gap:10px;align-items:center">'+
           '<span class="avatar">'+initials(c.company)+'</span>'+
-          '<span class="grow" style="flex:1;min-width:0"><b style="font-size:13.5px">'+esc(c.company)+'</b><span class="meta" style="display:block;font-size:11.5px;color:var(--ink3)">'+esc(c.city)+', '+esc(stateShort(c.state))+' · '+esc(c.segment)+'</span></span>'+
+          '<span class="grow" style="flex:1;min-width:0"><b>'+esc(c.company)+'</b><span class="meta" style="display:block;color:var(--ink3)">'+esc(c.city)+', '+esc(stateShort(c.state))+' · '+esc(c.segment)+'</span></span>'+
           statusBadge(c.status)+
         '</div>'+
         '<div style="display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap">'+(c.partner? partnerBadge(c.partner):'')+sizeBadge(c.size)+
           '<span class="chipx">'+leads+' lead'+(leads===1?'':'s')+'</span>'+
           '<span class="chipx">'+(lt? relDate(lt):'no contact')+'</span>'+
-        '</div></a>';
+        '</div>'+
+        ((phone || c.email)? '<div class="client-acts">'+
+          (phone? '<a href="tel:'+esc(phone)+'">Call</a>':'')+
+          (c.email? '<a href="mailto:'+esc(c.email)+'">Email</a>':'')+
+        '</div>' : '')+
+      '</div>';
     }).join('') : emptyBox('No clients match','Clear the filters or add a new client.'))+'</div>'+
   showroomCard();
 
@@ -6780,6 +6867,7 @@ function onClick(e){
   if(e.target.closest('select,input,textarea,option')) return;
   /* an outbound link inside a clickable row opens the link instead of firing the row */
   if(e.target.closest('a[href][target="_blank"]')) return;
+  if(e.target.closest('a[href^="tel:"], a[href^="mailto:"]')) return;
   const act = el.dataset.act;
   const id = el.dataset.id; 
 
@@ -6819,6 +6907,11 @@ function onClick(e){
   if(act==='tkOpen'){
     const tk1 = tkTasks().filter(function(y){ return y.id === el.dataset.id; })[0];
     if(tk1) modal('Task \u2014 '+tk1.title, formTask(tk1));
+    return;
+  }
+  if(act==='kbMobileCol'){
+    state.kbMobileCol = el.dataset.id || '';
+    render();
     return;
   }
   if(act==='tkLane'){
@@ -11387,10 +11480,14 @@ function kbCardCompactHTML(c){
 function viewKanban(){
   const cols = kbCols();
   const cards = kbCards();
+  if(!state.kbMobileCol || !cols.some(function(c){ return c.id === state.kbMobileCol; })) state.kbMobileCol = cols[0] ? cols[0].id : '';
+  const colTabs = '<div class="kb-coltabs">'+cols.map(function(col){
+    return '<button type="button" class="kb-coltab'+(state.kbMobileCol===col.id?' on':'')+'" data-act="kbMobileCol" data-id="'+col.id+'">'+esc(col.title)+' · '+kbInCol(col.id).length+'</button>';
+  }).join('')+'</div>';
   const board = cols.map(function(col){
     const list = kbInCol(col.id);
     const rows = list.length ? list.map(state.kbCompact? kbCardCompactHTML : kbCardHTML).join('') : '<div class="kb-empty">Drop a project here</div>';
-    return '<div class="kb-col">'+
+    return '<div class="kb-col'+(state.kbMobileCol===col.id?' on':'')+'">'+
       '<div class="kb-col-h"><b>'+esc(col.title)+'</b><span class="kb-n">'+list.length+'</span>'+
         '<button class="kb-ico" data-act="editKbCol" data-id="'+col.id+'" title="Rename or delete this column">&#8943;</button></div>'+
       '<div class="kb-drop" data-drop="'+col.id+'">'+rows+'</div>'+
@@ -11411,7 +11508,7 @@ function viewKanban(){
     '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button><button class="btn" data-act="kbDrafts" title="Plans you use again">Drafts'+(kbTemplates().length? ' <span style="color:var(--ink3)">'+kbTemplates().length+'</span>':'')+'</button><button class="btn" data-act="newKbCol">Add column</button>'+
       '<button class="btn" data-act="kbDensity" title="'+(state.kbCompact? 'Back to the full cards':'One line per project — click one to open it')+'">'+(state.kbCompact? 'Detailed view':'Compact view')+'</button>'+
     '<button class="btn" data-act="kbRoute" title="'+(kbLaneRoutingOn()? 'Projects jump to I need to do, Internal team or External by who holds the next step':'Columns are yours to set by hand')+'"'+(kbLaneRoutingOn()? ' style="border-color:var(--teal);color:var(--teal)"':'')+'>Auto by owner: '+(kbLaneRoutingOn()? 'on':'off')+'</button></div></div>'+
-    sortBar+
+    sortBar+ colTabs+
   '<div class="kb'+(state.kbCompact? ' compact':'')+'">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
 }
 /* ---------- TASKS: everything that could be done on the left, today on the right ---------- */
@@ -11711,14 +11808,16 @@ function formTask(t){
 }
 function viewTasks(){
   const today = todayISO();
-  const tod = tkToday().filter(tkUrgPass), done = tkDoneToday();
+  const dueNow = tkToday().filter(tkUrgPass), done = tkDoneToday();
+  const overdue = dueNow.filter(function(x){ return !!x.due && x.due < today; });
+  const tod = dueNow.filter(function(x){ return !(x.due && x.due < today); });
   const open = tkAll().filter(function(x){ return !x.done; }).length;
   const urgent = tkAll().filter(function(x){ return !x.done && tkUrg(x) === 'Urgent'; }).length;
   const total = tod.length + done.length;
   const pct = total? Math.round(done.length / total * 100) : 0;
   const long = todayD().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   return ''+
-  '<div class="pg-head"><div><h1>Tasks</h1><p class="sub">'+tod.length+' planned for today \u00b7 '+open+' open \u00b7 '+tkLaneCount('mine')+' on you, '+tkLaneCount('team')+' with the team, '+tkLaneCount('ext')+' outside \u00b7 '+done.length+' done today</p></div>'+
+  '<div class="pg-head"><div><h1>Tasks</h1><p class="sub">'+tod.length+' planned for today \u00b7 '+overdue.length+' overdue \u00b7 '+open+' open \u00b7 '+tkLaneCount('mine')+' on you, '+tkLaneCount('team')+' with the team, '+tkLaneCount('ext')+' outside \u00b7 '+done.length+' done today</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newTask">New task</button><a class="btn" href="#/kanban">Kanban</a></div></div>'+
   '<div class="tk-ctl">'+
     '<select class="sel" data-role="tkUrg" aria-label="Urgency">'+
@@ -11733,6 +11832,23 @@ function viewTasks(){
     '<span class="n" style="margin-left:auto">'+(urgent? urgent+' urgent' : 'nothing urgent')+'</span>'+
   '</div>'+
   '<div class="tk-shell">'+
+    '<div class="tk-stack">'+
+      '<div class="tk-pane">'+
+        '<div class="tk-h"><b>Today</b><span class="n">'+esc(long)+'</span>'+
+          '<span class="tk-bar" style="margin-left:auto"><i style="width:'+pct+'%"></i></span>'+
+          '<span class="n">'+done.length+' of '+total+'</span></div>'+
+        '<div class="tk-today">'+(tod.length? tod.map(function(x){ return tkRow(x,'today'); }).join('')
+          : emptyBox('Nothing planned for today','Pull something across with the sun, or press New task.'))+'</div>'+
+        (done.length? '<div class="tk-h" style="border-top:1px solid var(--line2)"><b>Done today</b><span class="n">'+done.length+'</span></div>'+
+          '<div class="tk-today" style="flex:0 0 auto">'+done.map(function(x){ return tkRow(x,'done'); }).join('')+'</div>' : '')+
+        '<div class="tk-foot">Today shows work due today or pulled across by hand.</div>'+
+      '</div>'+
+      (overdue.length? '<div class="tk-pane">'+
+        '<div class="tk-h"><b>Overdue</b><span class="n">'+overdue.length+'</span></div>'+
+        '<div class="tk-today">'+overdue.map(function(x){ return tkRow(x,'today'); }).join('')+'</div>'+
+        '<div class="tk-foot">Overdue work stays here until it is ticked.</div>'+
+      '</div>' : '')+
+    '</div>'+
     '<div class="tk-pane">'+
       '<div class="tk-h"><b>Waiting on</b><span class="n" style="margin-left:auto">click \u2600 to plan it</span></div>'+
       '<div class="tk-tabs">'+TK_LANES.filter(function(l){
@@ -11744,16 +11860,6 @@ function viewTasks(){
       '<div class="tk-q" style="border-top:0"><input class="inp" id="tk_q" value="'+esc(state.tkQ||'')+'" placeholder="Filter by name, project or client"></div>'+
       '<div class="tk-list" id="tk_left">'+tkLeftHTML()+'</div>'+
       '<div class="tk-foot">'+ (tkMe()? 'You are '+esc(tkMe())+' — steps follow their owner' : 'Set who you are in Settings → Team to route your own steps') +'</div>'+
-    '</div>'+
-    '<div class="tk-pane">'+
-      '<div class="tk-h"><b>Today</b><span class="n">'+esc(long)+'</span>'+
-        '<span class="tk-bar" style="margin-left:auto"><i style="width:'+pct+'%"></i></span>'+
-        '<span class="n">'+done.length+' of '+total+'</span></div>'+
-      '<div class="tk-today">'+(tod.length? tod.map(function(x){ return tkRow(x,'today'); }).join('')
-        : emptyBox('Nothing planned for today','Pull something across with the sun on the left, or press New task.'))+'</div>'+
-      (done.length? '<div class="tk-h" style="border-top:1px solid var(--line2)"><b>Done today</b><span class="n">'+done.length+'</span></div>'+
-        '<div class="tk-today" style="flex:0 0 auto">'+done.map(function(x){ return tkRow(x,'done'); }).join('')+'</div>' : '')+
-      '<div class="tk-foot">Overdue work keeps showing here until it is ticked.</div>'+
     '</div>'+
   '</div>';
 }
