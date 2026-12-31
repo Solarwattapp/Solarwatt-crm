@@ -713,8 +713,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .contact .lines a{min-height:44px;font-size:15px}
 }
 </style>
-<script src="drive-config.js?v=103"></script>
-<script src="drive-sync.js?v=103"></script>
+<script src="drive-config.js?v=104"></script>
+<script src="drive-sync.js?v=104"></script>
 </head>
 <body>
 <header class="bar">
@@ -2541,6 +2541,41 @@ function importModalHTML(){
     '</div>';
 }
 
+function contactCallNumber(p){
+  return String((p && (p.mobile || p.phone)) || '').replace(/\s/g,'');
+}
+function contactSearchCards(q){
+  const hits = DB.contacts.filter(function(p){
+    const c = byId.c(p.cid) || {};
+    const blob = [p.name, p.title, p.email, p.mobile, p.phone, c.company].join(' ').toLowerCase();
+    return blob.indexOf(q) > -1;
+  }).sort(function(a,b){
+    return String(a.name||'').localeCompare(String(b.name||''));
+  });
+  if(!hits.length) return '';
+  return '<div class="only-narrow stack" style="margin-bottom:12px">'+
+    '<div class="card"><div class="card-h"><h2>People</h2><span class="hint">'+hits.length+' match'+(hits.length===1?'':'es')+'</span></div></div>'+
+    hits.map(function(p){
+      const c = byId.c(p.cid);
+      const phone = contactCallNumber(p);
+      const email = String(p.email||'').trim();
+      return '<div class="card client-card" data-act="openContact" data-id="'+esc(p.id)+'">'+
+        '<div style="display:flex;gap:10px;align-items:center">'+
+          '<span class="avatar">'+initials(p.name)+'</span>'+
+          '<span class="grow" style="flex:1;min-width:0"><b>'+esc(p.name||'Contact')+'</b>'+
+            '<span class="meta" style="display:block;color:var(--ink3)">'+esc([p.title, c && c.company].filter(Boolean).join(' · '))+'</span></span>'+
+        '</div>'+
+        ((phone || email)? '<div class="meta" style="margin-top:8px;color:var(--ink2)">'+
+          (phone? esc(p.mobile || p.phone):'')+(phone && email? ' · ':'')+(email? esc(email):'')+
+        '</div>' : '')+
+        ((phone || email)? '<div class="client-acts">'+
+          (phone? '<a href="tel:'+esc(phone)+'">Call</a>':'')+
+          (email? '<a href="mailto:'+esc(email)+'">Email</a>':'')+
+        '</div>' : '')+
+      '</div>';
+    }).join('')+
+  '</div>';
+}
 function viewClients(){
   if(state.clientStatus===undefined) state.clientStatus='All';
   if(state.clientSeg===undefined) state.clientSeg='all';
@@ -2593,6 +2628,7 @@ function viewClients(){
     '</label>'+
   '</div>'+
 
+  (q? contactSearchCards(q) : '')+
   (DB.customers.some(isDist)? distributorCard(dists) : '')+
 
   '<div class="card only-wide"><div class="card-h"><h2>Installers &amp; accounts</h2><span class="hint">'+list.length+' shown</span></div><div class="tbl-wrap"><table class="tbl">'+
