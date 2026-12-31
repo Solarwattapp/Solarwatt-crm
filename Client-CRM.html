@@ -652,7 +652,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .kb-ops{opacity:1}
 }
 .sticky-cta{display:none}
-.bnav{display:none}
+.bnav,.bnav-sheet{display:none}
 .kb-coltabs{display:none}
 .client-acts{display:none}
 @media(max-width:767px){
@@ -684,8 +684,14 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   .sticky-cta{display:none}
   .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:45;background:rgba(255,255,255,.96);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));gap:2px}
-  .bnav a{flex:1;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:8px;font-size:11px;font-weight:600;color:var(--ink2)}
-  .bnav a.on{background:var(--teal-soft);color:var(--teal)}
+  .bnav a,.bnav .bnav-more{flex:1;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:11px;font-weight:600;color:var(--ink2);cursor:pointer}
+  .bnav a.on,.bnav .bnav-more.on,.bnav .bnav-more.open{background:var(--teal-soft);color:var(--teal)}
+  .bnav-sheet{display:block;position:fixed;inset:0;z-index:44}
+  .bnav-sheet[hidden]{display:none}
+  .bnav-sheet-back{position:absolute;inset:0;background:rgba(7,67,64,.28)}
+  .bnav-sheet-panel{position:absolute;left:10px;right:10px;bottom:calc(68px + env(safe-area-inset-bottom,0px));max-height:min(70dvh,520px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 18px 36px -16px rgba(7,67,64,.45)}
+  .bnav-sheet-panel a{display:flex;align-items:center;min-height:48px;padding:0 14px;border-radius:8px;font-size:16px;font-weight:600;color:var(--ink)}
+  .bnav-sheet-panel a.on{background:var(--teal-soft);color:var(--teal)}
   .kb-coltabs{display:flex;gap:6px;overflow-x:auto;padding:0 0 10px;-webkit-overflow-scrolling:touch}
   .kb-coltab{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:14px;color:var(--ink2)}
   .kb-coltab.on{background:var(--teal);border-color:var(--teal);color:#fff}
@@ -787,8 +793,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .rem-acts .btn-ico{width:44px;min-height:44px}
 }
 </style>
-<script src="drive-config.js?v=106"></script>
-<script src="drive-sync.js?v=106"></script>
+<script src="drive-config.js?v=107"></script>
+<script src="drive-sync.js?v=107"></script>
 </head>
 <body>
 <header class="bar">
@@ -825,6 +831,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 
 <main id="view" class="view" aria-live="polite"></main>
 <nav class="bnav" id="bnav" aria-label="Phone sections"></nav>
+<div class="bnav-sheet" id="bnavSheet" hidden></div>
 <button class="btn btn-p sticky-cta" data-act="quicklog">Log activity</button>
 <div id="modal-root"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -1816,7 +1823,7 @@ function buildSeed(){
 }
 
 /* ---------- routing ---------- */
-let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, kbdSteps:[], actPoints:[], actPointsFor:null, actToKb:false, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evFOwner:'', evFTour:'', budCat:'', budTiers:[], budTiersFor:null, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
+let state = { search:'', leadSearch:'', leadFilter:'All', leadInstaller:'', leadPaste:'', leadSort:'received-desc', leadMsgCid:'', orderRows:0, orderPdf:null, stockCat:'All', stockSort:'name', priceCat:'All', priceSort:'name', kbSteps:[], kbStepsFor:null, kbSort:'board', kbCompact:true, kbCardCtx:null, kbdSteps:[], actPoints:[], actPointsFor:null, actToKb:false, stcCap:20, stcDate:'', stcPrice:38, stcSys:'', stcEdit:false, tkQ:'', tkLane:'mine', evMonth:'', evAnchor:'', evView:'month', evWork:false, evFOwner:'', evFTour:'', budCat:'', budTiers:[], budTiersFor:null, evDay:'', evId:'', evMore:false, evDocs:[], evDocsFor:null, navOpen:false, bnavOpen:false, report:{from:'',to:'',preset:'90',cust:'all',segment:'all',type:'all',stage:'all'} };
 function currentRoute(){
   const h = location.hash.replace(/^#\/?/,'');
   return h || 'dashboard';
@@ -1905,21 +1912,48 @@ function renderNav(){
   box.innerHTML = html;
   if(box.classList && box.classList.toggle) box.classList.toggle('menu-open', !!state.navOpen);
 }
+const BNAV_TABS = [
+  ['dashboard','Home','#/dashboard'],
+  ['tasks','Tasks','#/tasks'],
+  ['kanban','Board','#/kanban'],
+  ['events','Calendar','#/events'],
+  ['clients','Clients','#/clients']
+];
+function bnavActive(){
+  const r = currentRoute().split('/')[0];
+  return r==='client' ? 'clients' : (r==='lead' ? 'leads' : r);
+}
+function bnavInBar(k){
+  for(let i=0;i<BNAV_TABS.length;i++){ if(BNAV_TABS[i][0] === k) return true; }
+  return false;
+}
+function bnavOverflow(){
+  return navVisible().filter(function(k){ return !bnavInBar(k); }).map(navDef).filter(Boolean);
+}
 function renderBottomNav(){
   const box = document.getElementById('bnav');
+  const sheet = document.getElementById('bnavSheet');
   if(!box) return;
-  const items = [
-    ['dashboard','Home','#/dashboard'],
-    ['tasks','Tasks','#/tasks'],
-    ['kanban','Board','#/kanban'],
-    ['events','Calendar','#/events'],
-    ['clients','Clients','#/clients']
-  ];
-  const r = currentRoute().split('/')[0];
-  const active = r==='client' ? 'clients' : (r==='lead' ? 'leads' : r);
-  box.innerHTML = items.map(function(it){
+  const active = bnavActive();
+  const overflow = bnavOverflow();
+  const moreOn = !bnavInBar(active);
+  box.innerHTML = BNAV_TABS.map(function(it){
     return '<a href="'+it[2]+'" class="'+(active===it[0]?'on':'')+'">'+it[1]+'</a>';
-  }).join('') + '<a href="#/data" class="'+(active==='data'?'on':'')+'">More</a>';
+  }).join('') + '<button type="button" class="bnav-more'+(moreOn? ' on':'')+(state.bnavOpen? ' open':'')+'" data-act="bnavMore" aria-haspopup="true" aria-expanded="'+(state.bnavOpen? 'true':'false')+'">More</button>';
+  if(!sheet) return;
+  if(!state.bnavOpen){
+    sheet.hidden = true;
+    sheet.innerHTML = '';
+    return;
+  }
+  sheet.hidden = false;
+  sheet.innerHTML = '<div class="bnav-sheet-back" data-act="bnavClose" aria-hidden="true"></div>'+
+    '<div class="bnav-sheet-panel" role="menu" aria-label="More sections">'+
+    overflow.map(function(d){
+      return '<a href="'+d.h+'" role="menuitem" class="'+(active===d.k? 'on':'')+'">'+d.t+'</a>';
+    }).join('')+
+    '<a href="#/data" role="menuitem" class="'+(active==='data'? 'on':'')+'">Settings</a>'+
+    '</div>';
 }
 function markTabs(){
   renderNav();
@@ -1938,6 +1972,7 @@ function markTabs(){
 
 function render(){
   state.navOpen = false;
+  state.bnavOpen = false;
   const parts = currentRoute().split('/');
   let html = '';
   if(parts[0]==='client') html = viewProfile(parts[1]);
@@ -7010,6 +7045,20 @@ function onClick(e){
     const isMore = hit && hit.dataset && hit.dataset.act === 'navMore';
     if(!isMore){ state.navOpen = false; renderNav(); }
   }
+  if(state.bnavOpen){
+    const moreBtn = e.target.closest? e.target.closest('[data-act="bnavMore"]') : null;
+    if(!moreBtn){
+      /* leave a tapped menu link in the page so the browser can still follow it */
+      const sheetLink = e.target.closest? e.target.closest('.bnav-sheet-panel a') : null;
+      state.bnavOpen = false;
+      if(!sheetLink){
+        const sheet = document.getElementById('bnavSheet');
+        if(sheet){ sheet.hidden = true; sheet.innerHTML = ''; }
+      }
+      const btn = document.querySelector('.bnav-more');
+      if(btn){ btn.classList.remove('open'); btn.setAttribute('aria-expanded','false'); }
+    }
+  }
   const el = e.target.closest('[data-act]');
   if(!el) return;
   /* a click on a dropdown or input inside a clickable row acts on the control, not the row */
@@ -7022,6 +7071,8 @@ function onClick(e){
 
   if(act==='closeModal'){ closeModal(); return; }
   if(act==='navMore'){ state.navOpen = !state.navOpen; renderNav(); return; }
+  if(act==='bnavMore'){ state.bnavOpen = !state.bnavOpen; renderBottomNav(); return; }
+  if(act==='bnavClose'){ state.bnavOpen = false; renderBottomNav(); return; }
   if(act==='cfToggle'){ state.cfOpen = !state.cfOpen; render(); return; }
   if(act==='navUp' || act==='navDown'){
     const cfg = navAdoptLayout();
