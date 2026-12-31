@@ -1,11 +1,16 @@
 /* SOLARWATT CRM — Google Drive sync
-   Source of truth: My Drive / Solarwatt CRM / solarwatt-crm-data.json
-   Same JSON envelope as Export backup. Local storage stays the offline cache. */
+   Source of truth lives in My Drive / Solarwatt CRM:
+     solarwatt-crm-data.json          main CRM records (same file ID as before)
+     solarwatt-crm-companydb.json     prospect directory
+     solarwatt-crm-attachments.json   logo and embedded files
+   Local storage and Export/Import still use one complete backup. */
 (function (root) {
   'use strict';
 
   var FOLDER_NAME = 'Solarwatt CRM';
   var FILE_NAME = 'solarwatt-crm-data.json';
+  var COMPANY_FILE = 'solarwatt-crm-companydb.json';
+  var ATTACH_FILE = 'solarwatt-crm-attachments.json';
   var SCOPE = 'https://www.googleapis.com/auth/drive.file';
   var META_KEY = 'solarwatt.drive.meta';
   var CLIENT_KEY = 'solarwatt.drive.clientId';
@@ -276,6 +281,139 @@
     return d;
   }
 
+  function isDataUrl(s) {
+    return typeof s === 'string' && s.indexOf('data:') === 0;
+  }
+
+  function companyListOf(payload) {
+    if (!payload || typeof payload !== 'object') return null;
+    if (payload.data && Array.isArray(payload.data.companyDB)) return payload.data.companyDB;
+    if (Array.isArray(payload.companyDB)) return payload.companyDB;
+    return null;
+  }
+
+  function attachDataOf(payload) {
+    if (!payload || typeof payload !== 'object') return { logo: '', blobs: [] };
+    var d = payload.data && typeof payload.data === 'object' ? payload.data : payload;
+    return {
+      logo: isDataUrl(d.logo) ? d.logo : '',
+      blobs: Array.isArray(d.blobs) ? d.blobs.filter(function (b) { return b && b.id && isDataUrl(b.url); }) : []
+    };
+  }
+
+  function extractAttachments(data) {
+    var blobs = [];
+    var seen = {};
+    function add(id, url, name, size) {
+      id = String(id || '');
+      if (!id || !isDataUrl(url) || seen[id]) return;
+      seen[id] = 1;
+      blobs.push({ id: id, name: String(name || ''), size: Number(size) || 0, url: url });
+    }
+    function walk(v) {
+      if (!v || typeof v !== 'object') return;
+      if (Array.isArray(v)) { v.forEach(walk); return; }
+      if (v.id && isDataUrl(v.url)) add(v.id, v.url, v.name, v.size);
+      if (v.pdf && isDataUrl(v.pdf.data)) add('pdf:' + (v.id || ''), v.pdf.data, v.pdf.name, v.pdf.size);
+      Object.keys(v).forEach(function (k) { walk(v[k]); });
+    }
+    walk(data);
+    var logo = data && data.settings && data.settings.logo;
+    return { logo: isDataUrl(logo) ? logo : '', blobs: blobs };
+  }
+
+  function stripMainData(data) {
+    var out = clone(data) || {};
+    delete out.companyDB;
+    if (out.settings) {
+      out.settings = clone(out.settings);
+      if (out.settings.logo) {
+        out.settings.logoRef = 'logo';
+        delete out.settings.logo;
+      }
+    }
+    function walk(v) {
+      if (!v || typeof v !== 'object') return;
+      if (Array.isArray(v)) { v.forEach(walk); return; }
+      if (v.id && isDataUrl(v.url)) v.url = 'blob:' + v.id;
+      if (v.pdf && isDataUrl(v.pdf.data)) v.pdf.data = 'blob:pdf:' + (v.id || '');
+      Object.keys(v).forEach(function (k) { walk(v[k]); });
+    }
+    walk(out);
+    return out;
+  }
+
+  function applyAttachments(data, att) {
+    var map = {};
+    ((att && att.blobs) || []).forEach(function (b) {
+      if (b && b.id && isDataUrl(b.url)) map[b.id] = b.url;
+    });
+    if (!data.settings) data.settings = {};
+    if (att && att.logo && (!data.settings.logo || data.settings.logoRef)) {
+      data.settings.logo = att.logo;
+    }
+    if (data.settings.logoRef) delete data.settings.logoRef;
+    function walk(v) {
+      if (!v || typeof v !== 'object') return;
+      if (Array.isArray(v)) { v.forEach(walk); return; }
+      if (typeof v.url === 'string' && v.url.indexOf('blob:') === 0) {
+        var id = v.url.slice(5);
+        if (map[id]) v.url = map[id];
+      }
+      if (v.pdf && typeof v.pdf.data === 'string' && v.pdf.data.indexOf('blob:') === 0) {
+        var pid = v.pdf.data.slice(5);
+        if (map[pid]) v.pdf.data = map[pid];
+      }
+      Object.keys(v).forEach(function (k) { walk(v[k]); });
+    }
+    walk(data);
+    return data;
+  }
+
+  function mainNeedsSplit(payload) {
+    var d = dataOf(payload);
+    if (!d) return false;
+    if (Array.isArray(d.companyDB) && d.companyDB.length) return true;
+    if (d.settings && isDataUrl(d.settings.logo)) return true;
+    var found = false;
+    function walk(v) {
+      if (found || !v || typeof v !== 'object') return;
+      if (Array.isArray(v)) { v.forEach(walk); return; }
+      if (isDataUrl(v.url) || (v.pdf && isDataUrl(v.pdf.data))) { found = true; return; }
+      Object.keys(v).forEach(function (k) { walk(v[k]); });
+    }
+    walk(d);
+    return found;
+  }
+
+  function assembleRemote(mainPayload, companyPayload, attachPayload, local) {
+    var mainData = dataOf(mainPayload);
+    if (!mainData) return null;
+    var data = clone(mainData);
+    var mainCompany = Array.isArray(mainData.companyDB) ? mainData.companyDB : [];
+    var sideCompany = companyListOf(companyPayload);
+    if (sideCompany && mainCompany.length) data.companyDB = mergeList([], mainCompany, sideCompany, true);
+    else if (sideCompany) data.companyDB = clone(sideCompany);
+    else if (mainCompany.length) data.companyDB = clone(mainCompany);
+    else if (local && Array.isArray(local.companyDB) && local.companyDB.length) data.companyDB = clone(local.companyDB);
+    else data.companyDB = [];
+    applyAttachments(data, attachDataOf(attachPayload));
+    if (mainData.settings && isDataUrl(mainData.settings.logo)) {
+      data.settings = data.settings || {};
+      if (!data.settings.logo) data.settings.logo = mainData.settings.logo;
+    }
+    return data;
+  }
+
+  function splitData(data) {
+    var full = clone(data) || {};
+    return {
+      main: stripMainData(full),
+      companyDB: Array.isArray(full.companyDB) ? clone(full.companyDB) : [],
+      attachments: extractAttachments(full)
+    };
+  }
+
   function mergeData(base, local, remote, remoteExported, localExported) {
     var remoteNewer = Date.parse(remoteExported || 0) >= Date.parse(localExported || 0);
     var B = base || {}, L = local || {}, R = remote || {};
@@ -302,7 +440,38 @@
       auto: true,
       rev: Number(rev) || 1,
       writer: writer || 'crm',
+      split: {
+        companyDB: COMPANY_FILE,
+        attachments: ATTACH_FILE
+      },
       data: data
+    };
+  }
+
+  function companyEnvelope(list, rev, writer) {
+    return {
+      exported: new Date().toISOString(),
+      app: 'SOLARWATT CRM',
+      auto: true,
+      kind: 'companyDB',
+      rev: Number(rev) || 1,
+      writer: writer || 'crm',
+      data: { companyDB: list || [] }
+    };
+  }
+
+  function attachEnvelope(att, rev, writer) {
+    return {
+      exported: new Date().toISOString(),
+      app: 'SOLARWATT CRM',
+      auto: true,
+      kind: 'attachments',
+      rev: Number(rev) || 1,
+      writer: writer || 'crm',
+      data: {
+        logo: (att && att.logo) || '',
+        blobs: (att && att.blobs) || []
+      }
     };
   }
 
@@ -561,8 +730,8 @@
       });
   }
 
-  function searchFile(folderId) {
-    var query = "name = '" + FILE_NAME.replace(/'/g, "\\'") + "' and trashed = false";
+  function searchFile(folderId, name) {
+    var query = "name = '" + String(name || FILE_NAME).replace(/'/g, "\\'") + "' and trashed = false";
     if (folderId) query += " and '" + folderId + "' in parents";
     return driveFetch('https://www.googleapis.com/drive/v3/files?q=' + q(query) + '&fields=files(' + fileFields() + ')&pageSize=10&spaces=drive&orderBy=modifiedTime desc')
       .then(function (res) { return res.json(); })
@@ -572,44 +741,53 @@
       });
   }
 
-  function locateFile() {
-    var m = meta();
-    var start = m.fileId ? getFileMeta(m.fileId) : Promise.resolve(null);
+  function locateNamedFile(storedId, name) {
+    var start = storedId ? getFileMeta(storedId) : Promise.resolve(null);
     return start.then(function (f) {
       if (f && f.id && !f.trashed) return f;
       return ensureFolder().then(function (folder) {
-        return searchFile(folder.id).then(function (hit) {
+        return searchFile(folder.id, name).then(function (hit) {
           if (hit) return hit;
-          return searchFile(null);
+          return searchFile(null, name);
         });
       });
     });
   }
 
-  function downloadFile(id) {
+  function locateFile() {
+    return locateNamedFile(meta().fileId, FILE_NAME);
+  }
+
+  function downloadJson(id) {
     return driveFetch('https://www.googleapis.com/drive/v3/files/' + q(id) + '?alt=media')
       .then(function (res) {
         if (!res.ok) throw new Error('Could not download the Drive file');
         return res.text();
       })
       .then(function (text) {
-        var parsed = JSON.parse(text);
-        var data = dataOf(parsed);
-        if (!data) throw new Error('Drive file is not a SOLARWATT CRM backup');
-        return { payload: parsed, data: data, text: text };
+        return { payload: JSON.parse(text), text: text };
       });
   }
 
-  function stringifyPayload(obj) {
+  function downloadFile(id) {
+    return downloadJson(id).then(function (got) {
+      var data = dataOf(got.payload);
+      if (!data) throw new Error('Drive file is not a SOLARWATT CRM backup');
+      return { payload: got.payload, data: data, text: got.text };
+    });
+  }
+
+  function stringifyPayload(obj, compactOnly) {
+    if (compactOnly) return JSON.stringify(obj);
     var pretty = JSON.stringify(obj, null, 2);
     if (pretty.length <= 950000) return pretty;
     return JSON.stringify(obj);
   }
 
-  function createFile(folderId, body) {
+  function createFile(folderId, body, name) {
     var boundary = 'solarwatt_' + Date.now();
     var metaJson = JSON.stringify({
-      name: FILE_NAME,
+      name: name || FILE_NAME,
       mimeType: 'application/json',
       parents: folderId ? [folderId] : undefined
     });
@@ -645,7 +823,8 @@
     });
   }
 
-  function rememberRemote(file, data, payload) {
+  function rememberRemote(file, data, payload, extras) {
+    extras = extras || {};
     setMeta({
       fileId: file.id,
       folderId: (file.parents && file.parents[0]) || meta().folderId || '',
@@ -654,10 +833,26 @@
       md5: file.md5Checksum || '',
       rev: payload && payload.rev ? Number(payload.rev) : (meta().rev || 0),
       exported: payload && payload.exported ? payload.exported : '',
+      companyFileId: extras.companyFile && extras.companyFile.id || meta().companyFileId || '',
+      companyVersion: extras.companyFile ? String(extras.companyFile.version || '') : (meta().companyVersion || ''),
+      companyMd5: extras.companyFile ? (extras.companyFile.md5Checksum || '') : (meta().companyMd5 || ''),
+      companyRev: extras.companyPayload && extras.companyPayload.rev ? Number(extras.companyPayload.rev) : (meta().companyRev || 0),
+      attachFileId: extras.attachFile && extras.attachFile.id || meta().attachFileId || '',
+      attachVersion: extras.attachFile ? String(extras.attachFile.version || '') : (meta().attachVersion || ''),
+      attachMd5: extras.attachFile ? (extras.attachFile.md5Checksum || '') : (meta().attachMd5 || ''),
+      attachRev: extras.attachPayload && extras.attachPayload.rev ? Number(extras.attachPayload.rev) : (meta().attachRev || 0),
       lastSyncAt: Date.now()
     });
     dirty = false;
     return idbPut('base', data);
+  }
+
+  function fileUnchanged(file, versionKey, md5Key, idKey) {
+    if (!file || !file.id) return false;
+    var m = meta();
+    return String(file.version || '') === String(m[versionKey] || '')
+      && String(file.md5Checksum || '') === String(m[md5Key] || '')
+      && m[idKey] === file.id;
   }
 
   function localData() {
@@ -676,14 +871,9 @@
     return !!(d && d.settings && d.settings.sample);
   }
 
-  function pushData(file, data, writer) {
-    var nextRev = (Number(meta().rev) || 0) + 1;
-    if (file && file._payloadRev) nextRev = Math.max(nextRev, Number(file._payloadRev) + 1);
-    var payload = envelope(data, nextRev, writer || 'crm');
-    var body = stringifyPayload(payload);
-    var write;
+  function writeNamedFile(file, name, body) {
     if (file && file.id) {
-      write = getFileMeta(file.id).then(function (fresh) {
+      return getFileMeta(file.id).then(function (fresh) {
         if (fresh && file.version && String(fresh.version) !== String(file.version)) {
           var err = new Error('conflict');
           err.code = 412;
@@ -691,12 +881,41 @@
         }
         return updateFile(file.id, body);
       });
-    } else {
-      write = ensureFolder().then(function (folder) { return createFile(folder.id, body); });
     }
-    return write.then(function (saved) {
-      return rememberRemote(saved, data, payload).then(function () { return saved; });
+    return ensureFolder().then(function (folder) { return createFile(folder.id, body, name); });
+  }
+
+  function pushSplit(files, data, writer) {
+    files = files || {};
+    var parts = splitData(data);
+    var mainRev = (Number(meta().rev) || 0) + 1;
+    if (files.main && files.main._payloadRev) mainRev = Math.max(mainRev, Number(files.main._payloadRev) + 1);
+    var companyRev = (Number(meta().companyRev) || 0) + 1;
+    if (files.company && files.company._payloadRev) companyRev = Math.max(companyRev, Number(files.company._payloadRev) + 1);
+    var attachRev = (Number(meta().attachRev) || 0) + 1;
+    if (files.attach && files.attach._payloadRev) attachRev = Math.max(attachRev, Number(files.attach._payloadRev) + 1);
+
+    var mainPayload = envelope(parts.main, mainRev, writer || 'crm');
+    var companyPayload = companyEnvelope(parts.companyDB, companyRev, writer || 'crm');
+    var attachPayload = attachEnvelope(parts.attachments, attachRev, writer || 'crm');
+
+    /* Sidecars first: if the main rewrite fails, companyDB and blobs are already safe. */
+    return writeNamedFile(files.company, COMPANY_FILE, stringifyPayload(companyPayload, true)).then(function (companySaved) {
+      return writeNamedFile(files.attach, ATTACH_FILE, stringifyPayload(attachPayload, true)).then(function (attachSaved) {
+        return writeNamedFile(files.main, FILE_NAME, stringifyPayload(mainPayload)).then(function (mainSaved) {
+          return rememberRemote(mainSaved, data, mainPayload, {
+            companyFile: companySaved,
+            companyPayload: companyPayload,
+            attachFile: attachSaved,
+            attachPayload: attachPayload
+          }).then(function () { return mainSaved; });
+        });
+      });
     });
+  }
+
+  function pushData(file, data, writer) {
+    return pushSplit({ main: file }, data, writer);
   }
 
   function syncCycle(opts) {
@@ -719,66 +938,108 @@
         if (localIsSample() && !opts.forceCreate) {
           setStatus('synced', 'No Drive file yet. Sign in on the PC that already has your real data first, or tap Sync now to upload this browser.');
           if (opts.allowCreateSample) {
-            return pushData(null, local, 'crm').then(function () {
-              setStatus('synced', 'Created ' + FOLDER_NAME + ' / ' + FILE_NAME);
+            return pushSplit({}, local, 'crm').then(function () {
+              setStatus('synced', 'Created ' + FOLDER_NAME + ' Drive files');
             });
           }
           return null;
         }
-        return pushData(null, local, 'crm').then(function () {
-          setStatus('synced', 'Uploaded this browser to ' + FOLDER_NAME + ' / ' + FILE_NAME);
+        return pushSplit({}, local, 'crm').then(function () {
+          setStatus('synced', 'Uploaded this browser to ' + FOLDER_NAME);
         });
       }
 
-      var remoteUnchanged = String(file.version || '') === String(meta().version || '')
-        && String(file.md5Checksum || '') === String(meta().md5 || '')
-        && meta().fileId === file.id;
+      return Promise.all([
+        locateNamedFile(meta().companyFileId, COMPANY_FILE),
+        locateNamedFile(meta().attachFileId, ATTACH_FILE)
+      ]).then(function (sides) {
+        var companyFile = sides[0];
+        var attachFile = sides[1];
+        var files = { main: file, company: companyFile, attach: attachFile };
+        var remoteUnchanged = fileUnchanged(file, 'version', 'md5', 'fileId')
+          && fileUnchanged(companyFile, 'companyVersion', 'companyMd5', 'companyFileId')
+          && fileUnchanged(attachFile, 'attachVersion', 'attachMd5', 'attachFileId');
 
-      if (remoteUnchanged && !dirty && !opts.forcePull) {
-        setStatus('synced', 'Up to date with Drive · ' + (meta().modifiedTime || ''));
-        return null;
-      }
-
-      return downloadFile(file.id).then(function (got) {
-        file._payloadRev = got.payload && got.payload.rev;
-        var remote = got.data;
-
-        if (localIsSample() && !remote.settings.sample) {
-          applyRemote(remote);
-          return rememberRemote(file, remote, got.payload).then(function () {
-            setStatus('synced', 'Loaded your CRM from Google Drive');
-          });
+        if (remoteUnchanged && !dirty && !opts.forcePull) {
+          setStatus('synced', 'Up to date with Drive · ' + (meta().modifiedTime || ''));
+          return null;
         }
 
-        return idbGet('base').then(function (base) {
-          var localNow = clone(localData());
-          var localChanged = dirty || !base || !same(localNow, base);
-          var remoteChanged = !base || !same(remote, base) || !remoteUnchanged;
+        return downloadFile(file.id).then(function (got) {
+          file._payloadRev = got.payload && got.payload.rev;
+          var companyDl = companyFile ? downloadJson(companyFile.id) : Promise.resolve(null);
+          var attachDl = attachFile ? downloadJson(attachFile.id) : Promise.resolve(null);
+          return Promise.all([companyDl, attachDl]).then(function (gotSides) {
+            if (companyFile && gotSides[0] && gotSides[0].payload) companyFile._payloadRev = gotSides[0].payload.rev;
+            if (attachFile && gotSides[1] && gotSides[1].payload) attachFile._payloadRev = gotSides[1].payload.rev;
+            var remote = assembleRemote(
+              got.payload,
+              gotSides[0] && gotSides[0].payload,
+              gotSides[1] && gotSides[1].payload,
+              local
+            );
+            if (!remote) throw new Error('Drive file is not a SOLARWATT CRM backup');
+            var needsMigrate = !companyFile || !attachFile || mainNeedsSplit(got.payload);
 
-          if (!localChanged && remoteChanged) {
-            applyRemote(remote);
-            return rememberRemote(file, remote, got.payload).then(function () {
-              setStatus('synced', 'Updated from Google Drive');
+            if (localIsSample() && !(remote.settings && remote.settings.sample)) {
+              applyRemote(remote);
+              return pushSplit(files, remote, 'crm').then(function () {
+                setStatus('synced', 'Loaded your CRM from Google Drive');
+              });
+            }
+
+            return idbGet('base').then(function (base) {
+              var localNow = clone(localData());
+              var localChanged = dirty || !base || !same(localNow, base);
+              var remoteChanged = !base || !same(remote, base) || !remoteUnchanged || needsMigrate;
+
+              if (!localChanged && remoteChanged) {
+                applyRemote(remote);
+                if (needsMigrate || localChanged) {
+                  return pushSplit(files, remote, 'crm').then(function () {
+                    setStatus('synced', needsMigrate ? 'Split Drive storage and updated this browser' : 'Updated from Google Drive');
+                  });
+                }
+                return rememberRemote(file, remote, got.payload, {
+                  companyFile: companyFile,
+                  companyPayload: gotSides[0] && gotSides[0].payload,
+                  attachFile: attachFile,
+                  attachPayload: gotSides[1] && gotSides[1].payload
+                }).then(function () {
+                  setStatus('synced', 'Updated from Google Drive');
+                });
+              }
+
+              if (localChanged && !remoteChanged) {
+                return pushSplit(files, localNow, 'crm').then(function () {
+                  setStatus('synced', 'Saved to Google Drive');
+                });
+              }
+
+              if (localChanged && remoteChanged) {
+                var merged = mergeData(base, localNow, remote, got.payload && got.payload.exported, meta().exported);
+                applyRemote(merged);
+                return pushSplit(files, merged, 'crm').then(function () {
+                  setStatus('synced', 'Merged Drive changes with this browser');
+                  if (host.toast) host.toast('Merged Google Drive changes');
+                });
+              }
+
+              if (needsMigrate) {
+                return pushSplit(files, remote, 'crm').then(function () {
+                  setStatus('synced', 'Split Drive storage into smaller files');
+                });
+              }
+
+              return rememberRemote(file, remote, got.payload, {
+                companyFile: companyFile,
+                companyPayload: gotSides[0] && gotSides[0].payload,
+                attachFile: attachFile,
+                attachPayload: gotSides[1] && gotSides[1].payload
+              }).then(function () {
+                setStatus('synced', 'Up to date with Drive');
+              });
             });
-          }
-
-          if (localChanged && !remoteChanged) {
-            return pushData(file, localNow, 'crm').then(function () {
-              setStatus('synced', 'Saved to Google Drive');
-            });
-          }
-
-          if (localChanged && remoteChanged) {
-            var merged = mergeData(base, localNow, remote, got.payload && got.payload.exported, meta().exported);
-            applyRemote(merged);
-            return pushData(file, merged, 'crm').then(function () {
-              setStatus('synced', 'Merged Drive changes with this browser');
-              if (host.toast) host.toast('Merged Google Drive changes');
-            });
-          }
-
-          return rememberRemote(file, remote, got.payload).then(function () {
-            setStatus('synced', 'Up to date with Drive');
           });
         });
       });
@@ -893,9 +1154,9 @@
     return '' +
       '<div class="card" id="driveSyncCard"><div class="card-h"><h2>Google Drive sync</h2><span class="hint" id="driveStatusLine">' +
       (statusDetail || statusLabel()) + '</span></div><div class="card-b">' +
-      '<p style="margin:0 0 11px;font-size:12.5px;color:var(--ink2)">One JSON file in Google Drive is the copy your phone and your assistant share. This browser keeps a local cache so the CRM still opens offline. Export and folder backups stay as they are.</p>' +
+      '<p style="margin:0 0 11px;font-size:12.5px;color:var(--ink2)">Google Drive holds the shared copy for your phone and your assistant. The main file keeps the same ID. The prospect directory and embedded files live beside it so each file stays small. This browser keeps a local cache, and Export still writes one complete backup.</p>' +
       '<div class="bk-s" id="driveFileLine" style="margin-bottom:10px">' +
-      (m.fileId ? (FOLDER_NAME + ' / ' + FILE_NAME + ' · id ' + m.fileId) : (FOLDER_NAME + ' / ' + FILE_NAME)) +
+      (m.fileId ? (FOLDER_NAME + ' / ' + FILE_NAME + ' · id ' + m.fileId) : (FOLDER_NAME + ' / ' + FILE_NAME + ', ' + COMPANY_FILE + ', ' + ATTACH_FILE)) +
       '</div>' +
       '<div class="field" style="margin:0 0 12px"><label for="driveClientId">Google OAuth Client ID</label>' +
       '<input class="inp" id="driveClientId" data-role="driveClientId" value="' + String(id).replace(/"/g, '&quot;') + '" placeholder="123.apps.googleusercontent.com" autocomplete="off" spellcheck="false">' +
@@ -913,6 +1174,8 @@
   var api = {
     FOLDER_NAME: FOLDER_NAME,
     FILE_NAME: FILE_NAME,
+    COMPANY_FILE: COMPANY_FILE,
+    ATTACH_FILE: ATTACH_FILE,
     SCOPE: SCOPE,
     start: start,
     signIn: signIn,
@@ -927,6 +1190,11 @@
     mergeData: mergeData,
     mergeList: mergeList,
     dataOf: dataOf,
+    splitData: splitData,
+    assembleRemote: assembleRemote,
+    stripMainData: stripMainData,
+    extractAttachments: extractAttachments,
+    mainNeedsSplit: mainNeedsSplit,
     applying: function () { return applying; },
     consumeOAuthRedirect: consumeOAuthRedirect
   };

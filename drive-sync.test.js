@@ -68,6 +68,43 @@ assert('newer updatedAt wins on same record', mergedBoth.customers[0].notes === 
 assert('dataOf reads envelope', api.dataOf({ data: { customers: [] } }).customers.length === 0);
 assert('dataOf rejects junk', api.dataOf({ foo: 1 }) === null);
 
+var full = JSON.parse(JSON.stringify(base));
+full.companyDB = [{ id: 'db1', name: 'Prospect A' }, { id: 'db2', name: 'Prospect B' }];
+full.settings.logo = 'data:image/png;base64,abc';
+full.plans = [{ id: 'plan1', docs: [{ id: 'doc1', name: 'brief.pdf', url: 'data:application/pdf;base64,xyz', size: 12 }] }];
+full.stockOrders = [{ id: 'so1', pdf: { name: 'order.pdf', data: 'data:application/pdf;base64,qqq', size: 9 } }];
+var parts = api.splitData(full);
+assert('main omits companyDB', parts.main.companyDB === undefined);
+assert('main strips logo', !parts.main.settings.logo && parts.main.settings.logoRef === 'logo');
+assert('main replaces plan doc url', parts.main.plans[0].docs[0].url === 'blob:doc1');
+assert('main replaces order pdf', parts.main.stockOrders[0].pdf.data === 'blob:pdf:so1');
+assert('sidecar keeps company rows', parts.companyDB.length === 2);
+assert('sidecar keeps blobs', parts.attachments.blobs.length === 2 && parts.attachments.logo.indexOf('data:image') === 0);
+
+var assembled = api.assembleRemote(
+  { data: parts.main },
+  { data: { companyDB: parts.companyDB } },
+  { data: parts.attachments },
+  null
+);
+assert('assemble restores companyDB', assembled.companyDB.length === 2 && assembled.companyDB[0].id === 'db1');
+assert('assemble restores logo', assembled.settings.logo === full.settings.logo);
+assert('assemble restores plan doc', assembled.plans[0].docs[0].url === full.plans[0].docs[0].url);
+assert('assemble restores order pdf', assembled.stockOrders[0].pdf.data === full.stockOrders[0].pdf.data);
+
+var legacy = api.assembleRemote({ data: full }, null, null, null);
+assert('legacy main file still yields companyDB', legacy.companyDB.length === 2);
+assert('legacy main still needs split', api.mainNeedsSplit({ data: full }) === true);
+assert('split main does not need split', api.mainNeedsSplit({ data: parts.main }) === false);
+
+var localDb = JSON.parse(JSON.stringify(full));
+localDb.companyDB[0].name = 'Prospect A local';
+var remoteDb = JSON.parse(JSON.stringify(full));
+remoteDb.companyDB.push({ id: 'db3', name: 'Prospect C' });
+var mergedDb = api.mergeData(full, localDb, remoteDb, '2026-12-31T02:00:00.000Z', '2026-12-31T01:00:00.000Z');
+assert('companyDB local edit kept', mergedDb.companyDB.filter(function (r) { return r.id === 'db1'; })[0].name === 'Prospect A local');
+assert('companyDB remote add kept', mergedDb.companyDB.some(function (r) { return r.id === 'db3'; }));
+
 if (failed) {
   console.error(failed + ' failed');
   process.exit(1);
