@@ -17,6 +17,8 @@
 <style>
 /* ===== 1. TOKENS ===== */
 :root{
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --ink:#10202A; --ink2:#3E5160; --ink3:#4A5C68;
   --paper:#EDF2F3; --card:#FFFFFF; --line:#D9E2E5; --line2:#EAEFF1;
   --teal:#0B5754; --teal2:#074340; --teal-soft:#DFEDEA;
@@ -673,7 +675,6 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb-ov-step .kb-chk{width:28px;height:28px;flex:none;margin-top:1px}
 .kb-ov-links{display:flex;flex-direction:column;gap:6px}
 .kb-ov-links a{color:var(--teal);font-weight:600;overflow-wrap:anywhere}
-.kb-ov-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
 @media(max-width:767px){
   .kb-col{flex:0 0 78vw;width:78vw;max-height:none}
   .kb-ops{opacity:1}
@@ -681,7 +682,10 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .kb-ov-grid{grid-template-columns:1fr}
   .kb-ov-title{font-size:22px}
   .modal.overview{height:100dvh;max-height:100dvh;border-radius:0}
-  .kb-ov-back{min-height:44px;font-size:16px;padding:0 12px}
+  .modal.overview .m-head{padding-top:calc(13px + var(--safe-top));background:#fff}
+  .modal.overview .m-body{padding-bottom:calc(14px + var(--safe-bottom))}
+  .kb-ov-back{min-width:44px;min-height:44px;font-size:16px;padding:0 12px}
+  .m-head .btn-ico{width:44px;min-height:44px}
   .kb-steps-scroll{max-height:none;overflow:visible;border:0}
   #kb_steps,#kb_steps tbody,#kb_steps tr,#kb_steps td{display:block;width:100%!important;max-width:none!important}
   #kb_steps{table-layout:auto}
@@ -728,9 +732,10 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .row b,.contact .nm{font-size:16px}
   .tbl{font-size:15px}
   .tbl th,.tbl td{white-space:normal}
-  .modal{max-height:calc(100dvh - env(safe-area-inset-top,0px));border-radius:14px 14px 0 0}
-  .m-body{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
-  .m-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));flex-wrap:wrap}
+  .modal{max-height:calc(100dvh - var(--safe-top));border-radius:14px 14px 0 0}
+  .modal .m-head{padding-top:13px}
+  .m-body{padding-bottom:calc(14px + var(--safe-bottom))}
+  .m-foot{padding-bottom:calc(12px + var(--safe-bottom));flex-wrap:wrap}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   .sticky-cta{display:none}
   .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:45;background:rgba(255,255,255,.96);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));gap:2px}
@@ -843,8 +848,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .rem-acts .btn-ico{width:44px;min-height:44px}
 }
 </style>
-<script src="drive-config.js?v=109"></script>
-<script src="drive-sync.js?v=109"></script>
+<script src="drive-config.js?v=110"></script>
+<script src="drive-sync.js?v=110"></script>
 </head>
 <body>
 <header class="bar">
@@ -12862,7 +12867,6 @@ function kbOverviewHTML(c){
     (String(c.note||'').trim()? '<div><span class="kb-ov-k">Notes</span><div class="kb-ov-note">'+esc(c.note)+'</div></div>' : '')+
     stepHtml+
     (linkBits.length? '<div><span class="kb-ov-k">Links</span><div class="kb-ov-links">'+linkBits.join('')+'</div></div>' : '')+
-    '<div class="kb-ov-actions"><button type="button" class="btn btn-p" data-act="editKbCard" data-id="'+esc(c.id)+'">Edit</button></div>'+
   '</div>';
 }
 function kbOverviewToggle(cardId, stepId){
