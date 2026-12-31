@@ -18,9 +18,10 @@ Once installed it opens in its own window and keeps working offline.
 
 - Nothing is stored in this repository. No client data, backups, Client IDs or
   tokens are committed.
-- **Settings → Google Drive sync**: paste the OAuth Client ID, then
-  **Sign in with Google**. The app creates `Solarwatt CRM/solarwatt-crm-data.json`
-  in My Drive if it is missing, then keeps that file in step with this browser.
+- **Settings → Google Drive sync**: sign in with Google. The app keeps
+  `Solarwatt CRM/solarwatt-crm-data.json` as the main file (same file ID),
+  and stores the prospect directory in `solarwatt-crm-companydb.json` plus
+  the logo and embedded files in `solarwatt-crm-attachments.json`.
 - Data still works offline from the local cache. **Export JSON** / **Import JSON**
   and **Choose backup folder** are unchanged.
 - Sign in first on the PC that already holds the real CRM, so the Drive file is

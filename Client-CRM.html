@@ -654,8 +654,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .sticky-cta{position:fixed;right:14px;bottom:16px;z-index:50;display:flex;box-shadow:0 10px 26px -8px rgba(7,67,64,.5);border-radius:999px;height:48px;padding:0 18px}
 }
 </style>
-<script src="drive-config.js?v=100"></script>
-<script src="drive-sync.js?v=100"></script>
+<script src="drive-config.js?v=102"></script>
+<script src="drive-sync.js?v=102"></script>
 </head>
 <body>
 <header class="bar">
@@ -11002,14 +11002,7 @@ function importJSONFile(file){
       const d = parsed.data || parsed;
       if(!d || !Array.isArray(d.customers)) throw new Error('Not a Fieldbook backup');
       if(!confirm('Replace all current data with this backup?')) return;
-      DB.customers=d.customers||[]; DB.contacts=d.contacts||[]; DB.activities=d.activities||[];
-      DB.deals=d.deals||[]; DB.reminders=d.reminders||[];
-      DB.leads=d.leads||[]; DB.groups=d.groups||[]; DB.mailouts=d.mailouts||[];
-      DB.products=d.products||[]; DB.stockMoves=d.stockMoves||[]; DB.stockOrders=d.stockOrders||[];
-      state.mail = null;      DB.settings = Object.assign(DB.settings, d.settings||{});
-      DB.settings.sample = false;
-      save(); render(); toast('Backup imported');
-      if(window.SolarwattDrive) SolarwattDrive.syncNow({reason:'import'});
+      applyRestore(parsed, 'Backup imported');
     }catch(err){ toast('Import failed — file not recognised'); }
   };
   reader.readAsText(file);
