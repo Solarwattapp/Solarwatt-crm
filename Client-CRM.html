@@ -258,7 +258,8 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 @media(min-width:768px){.modal{border-radius:8px;max-height:88vh}}
 .modal.wide{max-width:880px}
 .m-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;border-bottom:1px solid var(--line2);flex:none}
-.m-head h2{font-size:15px}
+.m-head h2{font-size:15px;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+.m-head .btn-ico{flex:none}
 .m-body{padding:14px 15px;overflow-y:auto}
 .m-foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 15px;border-top:1px solid var(--line2);flex:none;background:#FBCFCF00}
 .field{margin-bottom:12px}
@@ -647,9 +648,54 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 #kb_steps th{font-size:10.5px;padding:4px 5px;color:var(--ink3);font-weight:600}
 #kb_steps td{padding:3px 4px;vertical-align:middle}
 #kb_steps input{font-size:12px;padding:5px 6px}
+#kb_steps textarea{width:100%;min-height:34px;height:auto;font-size:12px;padding:5px 6px;line-height:1.35;resize:vertical}
+.kb-steps-scroll{max-height:250px;overflow:auto;border:1px solid var(--line2);border-radius:4px}
+.kb-ov{display:flex;flex-direction:column;gap:14px}
+.kb-ov-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.kb-ov-title{font-size:20px;line-height:1.3;margin:0;overflow-wrap:anywhere}
+.kb-ov-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.kb-ov-k{display:block;font-size:11px;font-weight:600;color:var(--ink3);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+.kb-ov-v{font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.kb-ov-note{font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.kb-ov-note a{color:var(--teal);word-break:break-all}
+.kb-ov-prog{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink2)}
+.kb-ov-prog .kb-bar{flex:1;margin:0;height:6px}
+.kb-ov-prog .kb-bar i{height:6px}
+.kb-ov-steps{display:flex;flex-direction:column;gap:8px}
+.kb-ov-step{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line2);border-radius:8px;background:#F7FAF9}
+.kb-ov-step.next{border-color:var(--teal);background:var(--teal-soft)}
+.kb-ov-step.done{opacity:.72}
+.kb-ov-step b{display:block;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.kb-ov-step .meta{display:block;margin-top:3px;font-size:13px;color:var(--ink2)}
+.kb-ov-step .kb-chk{width:28px;height:28px;flex:none;margin-top:1px}
+.kb-ov-links{display:flex;flex-direction:column;gap:6px}
+.kb-ov-links a{color:var(--teal);font-weight:600;overflow-wrap:anywhere}
+.kb-ov-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
 @media(max-width:767px){
   .kb-col{flex:0 0 78vw;width:78vw;max-height:none}
   .kb-ops{opacity:1}
+  .kb-card-t{padding-right:0}
+  .kb-ov-grid{grid-template-columns:1fr}
+  .kb-ov-title{font-size:22px}
+  .modal.overview{height:100dvh;max-height:100dvh;border-radius:0}
+  .kb-steps-scroll{max-height:none;overflow:visible;border:0}
+  #kb_steps,#kb_steps tbody,#kb_steps tr,#kb_steps td{display:block;width:100%!important;max-width:none!important}
+  #kb_steps{table-layout:auto}
+  #kb_steps thead{display:none}
+  #kb_steps colgroup{display:none}
+  #kb_steps tr{border:1px solid var(--line);border-radius:8px;padding:10px;margin:0 0 8px;background:#fff}
+  #kb_steps td{padding:4px 0;border:0}
+  #kb_steps td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:4px}
+  #kb_steps td.kb-step-done{display:flex;align-items:center;gap:8px}
+  #kb_steps td.kb-step-done::before{margin:0}
+  #kb_steps input,#kb_steps select,#kb_steps .sel,.kb-own .inp{width:100%!important;max-width:none;height:44px;font-size:16px;padding:0 10px}
+  #kb_steps textarea{width:100%!important;min-height:64px;height:auto;font-size:16px;padding:8px 10px;line-height:1.35}
+  #kb_steps .kb-own{width:100%}
+  #kb_steps .kb-mail{width:44px;height:44px}
+  #kb_steps .kb-mv{display:flex;flex-direction:row;gap:8px}
+  #kb_steps .kb-mvb{width:44px;height:44px;font-size:16px}
+  #kb_steps .bstar{width:44px;height:44px;font-size:22px}
+  #kb_steps .kb-chk{width:44px;height:44px}
 }
 .sticky-cta{display:none}
 .bnav,.bnav-sheet{display:none}
@@ -793,8 +839,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .rem-acts .btn-ico{width:44px;min-height:44px}
 }
 </style>
-<script src="drive-config.js?v=107"></script>
-<script src="drive-sync.js?v=107"></script>
+<script src="drive-config.js?v=108"></script>
+<script src="drive-sync.js?v=108"></script>
 </head>
 <body>
 <header class="bar">
@@ -2109,7 +2155,7 @@ function modal(title, bodyHTML, opts){
   const root = $('#modal-root');
   root.innerHTML =
     '<div class="modal-back" data-backdrop="1">'+
-      '<div class="modal'+(opts.wide? ' wide':'')+'" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
+        '<div class="modal'+(opts.wide? ' wide':'')+(opts.overview? ' overview':'')+'" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
         '<div class="m-head"><h2>'+esc(title)+'</h2>'+
           '<button class="btn btn-g btn-ico" data-act="closeModal" aria-label="Close">'+
             '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.9"></path></svg>'+
@@ -7568,7 +7614,9 @@ function onClick(e){
     toast(state.kbSort === 'board'? 'Back to your own board order' : 'Sorted by '+kbSortLabel().toLowerCase());
     return;
   }
-  if(act==='editKbCard'){ state.kbStepsFor = null; const kk = kbCardById(id); if(kk) modal('Project — '+kk.title, formKbCard(kk), {wide:true}); return; }
+  if(act==='viewKbCard'){ if(kbDragClickBlock) return; openKbOverview(id); return; }
+  if(act==='editKbCard'){ openKbEditor(id); return; }
+  if(act==='kbOverviewStep'){ kbOverviewToggle(el.dataset.id, el.dataset.sid); return; }
   if(act==='delKbCard'){
     const kk = kbCardById(id); if(!kk) return;
     if(!confirm('Delete "'+kk.title+'"?\n\nThe card leaves the board.')) return;
@@ -11802,7 +11850,7 @@ function kbCardHTML(c){
         : '<span class="all">All '+pg.total+' steps done</span>')+'</div>'+
     '</div>';
   }
-  return '<div class="kb-card" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'"'+kbCardStyle(c)+'>'+
+  return '<div class="kb-card" draggable="true" data-card="'+c.id+'" data-act="viewKbCard" data-id="'+c.id+'"'+kbCardStyle(c)+'>'+
     '<div class="kb-card-t"><span class="kb-dot" style="background:'+dot+'"></span>'+esc(c.title)+'</div>'+
     (meta.length? '<div class="kb-meta">'+meta.join('<span>·</span>')+'</div>' : '')+
     stepsHtml+
@@ -11817,7 +11865,7 @@ function kbCardCompactHTML(c){
   const late = c.due && c.due < todayISO();
   const ev = c.eventId? evById(c.eventId) : null;
   const nxm = kbNextStep(c);
-  return '<div class="kb-card kb-mini" draggable="true" data-card="'+c.id+'" data-act="editKbCard" data-id="'+c.id+'"'+kbCardStyle(c)+' title="'+(ev? 'Prep for '+esc(evLabel(ev)) : 'Click to open this project')+'">'+
+  return '<div class="kb-card kb-mini" draggable="true" data-card="'+c.id+'" data-act="viewKbCard" data-id="'+c.id+'"'+kbCardStyle(c)+' title="'+(ev? 'Prep for '+esc(evLabel(ev)) : 'Click to open this project')+'">'+
     '<span class="kb-dot" style="background:'+dot+'"></span>'+
     (ev? '<span class="kb-ev-dot" title="Prep for '+esc(evLabel(ev))+'">EV</span>' : '')+
     '<span class="kb-mini-t">'+esc(c.title)+'</span>'+
@@ -12356,16 +12404,16 @@ function kbStepUrgSelect(st){
 function kbStepsTable(){
   const rows = state.kbSteps.map(function(st, i){
     return '<tr data-i="'+i+'">'+
-      '<td style="width:26px"><button type="button" class="kb-chk'+(st.done? ' on':'')+'" data-act="kbStepToggle" data-i="'+i+'" title="'+(st.done? 'Mark not done':'Mark this step done')+'">'+(st.done? '&#10003;':'')+'</button></td>'+
-      '<td><input class="inp" data-f="title" value="'+esc(st.title||'')+'" placeholder="What has to happen"></td>'+
-      '<td style="width:21%"><div class="kb-own"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who">'+kbMailIcon(st.owner)+'</div></td>'+
-      '<td style="width:15%"><input class="inp" type="date" data-f="due" value="'+esc(st.due||'')+'"></td>'+
-      '<td style="width:112px;padding:4px">'+kbStepUrgSelect(st)+'</td>'+
-      '<td style="width:34px;padding:2px 1px"><span class="kb-mv">'+
+      '<td class="kb-step-done" data-label="Done" style="width:26px"><button type="button" class="kb-chk'+(st.done? ' on':'')+'" data-act="kbStepToggle" data-i="'+i+'" title="'+(st.done? 'Mark not done':'Mark this step done')+'">'+(st.done? '&#10003;':'')+'</button></td>'+
+      '<td data-label="Step"><textarea class="inp" data-f="title" rows="2" placeholder="What has to happen">'+esc(st.title||'')+'</textarea></td>'+
+      '<td data-label="Owner" style="width:21%"><div class="kb-own"><input class="inp" data-f="owner" list="kb_team" value="'+esc(st.owner||'')+'" placeholder="Who">'+kbMailIcon(st.owner)+'</div></td>'+
+      '<td data-label="Due" style="width:15%"><input class="inp" type="date" data-f="due" value="'+esc(st.due||'')+'"></td>'+
+      '<td data-label="Urgency" style="width:112px;padding:4px">'+kbStepUrgSelect(st)+'</td>'+
+      '<td data-label="Order" style="width:34px;padding:2px 1px"><span class="kb-mv">'+
         '<button type="button" class="kb-mvb" data-act="kbStepUp" data-i="'+i+'" title="Move this step up"'+(i? '':' disabled')+'>&#9650;</button>'+
         '<button type="button" class="kb-mvb" data-act="kbStepDown" data-i="'+i+'" title="Move this step down"'+(i < state.kbSteps.length-1? '':' disabled')+'>&#9660;</button>'+
       '</span></td>'+
-      '<td style="width:24px;padding:4px"><button type="button" class="bstar" data-act="kbStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">×</button></td>'+
+      '<td data-label="Remove" style="width:24px;padding:4px"><button type="button" class="bstar" data-act="kbStepDel" data-i="'+i+'" title="Remove this step" style="color:#B4453C">×</button></td>'+
     '</tr>';
   }).join('');
   const team = allTeam().map(function(n){
@@ -12376,7 +12424,7 @@ function kbStepsTable(){
     return '<option value="'+esc(p.name)+'"'+(p.email? ' label="'+esc(p.email)+'"':'')+'></option>';
   }).join('');
   return '<datalist id="kb_team">'+team+'</datalist>'+
-    '<div style="max-height:250px;overflow:auto;border:1px solid var(--line2);border-radius:4px">'+
+    '<div class="kb-steps-scroll">'+
     '<table class="tbl" id="kb_steps" style="table-layout:fixed"><colgroup><col style="width:26px"><col><col style="width:21%"><col style="width:15%"><col style="width:112px"><col style="width:34px"><col style="width:24px"></colgroup>'+
     '<thead><tr><th></th><th>Step</th><th>Owner</th><th>Due</th><th title="Leave it on Auto and the due date decides">Urgency</th><th></th><th></th></tr></thead>'+
     '<tbody>'+(rows || '<tr><td colspan="7"><div style="font-size:11.5px;color:var(--ink3);padding:6px 2px">No steps yet — add the first one.</div></td></tr>')+'</tbody></table>'+
@@ -12707,6 +12755,94 @@ function kbDraftsHTML(){
   return '<div class="tbl-wrap"><table class="tbl"><colgroup><col><col style="width:96px"><col style="width:118px"><col style="width:208px"></colgroup>'+
     '<thead><tr><th>Draft</th><th>Steps</th><th>Lands in</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'+foot;
 }
+let kbDragClickBlock = false;
+function openKbEditor(id){
+  state.kbStepsFor = null;
+  const kk = kbCardById(id);
+  if(kk) modal('Project — '+kk.title, formKbCard(kk), {wide:true});
+}
+function openKbOverview(id){
+  const kk = kbCardById(id);
+  if(kk) modal('Project', kbOverviewHTML(kk), {wide:true, focus:false, overview:true});
+}
+function kbNoteLinks(note){
+  const text = String(note||'');
+  const found = text.match(/https?:\/\/[^\s]+/g) || [];
+  const out = [];
+  found.forEach(function(u){
+    const clean = u.replace(/[),.;]+$/,'');
+    if(clean && out.indexOf(clean) === -1) out.push(clean);
+  });
+  return out;
+}
+function kbOverviewHTML(c){
+  const col = kbColById(c.col);
+  const co = c.cid? byId.c(c.cid) : null;
+  const steps = kbStepsOf(c);
+  const pg = kbStepProgress(c);
+  const nx = kbNextStep(c);
+  const owners = [];
+  steps.forEach(function(st){
+    const name = String(st.owner||'').trim();
+    if(name && owners.indexOf(name) === -1) owners.push(name);
+  });
+  const colour = kbColor(c.color);
+  const ev = c.eventId? evById(c.eventId) : null;
+  const links = kbNoteLinks(c.note);
+  function row(label, value){
+    if(!value) return '';
+    return '<div><span class="kb-ov-k">'+label+'</span><div class="kb-ov-v">'+value+'</div></div>';
+  }
+  const fields = [
+    row('Status', col? esc(col.title) : ''),
+    row('Company', co? esc(co.company) : ''),
+    row('Due', c.due? esc(fmtDate(c.due)) : ''),
+    row('Owners', owners.length? esc(owners.join(', ')) : ''),
+    row('Priority', (c.priority && c.priority !== 'Normal')? esc(c.priority) : ''),
+    row('Colour', colour? esc(colour.n) : ''),
+    row('Created', c.created? esc(fmtDate(c.created)) : '')
+  ].join('');
+  const stepHtml = steps.length? '<div><span class="kb-ov-k">Subtasks</span>'+
+    '<div class="kb-ov-prog"><span>'+pg.done+'/'+pg.total+' done</span><div class="kb-bar"><i style="width:'+(pg.total? Math.round(pg.done/pg.total*100) : 0)+'%"></i></div></div>'+
+    '<div class="kb-ov-steps" style="margin-top:8px">'+steps.map(function(st){
+      const next = nx && st.id === nx.id;
+      const meta = [];
+      if(st.owner) meta.push(esc(st.owner));
+      if(st.due) meta.push('due '+esc(fmtDate(st.due)));
+      meta.push(st.done? 'Done' : (next? 'Next' : 'Open'));
+      return '<div class="kb-ov-step'+(st.done? ' done':'')+(next? ' next':'')+'">'+
+        '<button type="button" class="kb-chk'+(st.done? ' on':'')+'" data-act="kbOverviewStep" data-id="'+esc(c.id)+'" data-sid="'+esc(st.id)+'" title="'+(st.done? 'Mark not done':'Mark this subtask done')+'">'+(st.done? '&#10003;':'')+'</button>'+
+        '<div><b>'+esc(st.title || 'Untitled step')+'</b><span class="meta">'+meta.join(' · ')+'</span></div>'+
+      '</div>';
+    }).join('')+'</div></div>' : '';
+  const linkBits = [];
+  if(ev) linkBits.push('<a href="#/events">'+esc(evLabel(ev))+'</a>');
+  links.forEach(function(u){ linkBits.push('<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(u)+'</a>'); });
+  return '<div class="kb-ov">'+
+    '<div class="kb-ov-top"><h3 class="kb-ov-title">'+esc(c.title)+'</h3>'+
+      '<button type="button" class="btn btn-p" data-act="editKbCard" data-id="'+esc(c.id)+'">Edit</button></div>'+
+    (fields? '<div class="kb-ov-grid">'+fields+'</div>' : '')+
+    (String(c.note||'').trim()? '<div><span class="kb-ov-k">Notes</span><div class="kb-ov-note">'+esc(c.note)+'</div></div>' : '')+
+    stepHtml+
+    (linkBits.length? '<div><span class="kb-ov-k">Links</span><div class="kb-ov-links">'+linkBits.join('')+'</div></div>' : '')+
+    '<div class="kb-ov-actions"><button type="button" class="btn btn-p" data-act="editKbCard" data-id="'+esc(c.id)+'">Edit</button></div>'+
+  '</div>';
+}
+function kbOverviewToggle(cardId, stepId){
+  const c = kbCardById(cardId);
+  if(!c) return;
+  const steps = kbStepsOf(c);
+  let st = null;
+  for(let i=0;i<steps.length;i++){ if(steps[i].id === stepId) st = steps[i]; }
+  if(!st) return;
+  st.done = !st.done;
+  st.doneAt = st.done ? todayISO() : '';
+  kbRouteByOwner(c);
+  save();
+  render();
+  openKbOverview(c.id);
+  if(st.done && !kbNextStep(c)) kbMaybeFinish(c.id);
+}
 function formKbCard(c, colId){
   c = c || {};
   const cols = kbCols();
@@ -12722,7 +12858,7 @@ function formKbCard(c, colId){
   const coOpts = ['<option value="">— none —</option>'].concat(cos.map(x=> '<option value="'+x.id+'"'+((c.cid||'')===x.id? ' selected':'')+'>'+esc(x.company)+'</option>')).join('');
   return '<form data-form="kbcard"'+(c.id? ' data-id="'+esc(c.id)+'"':'')+'>'+
     '<input type="hidden" name="eventId" value="'+esc(c.eventId||'')+'">'+
-    '<div class="field"><label for="kb_ti">Project</label><input class="inp" id="kb_ti" name="title" required value="'+esc(c.title||'')+'" placeholder="e.g. H3 certification pack"></div>'+
+    '<div class="field"><label for="kb_ti">Project</label><textarea class="inp" id="kb_ti" name="title" required rows="2" placeholder="e.g. H3 certification pack">'+esc(c.title||'')+'</textarea></div>'+
     '<div class="frow two">'+
       (kbLaneRoutingOn()
         ? '<div class="field"><label>Column</label><div class="dnote" style="border:0;padding:4px 0 0">Automatic \u2014 the next open step decides: you \u2192 <b>I need to do</b>, your team \u2192 <b>Internal team</b>, anyone else \u2192 <b>External</b>.'+
@@ -13380,6 +13516,7 @@ document.addEventListener('input', function(e){
       const el = e.target && e.target.closest ? e.target.closest('[data-card]') : null;
       if(!el) return;
       dragId = el.dataset.card;
+      kbDragClickBlock = true;
       el.classList.add('kb-drag');
       if(e.dataTransfer){ try{ e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); }catch(err){} }
     });
@@ -13387,6 +13524,7 @@ document.addEventListener('input', function(e){
       const el = e.target && e.target.closest ? e.target.closest('[data-card]') : null;
       if(el) el.classList.remove('kb-drag');
       dragId = '';
+      setTimeout(function(){ kbDragClickBlock = false; }, 80);
       document.querySelectorAll('.kb-drop.kb-over').forEach(function(n){ n.classList.remove('kb-over'); });
     });
     document.addEventListener('dragover', function(e){
