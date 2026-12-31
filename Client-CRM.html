@@ -260,6 +260,9 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 .m-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;border-bottom:1px solid var(--line2);flex:none}
 .m-head h2{font-size:15px;min-width:0;overflow-wrap:anywhere;line-height:1.3}
 .m-head .btn-ico{flex:none}
+.kb-ov-back{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;color:var(--ink);font-size:14px;font-weight:600;flex:none}
+.kb-ov-back:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-soft)}
+.modal.overview .m-head h2{flex:1}
 .m-body{padding:14px 15px;overflow-y:auto}
 .m-foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 15px;border-top:1px solid var(--line2);flex:none;background:#FBCFCF00}
 .field{margin-bottom:12px}
@@ -678,6 +681,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .kb-ov-grid{grid-template-columns:1fr}
   .kb-ov-title{font-size:22px}
   .modal.overview{height:100dvh;max-height:100dvh;border-radius:0}
+  .kb-ov-back{min-height:44px;font-size:16px;padding:0 12px}
   .kb-steps-scroll{max-height:none;overflow:visible;border:0}
   #kb_steps,#kb_steps tbody,#kb_steps tr,#kb_steps td{display:block;width:100%!important;max-width:none!important}
   #kb_steps{table-layout:auto}
@@ -839,8 +843,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .rem-acts .btn-ico{width:44px;min-height:44px}
 }
 </style>
-<script src="drive-config.js?v=108"></script>
-<script src="drive-sync.js?v=108"></script>
+<script src="drive-config.js?v=109"></script>
+<script src="drive-sync.js?v=109"></script>
 </head>
 <body>
 <header class="bar">
@@ -2156,7 +2160,9 @@ function modal(title, bodyHTML, opts){
   root.innerHTML =
     '<div class="modal-back" data-backdrop="1">'+
         '<div class="modal'+(opts.wide? ' wide':'')+(opts.overview? ' overview':'')+'" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
-        '<div class="m-head"><h2>'+esc(title)+'</h2>'+
+        '<div class="m-head">'+
+          (opts.overview? '<button type="button" class="kb-ov-back" data-act="kbOverviewBack" aria-label="Back"><span aria-hidden="true">←</span> Back</button>' : '')+
+          '<h2>'+esc(title)+'</h2>'+
           '<button class="btn btn-g btn-ico" data-act="closeModal" aria-label="Close">'+
             '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.9"></path></svg>'+
           '</button>'+
@@ -2173,7 +2179,7 @@ function modal(title, bodyHTML, opts){
   const first = root.querySelector('input,select,textarea');
   if(first && opts.focus!==false) setTimeout(()=>first.focus(),60);
 }
-function closeModal(force){
+function closeModal(force, fromHistory){
   if(!modalOpen) return;
   if(!force && hasUnsaved()){
     writeDraft();
@@ -2184,6 +2190,7 @@ function closeModal(force){
   document.body.style.overflow = '';
   modalOpen = false;
   modalSig = null;
+  kbOverviewClosed(!!fromHistory);
 }
 
 /* ============================================================
@@ -7116,6 +7123,7 @@ function onClick(e){
   const id = el.dataset.id; 
 
   if(act==='closeModal'){ closeModal(); return; }
+  if(act==='kbOverviewBack'){ closeModal(true); return; }
   if(act==='navMore'){ state.navOpen = !state.navOpen; renderNav(); return; }
   if(act==='bnavMore'){ state.bnavOpen = !state.bnavOpen; renderBottomNav(); return; }
   if(act==='bnavClose'){ state.bnavOpen = false; renderBottomNav(); return; }
@@ -7615,7 +7623,7 @@ function onClick(e){
     return;
   }
   if(act==='viewKbCard'){ if(kbDragClickBlock) return; openKbOverview(id); return; }
-  if(act==='editKbCard'){ openKbEditor(id); return; }
+  if(act==='editKbCard'){ openKbEditor(id, !!(kbOvSession && document.querySelector('.modal.overview'))); return; }
   if(act==='kbOverviewStep'){ kbOverviewToggle(el.dataset.id, el.dataset.sid); return; }
   if(act==='delKbCard'){
     const kk = kbCardById(id); if(!kk) return;
@@ -12756,14 +12764,43 @@ function kbDraftsHTML(){
     '<thead><tr><th>Draft</th><th>Steps</th><th>Lands in</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'+foot;
 }
 let kbDragClickBlock = false;
-function openKbEditor(id){
+let kbOvSession = false;
+let kbOvScroll = 0;
+let kbOvPopIgnore = false;
+let kbOvEditorId = '';
+function kbOverviewClosed(fromHistory){
+  if(!kbOvSession) return;
+  kbOvSession = false;
+  const y = kbOvScroll;
+  setTimeout(function(){ window.scrollTo(0, y); }, 0);
+  if(!fromHistory && history.state && history.state.kbOverview){
+    kbOvPopIgnore = true;
+    history.back();
+  }
+}
+function openKbEditorNow(id){
   state.kbStepsFor = null;
   const kk = kbCardById(id);
   if(kk) modal('Project — '+kk.title, formKbCard(kk), {wide:true});
 }
+function openKbEditor(id, fromOverview){
+  if(fromOverview && history.state && history.state.kbOverview){
+    kbOvEditorId = id;
+    history.back();
+    return;
+  }
+  if(fromOverview) kbOverviewClosed(true);
+  openKbEditorNow(id);
+}
 function openKbOverview(id){
   const kk = kbCardById(id);
-  if(kk) modal('Project', kbOverviewHTML(kk), {wide:true, focus:false, overview:true});
+  if(!kk) return;
+  if(!kbOvSession) kbOvScroll = window.scrollY || window.pageYOffset || 0;
+  modal('Project', kbOverviewHTML(kk), {wide:true, focus:false, overview:true});
+  kbOvSession = true;
+  const st = {kbOverview: id};
+  if(history.state && history.state.kbOverview) history.replaceState(st, '', location.href);
+  else history.pushState(st, '', location.href);
 }
 function kbNoteLinks(note){
   const text = String(note||'');
@@ -13449,6 +13486,18 @@ document.addEventListener('toggle', function(e){
   if(!el || !el.classList) return;
   if(el.classList.contains('kb-more')) state.kbMoreOpen = !!el.open;
 }, true);
+window.addEventListener('popstate', function(){
+  if(kbOvPopIgnore){ kbOvPopIgnore = false; return; }
+  if(kbOvEditorId){
+    const id = kbOvEditorId;
+    kbOvEditorId = '';
+    kbOvSession = false;
+    openKbEditorNow(id);
+    return;
+  }
+  if(kbOvSession){ closeModal(true, true); return; }
+  if(history.state && history.state.kbOverview && kbCardById(history.state.kbOverview)) openKbOverview(history.state.kbOverview);
+});
 window.addEventListener('hashchange', ()=>{ render(); window.scrollTo(0,0); });
 window.addEventListener('focus', ()=>{ refreshBkPending(); });
 
