@@ -787,8 +787,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .rem-acts .btn-ico{width:44px;min-height:44px}
 }
 </style>
-<script src="drive-config.js?v=105"></script>
-<script src="drive-sync.js?v=105"></script>
+<script src="drive-config.js?v=106"></script>
+<script src="drive-sync.js?v=106"></script>
 </head>
 <body>
 <header class="bar">
@@ -917,6 +917,9 @@ function kbLoad(v){
       return {id: st.id || uid('ks'), title: String(st.title||''), owner: String(st.owner||''), due: String(st.due||''), done: !!st.done, doneAt: st.doneAt || ''};
     });
     const out = {id:c.id, col:c.col || (cols[0] && cols[0].id) || '', title:String(c.title||'Untitled'), note:c.note||'', cid:c.cid||'', due:c.due||'', priority:c.priority||'Normal', color:(kbColor(c.color)? c.color : ''), eventId:String(c.eventId||''), pos:(typeof c.pos === 'number'? c.pos : 0), created:c.created||'', steps:steps};
+    if(c.brooksPrevCol) out.brooksPrevCol = String(c.brooksPrevCol);
+    if(c.brooksAuto) out.brooksAuto = true;
+    if(c.brooksHold) out.brooksHold = String(c.brooksHold);
     return out;
   });
   return {cols:cols, cards:cards};
@@ -7657,7 +7660,12 @@ function onClick(e){
     const c = kbCardById(el.dataset.id);
     const done = kbDoneCol();
     if(!c || !done) return;
-    if(c.col !== done.id){ c.pos = kbNextPos(done.id, c.id); c.col = done.id; }
+    if(c.col !== done.id){
+      const fromCol = c.col;
+      c.pos = kbNextPos(done.id, c.id);
+      c.col = done.id;
+      kbNoteManualMove(c, fromCol, c.col);
+    }
     save(); closeModal(); render();
     toast('Moved to '+done.title);
     return;
@@ -8835,11 +8843,13 @@ function onSubmit(e){
     });
     /* with the rule on there is no picker: the card lands wherever the next step belongs */
     const wantCol = cols.some(x=> x.id === v.col) ? v.col : '';
+    const fromCol = c.col || '';
     if(wantCol){
       if(c.col !== wantCol){ c.pos = kbNextPos(wantCol, c.id); c.col = wantCol; }
     } else if(!c.col || !kbColById(c.col)){
       if(cols[0]) c.col = cols[0].id;
     }
+    if(fromCol && c.col !== fromCol) kbNoteManualMove(c, fromCol, c.col);
     kbRouteByOwner(c);                 /* the next open step has the last word on the column */
     if(!Number(c.pos)) c.pos = kbNextPos(c.col, c.id);
     state.kbStepsFor = null;
@@ -11438,6 +11448,7 @@ function kb(){
     DB.kanban.cols = KB_COLS_DEFAULT.map(t=> ({id:uid('kc'), title:t}));
   }
   if(!Array.isArray(DB.kanban.cards)) DB.kanban.cards = [];
+  kbEnsureBrooksCol();
   return DB.kanban;
 }
 function kbCols(){ return kb().cols; }
@@ -11476,8 +11487,143 @@ function kbLaneCol(lane){
   cols.splice(at, 0, col);
   return col;
 }
+const KB_BROOKS_COL_ID = 'kc_brooks_approval';
+const KB_BROOKS_COL_TITLE = 'Brooks approval';
+let kbBrooksMigrated = false;
+function kbBrooksCol(){
+  const cols = (DB.kanban && Array.isArray(DB.kanban.cols))? DB.kanban.cols : [];
+  for(let i=0;i<cols.length;i++){ if(cols[i] && cols[i].id === KB_BROOKS_COL_ID) return cols[i]; }
+  for(let j=0;j<cols.length;j++){
+    if(String(cols[j] && cols[j].title || '').trim().toLowerCase() === KB_BROOKS_COL_TITLE.toLowerCase()) return cols[j];
+  }
+  return null;
+}
+/* insert once, directly after External. An existing column keeps the place the user gave it. */
+function kbColTitleIs(col, title){
+  return String(col && col.title || '').trim().toLowerCase() === String(title||'').trim().toLowerCase();
+}
+function kbPlaceBrooksCol(){
+  if(!DB.kanban || !Array.isArray(DB.kanban.cols)) return false;
+  const cols = DB.kanban.cols;
+  const brooks = kbBrooksCol();
+  let ext = null, done = null;
+  for(let i=0;i<cols.length;i++){
+    if(!ext && kbColTitleIs(cols[i], 'External')) ext = cols[i];
+    if(!done && kbColTitleIs(cols[i], 'Done')) done = cols[i];
+  }
+  if(!brooks || !ext) return false;
+  const bi = cols.indexOf(brooks);
+  const ei = cols.indexOf(ext);
+  if(bi < 0 || ei < 0 || bi === ei + 1) return false;
+  /* only slide it into place while it is still sitting in the fallback slot before Done */
+  if(!done || cols.indexOf(done) !== bi + 1) return false;
+  cols.splice(bi, 1);
+  cols.splice(cols.indexOf(ext) + 1, 0, brooks);
+  kbBrooksMigrated = true;
+  return true;
+}
+function kbEnsureBrooksCol(){
+  if(!DB.kanban || !Array.isArray(DB.kanban.cols) || !DB.kanban.cols.length) return false;
+  if(kbBrooksCol()) return kbPlaceBrooksCol();
+  const cols = DB.kanban.cols;
+  const col = {id: KB_BROOKS_COL_ID, title: KB_BROOKS_COL_TITLE};
+  let at = -1;
+  for(let i=0;i<cols.length;i++){
+    if(String(cols[i].title||'').trim().toLowerCase() === 'external') at = i + 1;
+  }
+  if(at < 0){
+    for(let j=0;j<cols.length;j++){
+      if(String(cols[j].title||'').trim().toLowerCase() === 'done'){ at = j; break; }
+    }
+  }
+  if(at < 0) at = cols.length;
+  cols.splice(at, 0, col);
+  kbBrooksMigrated = true;
+  kbPlaceBrooksCol();
+  return true;
+}
+function kbBrooksOwner(owner){
+  return tkNameTokens(owner).indexOf('brooks') > -1;
+}
+function kbBrooksQualifies(c){
+  const steps = kbStepsOf(c);
+  if(!steps.length) return false;
+  const nx = kbNextStep(c);
+  return !!(nx && kbBrooksOwner(nx.owner));
+}
+function kbBrooksSig(c){
+  const nx = kbNextStep(c);
+  if(!nx) return '';
+  return String(nx.id||'') + '|' + String(nx.owner||'').replace(/\s+/g,' ').trim().toLowerCase();
+}
+function kbBrooksReturnCol(c){
+  const prev = c && c.brooksPrevCol ? kbColById(c.brooksPrevCol) : null;
+  const brooks = kbBrooksCol();
+  if(prev && (!brooks || prev.id !== brooks.id)) return prev;
+  return kbLaneCol('team');
+}
+function kbNoteManualMove(c, fromCol, toCol){
+  if(!c || fromCol === toCol) return;
+  const brooks = kbBrooksCol();
+  if(!brooks) return;
+  if(fromCol === brooks.id && toCol !== brooks.id){
+    c.brooksAuto = false;
+    c.brooksPrevCol = '';
+    c.brooksHold = kbBrooksSig(c);
+  }else if(toCol === brooks.id){
+    c.brooksAuto = false;
+    c.brooksHold = '';
+    c.brooksPrevCol = fromCol || '';
+  }
+}
+/* returns the column title when this rule moved the card, otherwise '' */
+function kbApplyBrooks(c){
+  if(!c) return '';
+  kbEnsureBrooksCol();
+  const brooks = kbBrooksCol();
+  const done = kbDoneCol();
+  if(!brooks) return '';
+  if(done && c.col === done.id) return '';
+  if(c.brooksHold && c.brooksHold !== kbBrooksSig(c)) c.brooksHold = '';
+  if(kbBrooksQualifies(c)){
+    if(c.col === brooks.id){
+      c.brooksHold = '';
+      return '';
+    }
+    if(c.brooksHold && c.brooksHold === kbBrooksSig(c)) return '';
+    c.brooksPrevCol = c.col || '';
+    c.brooksAuto = true;
+    c.brooksHold = '';
+    c.pos = kbNextPos(brooks.id, c.id);
+    c.col = brooks.id;
+    return brooks.title;
+  }
+  if(c.col === brooks.id && c.brooksAuto){
+    const back = kbBrooksReturnCol(c);
+    c.brooksAuto = false;
+    c.brooksPrevCol = '';
+    c.brooksHold = '';
+    if(back && back.id !== c.col){
+      c.pos = kbNextPos(back.id, c.id);
+      c.col = back.id;
+      return back.title;
+    }
+  }
+  return '';
+}
+function kbApplyBrooksAll(){
+  kbEnsureBrooksCol();
+  let moved = false;
+  kbCards().forEach(function(c){ if(kbApplyBrooks(c)) moved = true; });
+  return moved;
+}
 function kbRouteByOwner(c){
-  if(!c || !kbLaneRoutingOn()) return null;
+  if(!c) return null;
+  const brooksMoved = kbApplyBrooks(c);
+  const brooks = kbBrooksCol();
+  if(brooks && c.col === brooks.id) return brooksMoved || null;
+  if(brooksMoved) return brooksMoved;   /* restored the column it had before Brooks approval */
+  if(!kbLaneRoutingOn()) return null;
   const nx = kbNextStep(c);
   if(!nx) return null;                                  /* nothing open: leave it alone */
   const done = kbDoneCol();
@@ -11561,8 +11707,10 @@ function kbShift(id, dir){
   const i = cols.findIndex(x=> x.id === c.col);
   const j = i + dir;
   if(i < 0 || j < 0 || j >= cols.length){ toast(dir > 0 ? 'Already in the last column' : 'Already in the first column'); return; }
+  const fromCol = c.col;
   c.pos = kbNextPos(cols[j].id, c.id);
   c.col = cols[j].id;
+  kbNoteManualMove(c, fromCol, c.col);
   save(); render();
   toast('Moved to '+cols[j].title);
 }
@@ -11571,8 +11719,10 @@ function kbDrop(id, colId){
   const col = kbColById(colId);
   if(!c || !col) return;
   if(c.col === colId) return;
+  const fromCol = c.col;
   c.pos = kbNextPos(colId, c.id);
   c.col = colId;
+  kbNoteManualMove(c, fromCol, c.col);
   save(); render();
   toast(c.title+' → '+col.title);
 }
@@ -13130,13 +13280,18 @@ window.addEventListener('focus', ()=>{ refreshBkPending(); });
     save();
   }
   seedStock();
+  kbEnsureBrooksCol();
+  const brooksMoved = kbApplyBrooksAll();
   render();
+  if(kbBrooksMigrated || brooksMoved) save();
   initBackup();
   if(window.SolarwattDrive){
     SolarwattDrive.start({
       getData: function(){ return DB; },
       applyData: function(data){
         if(!hydrate(data)) return;
+        kbEnsureBrooksCol();
+        kbApplyBrooksAll();
         try{ localStorage.setItem(LS, JSON.stringify(DB)); scheduleBackup(); }
         catch(err){ toast('Could not save Drive data locally.'); }
         render();
