@@ -95,6 +95,12 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 .tab.gear svg{width:15px;height:15px}
 .tab .cnt{font-family:var(--m);font-size:10.5px;padding:1px 5px;border-radius:3px;background:var(--rust);color:#fff}
 .tab.on .cnt{background:rgba(255,255,255,.22);color:#fff}
+.sync-chip{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:11px;font-weight:600;color:var(--ink2);white-space:nowrap}
+.sync-chip[data-state="synced"]{background:var(--green-soft);border-color:#C5DDD0;color:var(--green)}
+.sync-chip[data-state="syncing"]{background:var(--blue-soft);border-color:#C5D6E6;color:var(--blue)}
+.sync-chip[data-state="offline"]{background:var(--amber-soft);border-color:#E6D3A8;color:var(--amber)}
+.sync-chip[data-state="signin"],.sync-chip[data-state="noid"],.sync-chip[data-state="error"]{background:var(--rust-soft);border-color:#E6CDC9;color:var(--rust)}
+@media(max-width:767px){.sync-chip{min-height:36px;padding:0 8px;font-size:10.5px}}
 
 /* ===== 4. LAYOUT & PRIMITIVES ===== */
 .view{max-width:1180px;margin:0 auto;padding:14px 14px 46px}
@@ -648,6 +654,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .sticky-cta{position:fixed;right:14px;bottom:16px;z-index:50;display:flex;box-shadow:0 10px 26px -8px rgba(7,67,64,.5);border-radius:999px;height:48px;padding:0 18px}
 }
 </style>
+<script src="drive-config.js?v=100"></script>
+<script src="drive-sync.js?v=100"></script>
 </head>
 <body>
 <header class="bar">
@@ -662,6 +670,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
       <span class="brand-t" id="brandText"><b>SOLARWATT</b><i>CRM</i></span>
     </a>
     <div class="bar-act">
+      <button type="button" class="sync-chip" id="syncChip" data-act="driveChip" data-state="signin" title="Google Drive sync">Sign in</button>
       <a class="tab gear" href="#/data" data-route="data" title="Settings — backups, restore folder, brands, team" aria-label="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <circle cx="12" cy="12" r="3.1"></circle>
@@ -763,6 +772,7 @@ function save(){
   takeSnapshot();
   try{ localStorage.setItem(LS, JSON.stringify(DB)); scheduleBackup(); }
   catch(err){ toast('Could not save — storage blocked or full. Use Export in Settings.'); }
+  if(window.SolarwattDrive) SolarwattDrive.onLocalSave();
 }
 /* the board arrives as saved JSON — keep the well-formed rows, rebuild the rest */
 function kbLoad(v){
@@ -1071,6 +1081,7 @@ function applyRestore(obj, label){
   if(!hydrate(d)){ toast('That backup is not readable.'); return false; }
   save(); render();
   toast(label || 'Restored');
+  if(window.SolarwattDrive) SolarwattDrive.syncNow({reason:'restore'});
   return true;
 }
 function restoreSnap(i){
@@ -1776,6 +1787,7 @@ function render(){
   $('#view').innerHTML = html;
   markTabs();
   applyBranding();
+  if(window.SolarwattDrive) SolarwattDrive.paint();
   if(parts[0]==='map') setTimeout(()=>initMap(parts[1]), 0);
 }
 
@@ -5938,13 +5950,14 @@ function backupPanel(){
 function viewData(){
   const counts = [['Clients',DB.customers.length],['Contacts',DB.contacts.length],['Activities',DB.activities.length],['Deals',DB.deals.length],['Reminders',DB.reminders.length]];
   return ''+
-  '<div class="pg-head"><div><h1>Settings</h1><p class="sub">Tool name, team, brands, backups. Everything lives in this browser. Snapshots and folder copies run automatically — details below.</p></div></div>'+
+  '<div class="pg-head"><div><h1>Settings</h1><p class="sub">Tool name, team, brands, backups and Google Drive sync. This browser keeps a local cache. Snapshots and folder copies still run automatically.</p></div></div>'+
   (DB.settings.sample? '<div class="notice" style="margin-bottom:12px"><div class="grow"><b>This is sample data.</b> Eight fictional accounts are loaded so the screens and reports have something to show. Clear them before you start for real.</div>'+
     '<button class="btn btn-sm" data-act="clearSample">Clear sample data</button></div>':'')+
   '<div class="card" style="margin-bottom:12px"><div class="card-b" style="display:flex;flex-wrap:wrap;gap:10px 28px">'+
     counts.map(x=>'<div><div style="font-size:11.5px;color:var(--ink3)">'+esc(x[0])+'</div><div class="mono" style="font-size:17px;font-weight:600">'+x[1]+'</div></div>').join('')+
   '</div></div>'+
   '<div class="stack">'+
+    (window.SolarwattDrive? SolarwattDrive.panelHTML() : '')+
     backupPanel()+
     '<div class="card"><div class="card-h"><h2>Backup & restore</h2><span class="hint">JSON</span></div><div class="card-b">'+
       '<p style="margin:0 0 11px;font-size:12.5px;color:var(--ink2)">Export writes one JSON file with all records. Import replaces everything currently stored, so export first.</p>'+
@@ -7882,6 +7895,21 @@ function onClick(e){
       if(location.hash !== '#/activity'){ location.hash='#/activity'; } else { render(); }
       break;
     }
+    case 'driveChip': {
+      if(!window.SolarwattDrive) break;
+      if(!SolarwattDrive.clientId()){ location.hash = '#/data'; break; }
+      if(!SolarwattDrive.isSignedIn()) SolarwattDrive.signIn();
+      else SolarwattDrive.syncNow({reason:'manual'});
+      break;
+    }
+    case 'driveSignIn': if(window.SolarwattDrive) SolarwattDrive.signIn(); break;
+    case 'driveSignOut': if(window.SolarwattDrive) SolarwattDrive.signOut(); break;
+    case 'driveSyncNow': {
+      if(!window.SolarwattDrive) break;
+      if(!SolarwattDrive.clientId()){ toast('Paste the Google Client ID first'); break; }
+      SolarwattDrive.syncNow({reason:'manual'}).then(function(){ if(currentRoute()==='data') render(); });
+      break;
+    }
     case 'exportJSON': exportJSON(); break;
     case 'importJSON': { const f=$('#importFile'); if(f) f.click(); break; }
     case 'pickFolder': pickFolder(); break;
@@ -8843,6 +8871,14 @@ function onChange(e){
     return;
   }
   if(role==='appName'){ setAppName(e.target.value); return; }
+  if(role==='driveClientId'){
+    if(window.SolarwattDrive){
+      SolarwattDrive.saveClientId(e.target.value);
+      toast(SolarwattDrive.clientId()? 'Client ID saved in this browser' : 'Client ID cleared');
+      render();
+    }
+    return;
+  }
   if(role==='mailGreet'){ const j=curMailJob(); if(j){ j.greet = e.target.value; save(); render(); } return; }
   if(role==='mailSign'){ const j=curMailJob(); if(j){ j.sign = !!e.target.checked; save(); render(); } return; }
   if(role==='mailPick'){ const j=curMailJob(); if(j){ mailToggle(j, e.target.dataset.pid, !!e.target.checked); save(); render(); } return; }
@@ -10973,6 +11009,7 @@ function importJSONFile(file){
       state.mail = null;      DB.settings = Object.assign(DB.settings, d.settings||{});
       DB.settings.sample = false;
       save(); render(); toast('Backup imported');
+      if(window.SolarwattDrive) SolarwattDrive.syncNow({reason:'import'});
     }catch(err){ toast('Import failed — file not recognised'); }
   };
   reader.readAsText(file);
@@ -12824,6 +12861,21 @@ window.addEventListener('focus', ()=>{ refreshBkPending(); });
   seedStock();
   render();
   initBackup();
+  if(window.SolarwattDrive){
+    SolarwattDrive.start({
+      getData: function(){ return DB; },
+      applyData: function(data){
+        if(!hydrate(data)) return;
+        try{ localStorage.setItem(LS, JSON.stringify(DB)); scheduleBackup(); }
+        catch(err){ toast('Could not save Drive data locally.'); }
+        render();
+      },
+      toast: toast,
+      render: render,
+      route: currentRoute,
+      goSettings: function(){ location.hash = '#/data'; }
+    });
+  }
 })();
 
 

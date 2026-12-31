@@ -3,10 +3,12 @@
    Network first for the page itself (so an updated HTML shows up on reload),
    cache first for icons and the manifest. Cross-origin requests (fonts, map
    tiles) are left to the browser. */
-const CACHE = 'solarwatt-crm-v99';
+const CACHE = 'solarwatt-crm-v100';
 const CORE = [
   './',
   './Client-CRM.html',
+  './drive-config.js',
+  './drive-sync.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
@@ -45,14 +47,14 @@ self.addEventListener('fetch', event => {
   try { url = new URL(req.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return;   /* fonts, tiles, geocoding */
 
-  const isPage = req.mode === 'navigate' || /\.html?$/i.test(url.pathname) || url.pathname === '/';
+  const isPage = req.mode === 'navigate' || /\.html?$/i.test(url.pathname) || url.pathname === '/' || /\.js$/i.test(url.pathname);
 
   if (isPage) {
     event.respondWith(
       fetch(req, { cache: 'no-cache' })
         .then(res => store(req, res))
         .catch(() => caches.match(req, { ignoreSearch: true })
-          .then(hit => hit || caches.match('./Client-CRM.html')))
+          .then(hit => hit || (/\.js$/i.test(url.pathname) ? undefined : caches.match('./Client-CRM.html'))))
     );
     return;
   }
