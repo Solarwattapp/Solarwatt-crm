@@ -17,7 +17,7 @@
 <style>
 /* ===== 1. TOKENS ===== */
 :root{
-  --ink:#10202A; --ink2:#495966; --ink3:#7C8A94;
+  --ink:#10202A; --ink2:#3E5160; --ink3:#4A5C68;
   --paper:#EDF2F3; --card:#FFFFFF; --line:#D9E2E5; --line2:#EAEFF1;
   --teal:#0B5754; --teal2:#074340; --teal-soft:#DFEDEA;
   --amber:#9A6714; --amber-soft:#F8EFDD;
@@ -109,7 +109,7 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 @media(min-width:768px){.pg-head{flex-direction:row;align-items:flex-end;justify-content:space-between;gap:20px}}
 .pg-head h1{font-size:21px;line-height:1.2}
 @media(min-width:768px){.pg-head h1{font-size:25px}}
-.sub{font-size:12.5px;color:var(--ink3);margin:3px 0 0}
+.sub{font-size:13.5px;color:var(--ink2);margin:3px 0 0}
 .pg-actions{display:flex;gap:8px;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;font-size:13px;font-weight:500;color:var(--ink);transition:background .14s,border-color .14s;white-space:nowrap}
 .btn:hover{background:#F6FAFA;border-color:#C8D3D7}
@@ -126,7 +126,7 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line2)}
 .card-h h2{font-size:13.5px;font-weight:600}
-.card-h .hint{font-size:11.5px;color:var(--ink3)}
+.card-h .hint{font-size:12.5px;color:var(--ink2)}
 .card-b{padding:12px 13px}
 .card-b.tight{padding:0}
 .stack{display:grid;gap:12px}
@@ -196,7 +196,7 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 .tbl tr:last-child td{border-bottom:0}
 .tbl tbody tr{cursor:pointer}
 .tbl tbody tr:hover td{background:#F7FBFB}
-.tbl .sub2{display:block;font-size:11px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis}
+.tbl .sub2{display:block;font-size:12.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis}
 .tbl th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
 .tbl th.sortable:hover{background:#F0F5F5;color:var(--ink)}
 .sarrow{display:inline-block;margin-left:4px;font-size:10px;opacity:.32}
@@ -211,18 +211,19 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 .kpis{display:grid;gap:9px;grid-template-columns:repeat(2,1fr);margin-bottom:12px}
 @media(min-width:768px){.kpis{grid-template-columns:repeat(4,1fr);gap:12px}}
 .kpi{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:11px 12px}
-.kpi .lab{font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:5px}
+.kpi .lab{font-size:12.5px;color:var(--ink2);display:flex;align-items:center;gap:5px}
 .kpi .val{font-family:var(--d);font-size:21px;font-weight:600;line-height:1.25;margin-top:5px;font-variant-numeric:tabular-nums}
 @media(min-width:768px){.kpi .val{font-size:23px}}
-.kpi .fo{font-size:11px;color:var(--ink3);margin-top:2px}
+.kpi .fo{font-size:12.5px;color:var(--ink2);margin-top:2px}
 /* ===== 7. LISTS ===== */
 .row{display:flex;align-items:center;gap:10px;padding:10px 13px;border-bottom:1px solid var(--line2)}
 .row:last-child{border-bottom:0}
 .row:hover{background:#F8FBFB}
 .row .grow{flex:1;min-width:0}
 .row b{font-weight:600;font-size:13px}
-.row .meta{font-size:11.5px;color:var(--ink3);display:block;overflow:hidden;text-overflow:ellipsis}
-.empty{padding:26px 14px;text-align:center;color:var(--ink3);font-size:12.5px}
+.row .meta{font-size:12.5px;color:var(--ink2);display:block;overflow:hidden;text-overflow:ellipsis}
+.rem-acts{display:flex;align-items:center;gap:6px;flex:none}
+.empty{padding:26px 14px;text-align:center;color:var(--ink2);font-size:13.5px}
 .empty b{display:block;color:var(--ink2);font-size:13px;margin-bottom:3px;font-family:var(--d)}
 /* ===== 8. CHARTS ===== */
 .chart-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:14px}
@@ -307,7 +308,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .tl-item:first-child{border-left-color:transparent}
 .tl-item:first-child::before{left:-4.5px}
 .tl-body b{font-size:12.5px}
-.tl-meta{font-size:11px;color:var(--ink3);margin:2px 0 4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tl-meta{font-size:12.5px;color:var(--ink2);margin:2px 0 4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .tl-sum{font-size:12.5px;color:var(--ink);line-height:1.5}
 .tl-next{font-size:11.5px;color:var(--teal);margin-top:4px;display:flex;gap:5px;align-items:flex-start}
 .tl-next .nx{opacity:.65;flex:none}
@@ -425,8 +426,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .hero .grow{flex:1;min-width:180px}
 .hero h1{font-size:19px;line-height:1.2}
 @media(min-width:768px){.hero h1{font-size:25px}}
-.hero .hmeta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;font-size:12px;color:var(--ink3)}
-.crumb{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink3);margin-bottom:8px}
+.hero .hmeta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;font-size:13px;color:var(--ink2)}
+.crumb{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--ink2);margin-bottom:8px}
 .crumb:hover{color:var(--teal)}
 /* ===== KANBAN ===== */
 .kb{display:flex;gap:12px;align-items:flex-start;overflow-x:auto;padding-bottom:10px;-webkit-overflow-scrolling:touch}
@@ -489,7 +490,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .tk-body{flex:1;min-width:0;text-align:left;background:none;border:0;font-family:inherit;cursor:pointer;padding:0;display:block}
 .tk-body b{display:block;font-size:12.5px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tk-row.big .tk-body b{font-size:13px;font-weight:600}
-.tk-body .meta{display:block;font-size:10.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.tk-body .meta{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .tk-row.done .tk-body b{color:#9BA9A7;text-decoration:line-through}
 .tk-row.late .meta{color:#B4453C}
 .tk-sun{flex:0 0 24px;width:24px;height:24px;border:0;background:none;color:#C6A24A;font-size:14px;line-height:22px;cursor:pointer;border-radius:50%;padding:0;font-family:inherit}
@@ -662,7 +663,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .bar-in{grid-template-columns:1fr auto;grid-template-areas:"brand act";padding:10px 12px}
   .view{padding:14px 12px calc(28px + env(safe-area-inset-bottom,0px))}
   .pg-head h1{font-size:24px}
-  .sub,.card-h .hint,.row .meta,.tk-body .meta,.contact .ti,.contact .lines{font-size:13px}
+  .sub,.card-h .hint,.row .meta,.tk-body .meta,.contact .ti,.contact .lines,.tbl .sub2,.kpi .lab,.kpi .fo,.tl-meta{font-size:14px;color:var(--ink2)}
   .btn,.btn-sm,.fbtn,.tab,.sync-chip,.tk-tab{min-height:44px}
   .btn-sm{font-size:14px;padding:0 12px}
   .fbtn{height:44px;font-size:14px;padding:0 12px}
@@ -711,10 +712,83 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .row .client-acts{margin:8px 0 2px 38px;width:calc(100% - 38px)}
   .client-acts a{flex:1;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:var(--rs);color:var(--teal);font-weight:600;background:#fff}
   .contact .lines a{min-height:44px;font-size:15px}
+  .rem-row{flex-wrap:wrap;align-items:flex-start}
+  .rem-row .grow{flex:1 1 calc(100% - 48px);min-width:0}
+  .rem-row .grow b{white-space:normal;overflow:visible;display:block}
+  .rem-row .meta{white-space:normal;overflow:visible}
+  .rem-acts{display:flex;flex-wrap:wrap;gap:8px;width:100%;margin-top:4px}
+  .rem-acts .btn{flex:1 1 72px;min-height:44px}
+  .client-filters .client-search{order:-2;display:flex;width:100%;max-width:none;height:44px;padding:0 12px}
+  .client-filters .client-search input{font-size:16px}
+  .client-filters > .fbtn{order:-1}
+  .cf-more{display:block;order:5;width:100%;margin:0}
+  .cf-toggle{display:flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;font-size:14px;font-weight:600;color:var(--ink2);cursor:pointer}
+  .cf-more.open .cf-toggle{border-color:var(--teal);color:var(--teal)}
+  .cf-extra{display:none}
+  .cf-more.open .cf-extra{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+  .cf-extra .sel{flex:1 1 140px}
+  .kb-more{width:100%}
+  .kb-more > summary{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;font-size:14px;font-weight:600;cursor:pointer;list-style:none}
+  .kb-more > summary::-webkit-details-marker{display:none}
+  .kb-more-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .kb-more-b .filterbar{width:100%;margin:0}
+  .profile-page{display:flex;flex-direction:column}
+  .profile-page > .crumb{order:0}
+  .profile-page > .hero{order:1}
+  .profile-page > .profile-kpis{order:4}
+  .profile-page > .profile-cols,.profile-page .profile-cols > .stack{display:contents}
+  .profile-people{order:2}
+  .profile-follow{order:3}
+  .profile-details{order:5}
+  .profile-locations{order:6}
+  .profile-bdm{order:7}
+  .profile-deals{order:8}
+  .profile-leads{order:9}
+  .profile-acts{order:10}
+  .dash-today{margin-bottom:12px}
+  .cf-more{display:block;order:5;width:100%;margin:0}
+  .cf-more > summary{display:flex}
+  .cf-extra{display:flex}
+  .kb-more{display:block}
+  .kb-tools{display:none}
+}
+.cf-more{display:contents}
+.cf-toggle{display:none}
+.cf-extra{display:contents}
+.kb-more{display:none}
+.kb-tools{display:flex;gap:8px;flex-wrap:wrap}
+.kb-sort-wide{display:block}
+@media(max-width:767px){.kb-sort-wide{display:none}}
+.act-more{border:1px solid var(--line);border-radius:var(--r);padding:0 12px 4px;margin:4px 0 8px;background:#FBFDFD}
+.act-more > summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(--ink);padding:10px 0;list-style:none}
+.act-more > summary::-webkit-details-marker{display:none}
+.act-more > summary:after{content:' ▾';color:var(--ink2);font-weight:500}
+.act-more[open] > summary:after{content:' ▴'}
+.tk-follow .tk-chk{border-color:var(--teal)}
+.dash-today{margin-bottom:12px}
+.client-filters .client-search{order:10}
+.client-filters .client-search input{border:0;outline:0;width:100%;background:none;min-width:0}
+@media(min-width:768px){
+  .cf-more{display:contents}
+  .cf-toggle{display:none !important}
+  .cf-extra{display:contents !important}
+}
+@media(max-width:767px){
+  .cf-more{display:block;order:5;width:100%;margin:0}
+  .cf-toggle{display:flex;align-items:center;width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;font-size:14px;font-weight:600;color:var(--ink2);cursor:pointer}
+  .cf-more.open .cf-toggle{border-color:var(--teal);color:var(--teal)}
+  .cf-extra{display:none}
+  .cf-more.open .cf-extra{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+  .cf-extra .sel{flex:1 1 140px}
+  .kb-more{display:block;width:100%}
+  .kb-tools{display:none}
+  .client-filters .client-search{order:-2;display:flex !important;align-items:center;width:100% !important;max-width:none !important;height:44px !important;padding:0 12px;border:1px solid var(--line);border-radius:var(--rs);background:#fff}
+  .tk-follow .tk-body .meta{white-space:normal}
+  .rem-acts .btn-ico{width:44px;min-height:44px}
 }
 </style>
-<script src="drive-config.js?v=104"></script>
-<script src="drive-sync.js?v=104"></script>
+<script src="drive-config.js?v=105"></script>
+<script src="drive-sync.js?v=105"></script>
 </head>
 <body>
 <header class="bar">
@@ -1764,6 +1838,7 @@ const NAV_TABS = [
   {k:'reminders', t:'Reminders', h:'#/reminders'},
   {k:'reports',   t:'Reports',   h:'#/reports'}
 ];
+const NAV_SHORT_HIDDEN = ['planner','partners','companies','stock','stc','leads','mail','map','activity','reports'];
 function navCfg(){
   const keys = NAV_TABS.map(function(x){ return x.k; });
   if(!DB.settings.nav || typeof DB.settings.nav !== 'object') DB.settings.nav = {order:keys.slice(), hidden:[]};
@@ -1778,7 +1853,27 @@ function navCfg(){
   DB.settings.nav.hidden = DB.settings.nav.hidden.filter(function(k){ return keys.indexOf(k) > -1; });
   return DB.settings.nav;
 }
-function navHidden(){ return navCfg().hidden; }
+function navCustomized(){
+  try{ return localStorage.getItem('solarwatt.nav.customized') === '1'; }catch(e){ return false; }
+}
+function navMarkCustomized(){
+  try{ localStorage.setItem('solarwatt.nav.customized','1'); }catch(e){}
+}
+function navUsesShortDefault(){
+  const cfg = navCfg();
+  const keys = NAV_TABS.map(function(x){ return x.k; });
+  return !navCustomized() && !cfg.hidden.length && cfg.order.join('\0') === keys.join('\0');
+}
+function navHidden(){
+  if(navUsesShortDefault()) return NAV_SHORT_HIDDEN.slice();
+  return navCfg().hidden;
+}
+function navAdoptLayout(){
+  const cfg = navCfg();
+  if(navUsesShortDefault()) cfg.hidden = NAV_SHORT_HIDDEN.slice();
+  navMarkCustomized();
+  return cfg;
+}
 function navVisible(){ return navCfg().order.filter(function(k){ return navHidden().indexOf(k) === -1; }); }
 function navDef(k){
   for(let i=0;i<NAV_TABS.length;i++){ if(NAV_TABS[i].k === k) return NAV_TABS[i]; }
@@ -1788,7 +1883,7 @@ function renderNav(){
   const box = document.getElementById('tabs');
   if(!box) return;
   const cfg = navCfg();
-  const hidden = cfg.hidden;
+  const hidden = navHidden();
   const shown = cfg.order.filter(function(k){ return hidden.indexOf(k) === -1; });
   let html = shown.map(function(k){
     const d = navDef(k);
@@ -2080,6 +2175,21 @@ function viewDashboard(){
 
   bkAlertHTML()+
 
+  '<div class="dash-today g2">'+
+    '<div class="stack">'+
+      '<div class="card"><div class="card-h"><h2>Follow-ups</h2><span class="hint">'+hot.length+' open</span></div>'+
+        '<div class="card-b tight">'+ (hot.length? hot.sort((a,b)=>a.due<b.due?-1:1).slice(0,6).map(r=>reminderRow(r)).join('') : emptyBox('Nothing due','You are clear for today. Set the next step when you log a call.')) +'</div>'+
+        (hot.length>6? '<div class="card-b" style="border-top:1px solid var(--line2)"><a class="btn btn-sm" href="#/reminders">All reminders</a></div>':'') +
+      '</div>'+
+      tkDashCard()+
+    '</div>'+
+    '<div class="stack">'+
+      '<div class="card"><div class="card-h"><h2>Recent activity</h2><a class="hint" href="#/activity">View all</a></div>'+
+        '<div class="card-b tight">'+ (recent.length? recent.map(a=>actRow(a)).join('') : emptyBox('No activity yet','Log your first call with the button above.')) +'</div>'+
+      '</div>'+
+    '</div>'+
+  '</div>'+
+
   '<div class="kpis">'+
     kpi('Won this year', moneyShort(wonYTD), DB.deals.filter(d=>d.stage==='Won'&&String(d.close).slice(0,4)===year).length+' deals closed')+
     kpi('Open pipeline', moneyShort(weighted), openDeals.length+' open · weighted')+
@@ -2089,18 +2199,8 @@ function viewDashboard(){
 
   '<div class="g3">'+
     '<div class="stack">'+
-      tkDashCard()+
       '<div class="card"><div class="card-h"><h2>Activity volume</h2><span class="hint">last 8 weeks</span></div>'+
         '<div class="card-b">'+barChart(weekBuckets())+'</div></div>'+
-
-      '<div class="card"><div class="card-h"><h2>Follow-ups</h2><span class="hint">'+hot.length+' open</span></div>'+
-        '<div class="card-b tight">'+ (hot.length? hot.sort((a,b)=>a.due<b.due?-1:1).slice(0,6).map(r=>reminderRow(r)).join('') : emptyBox('Nothing due','You are clear for today. Set the next step when you log a call.')) +'</div>'+
-        (hot.length>6? '<div class="card-b" style="border-top:1px solid var(--line2)"><a class="btn btn-sm" href="#/reminders">All reminders</a></div>':'') +
-      '</div>'+
-
-      '<div class="card"><div class="card-h"><h2>Recent activity</h2><a class="hint" href="#/activity">View all</a></div>'+
-        '<div class="card-b tight">'+ (recent.length? recent.map(a=>actRow(a)).join('') : emptyBox('No activity yet','Log your first call with the button above.')) +'</div>'+
-      '</div>'+
     '</div>'+
 
     '<div class="stack">'+
@@ -2615,18 +2715,24 @@ function viewClients(){
   '<div class="pg-head"><div><h1>Clients</h1><p class="sub">'+list.length+' of '+DB.customers.length+' accounts · '+DB.contacts.length+' contacts on file</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newClient">New client</button><button class="btn" data-act="importCompany">Paste company</button><button class="btn" data-act="quicklog">Log activity</button></div></div>'+
 
-  '<div class="filterbar">'+
+  (function(){
+    const extraOn = seg!=='all' || stt!=='all' || disp || bfl!=='all' || tfl!=='all';
+    const filtersOpen = !!(state.cfOpen || extraOn);
+    return '<div class="filterbar client-filters">'+
+    '<label class="gsearch client-search" style="display:flex;width:100%;max-width:260px;height:32px">'+
+      '<input id="clientSearch" data-role="clientSearch" type="search" placeholder="Filter by name, city, contact" value="'+esc(state.search||'')+'" autocomplete="off">'+
+    '</label>'+
     statuses.map(s=>'<button class="fbtn" data-act="filterStatus" data-v="'+s+'"'+(st===s?' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+s+'</button>').join('')+
+    '<div class="cf-more'+(filtersOpen?' open':'')+'"><button type="button" class="cf-toggle" data-act="cfToggle" aria-expanded="'+(filtersOpen?'true':'false')+'">Filters</button><div class="cf-extra">'+
     '<button class="fbtn" data-act="filterDisplay"'+(disp?' style="background:#7A4E9E;color:#fff;border-color:#7A4E9E"':'')+'>Displays product</button>'+
     '<select class="sel" data-role="segFilter" aria-label="Segment"><option value="all">All segments</option>'+
       segs.map(s=>'<option value="'+esc(s)+'"'+(seg===s?' selected':'')+'>'+esc(s)+'</option>').join('')+'</select>'+
     '<select class="sel" data-role="stateFilter" aria-label="State">'+stateOptions(stt)+'</select>'+
     '<select class="sel" data-role="brandFilter" aria-label="Brand"><option value="all">All brands</option>'+allBrands().map(b=>'<option value="'+esc(b)+'"'+(bfl===b?' selected':'')+'>'+esc(b)+'</option>').join('')+'</select>'+
     '<select class="sel" data-role="tierFilter" aria-label="Brand partnership"><option value="all">Any partnership</option><option value="any"'+(tfl==='any'?' selected':'')+'>Has a partnership</option>'+allTiers().map(l=>'<option value="'+esc(l)+'"'+(tfl===l?' selected':'')+'>'+esc(l)+' partner</option>').join('')+'</select>'+
-    '<label class="gsearch" style="display:flex;width:100%;max-width:260px;height:32px">'+
-      '<input id="clientSearch" data-role="clientSearch" type="search" placeholder="Filter by name, city, contact" value="'+esc(state.search||'')+'" autocomplete="off">'+
-    '</label>'+
-  '</div>'+
+    '</div></div>'+
+  '</div>';
+  })()+
 
   (q? contactSearchCards(q) : '')+
   (DB.customers.some(isDist)? distributorCard(dists) : '')+
@@ -2689,7 +2795,7 @@ function viewProfile(id){
   const pipe = openPipe(id);
   const last90 = acts.filter(a=> daysSince(a.date)<=90).length;
 
-  return ''+
+  return '<div class="profile-page">'+
   '<a class="crumb" href="#/clients"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2"></path></svg>All clients</a>'+
   '<div class="hero">'+
     '<span class="avatar lg">'+initials(c.company)+'</span>'+
@@ -2703,17 +2809,17 @@ function viewProfile(id){
       '<button class="btn" data-act="editClient" data-id="'+c.id+'">Edit</button></div>'+
   '</div>'+
 
-  '<div class="kpis">'+
+  '<div class="kpis profile-kpis">'+
     kpi('Won to date', moneyShort(won), deals.filter(d=>d.stage==='Won').length+' closed opportunities')+
     kpi('Weighted pipeline', moneyShort(pipe), deals.filter(d=>OPEN_STAGES.includes(d.stage)).length+' open')+
     kpi('Activities (90d)', String(last90), acts.length+' total logged')+
     kpi('Last touch', lt? relDate(lt):'never', lt? fmtDate(lt):'no contact yet')+
   '</div>'+
 
-  '<div class="g2">'+
+  '<div class="g2 profile-cols">'+
     '<div class="stack">'+
       /* details */
-      '<div class="card"><div class="card-h"><h2>Company details</h2><span class="hint">'+esc(c.currency||'')+'</span></div>'+
+      '<div class="card profile-details"><div class="card-h"><h2>Company details</h2><span class="hint">'+esc(c.currency||'')+'</span></div>'+
         '<div class="card-b"><div class="kv">'+
           kv('Company size', c.size? SIZE_LABEL[c.size] : 'Not set')+
           brandRowHTML(c)+
@@ -2745,15 +2851,15 @@ function viewProfile(id){
         '</div></div>'+
 
       /* extra sites: HQ, showrooms, warehouses, sales offices */
-      locationsCardHTML(c)+
+      '<div class="profile-locations">'+locationsCardHTML(c)+'</div>'+
 
       /* contacts */
-      '<div class="card"><div class="card-h"><h2>Contacts</h2><button class="btn btn-sm" data-act="newContact" data-cid="'+c.id+'">Add contact</button></div>'+
+      '<div class="card profile-people"><div class="card-h"><h2>Contacts</h2><button class="btn btn-sm" data-act="newContact" data-cid="'+c.id+'">Add contact</button></div>'+
         '<div class="card-b tight">'+ (contacts.length? contacts.map(p=>contactRow(p)).join('') : emptyBox('No contacts yet','Add the people you actually speak to, not just the switchboard.')) +'</div>'+
       '</div>'+
 
       /* who covers which area, for recommending the right BDM */
-      (bdms.length? '<div class="card"><div class="card-h"><h2>BDM coverage</h2><span class="hint">area of control</span></div>'+
+      (bdms.length? '<div class="card profile-bdm"><div class="card-h"><h2>BDM coverage</h2><span class="hint">area of control</span></div>'+
         '<div class="card-b tight">'+ bdms.map(p=>
           '<div class="contact bdm" data-act="bdmAccounts" data-id="'+p.id+'" role="button" tabindex="0">'+
             '<span class="avatar">'+initials(p.name)+'</span>'+
@@ -2766,7 +2872,7 @@ function viewProfile(id){
 
     '<div class="stack">'+
       /* deals */
-      '<div class="card"><div class="card-h"><h2>Opportunities</h2><button class="btn btn-sm" data-act="newDeal" data-cid="'+c.id+'">Add opportunity</button></div>'+
+      '<div class="card profile-deals"><div class="card-h"><h2>Opportunities</h2><button class="btn btn-sm" data-act="newDeal" data-cid="'+c.id+'">Add opportunity</button></div>'+
         '<div class="card-b tight">'+ (deals.length? deals.map(d=>
           '<div class="deal-row"><div class="dn">'+esc(d.name)+'</div><div class="dv">'+money(d.value)+'</div>'+
           '<div class="dmeta">'+stageBadge(d.stage)+'<span>'+esc(d.prob)+'% · closes '+fmtShort(d.close)+'</span>'+
@@ -2774,17 +2880,17 @@ function viewProfile(id){
           : emptyBox('No opportunities yet','Add the opportunity you are working on.'))+'</div></div>'+
 
       /* leads handed to this installer */
-      clientLeadsCard(c)+
+      '<div class="profile-leads">'+clientLeadsCard(c)+'</div>'+
 
       /* reminders */
-      '<div class="card"><div class="card-h"><h2>Follow-ups</h2><button class="btn btn-sm" data-act="newReminder" data-cid="'+c.id+'">Add</button></div>'+
+      '<div class="card profile-follow"><div class="card-h"><h2>Follow-ups</h2><button class="btn btn-sm" data-act="newReminder" data-cid="'+c.id+'">Add</button></div>'+
         '<div class="card-b tight">'+ (rems.length? rems.map(r=>reminderRow(r)).join('') : emptyBox('Nothing scheduled','Log the next step after each conversation.')) +'</div></div>'+
 
       /* timeline */
-      '<div class="card"><div class="card-h"><h2>Activity history</h2><a class="hint" href="#/activity/'+c.id+'">'+acts.length+' logged</a></div>'+
+      '<div class="card profile-acts"><div class="card-h"><h2>Activity history</h2><a class="hint" href="#/activity/'+c.id+'">'+acts.length+' logged</a></div>'+
         '<div class="card-b">'+ (acts.length? '<div class="tl">'+acts.slice(0,8).map(a=>tlItem(a)).join('')+'</div>' : emptyBox('No conversations logged','Every call, meeting and email goes here.')) +'</div></div>'+
     '</div>'+
-  '</div>';
+  '</div></div>';
 }
 function kv(k,v){ return '<div class="kv-row"><dt>'+esc(k)+'</dt><dd>'+(v? (String(v).indexOf('<')===0? v : esc(v)) : '—')+'</dd></div>'; }
 function locationsCardHTML(c){
@@ -5601,14 +5707,15 @@ function remRowFull(r, isDone){
   const c = byId.c(r.cid);
   const late = !isDone && r.due<todayISO();
   const wrap = c? '<a href="#/client/'+c.id+'" style="color:var(--teal)">'+esc(c.company)+'</a>' : 'unassigned';
-  return '<div class="row"><span class="avatar">'+initials(c?c.company:'')+'</span>'+
+  return '<div class="row rem-row"><span class="avatar">'+initials(c?c.company:'')+'</span>'+
     '<span class="grow"><b style="'+(isDone?'color:var(--ink3);text-decoration:line-through':'')+'">'+esc(r.note)+'</b>'+
       '<span class="meta">'+wrap+' · '+(isDone?'done':('due '+fmtDate(r.due)+(late?' · '+Math.abs(daysSince(r.due))+'d late':'')))+(r.priority==='High'?' · high priority':'')+'</span></span>'+
+    '<span class="rem-acts">'+
     '<button class="btn btn-sm" data-act="editReminder" data-id="'+r.id+'">Edit</button>'+
     (isDone? '' : '<button class="btn btn-sm" data-act="remDone" data-id="'+r.id+'">Done</button>'+
       '<button class="btn btn-sm" data-act="remSnooze" data-id="'+r.id+'" data-v="7" title="Snooze one week">+7d</button>'+
       '<button class="btn btn-g btn-ico" data-act="remDelete" data-id="'+r.id+'" aria-label="Delete reminder"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.7"></path></svg></button>')+
-  '</div>';
+    '</span></div>';
 }
 
 /* ---------- MAP ---------- */
@@ -6101,7 +6208,7 @@ function viewData(){
         '<thead><tr><th>Tab</th><th>Order</th><th>In the bar</th></tr></thead><tbody>'+
         navCfg().order.map(function(k, i, arr){
           const d = navDef(k);
-          const on = navCfg().hidden.indexOf(k) === -1;
+          const on = navHidden().indexOf(k) === -1;
           return '<tr><td><b>'+esc(d.t)+'</b></td>'+
             '<td style="white-space:nowrap">'+
               '<button class="btn btn-sm" data-act="navUp" data-k="'+k+'"'+(i===0? ' disabled style="opacity:.4"':'')+' title="Move left">&larr;</button> '+
@@ -6398,10 +6505,10 @@ function formActivity(cid, a, lock){
   const locked = !!lock && !!cidv;
   const lc = locked ? byId.c(cidv) : null;
   const curType = a.type || DB.settings.lastType || 'Call';
+  const moreOpen = !!(state.actInternal || curType==='Event' || a.outcome || a.event || (Array.isArray(a.points) && a.points.length) || (a.id && a.mins && Number(a.mins) !== Number(DB.settings.lastMins||30)));
   return '<form data-form="activity"'+(a.id?' data-id="'+a.id+'"':'')+' data-cid="'+esc(cidv)+'">'+
     '<div class="field"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:3px">'+
       '<label for="ql_cust" style="margin:0">Client<span id="act_optHint">'+(state.actInternal? ' · optional':'')+'</span></label>'+
-      '<label class="chk" style="margin:0;font-size:11.5px;white-space:nowrap"><input type="checkbox" name="internal" data-role="actInternal"'+(state.actInternal? ' checked':'')+'> Internal meeting</label>'+
     '</div>'+
     (locked
       ? '<input type="hidden" name="cid" value="'+esc(cidv)+'">'+
@@ -6413,29 +6520,28 @@ function formActivity(cid, a, lock){
       : '<select class="inp" id="ql_cust" name="cid" data-role="qcust"'+(state.actInternal? '':' required')+'>'+clientOptions(cidv)+'</select>')+
     '</div>'+
     '<span id="act_people">'+actPeopleHTML(cidv, state.actInternal, state.actPids, state.actTeam)+'</span>'+
-    '<div class="frow two">'+
-      '<div class="field"><label for="ql_date">Date</label>'+
-        '<input class="inp" id="ql_date" name="date" type="text" autocomplete="off" required value="'+esc(a.date||todayISO())+'" placeholder="YYYY-MM-DD or 12/11/2026 or 12 Nov">'+
-        '<div style="display:flex;gap:5px;margin-top:5px;align-items:center;flex-wrap:wrap">'+
-          '<button type="button" class="fbtn" data-act="dateQuick" data-v="0">Today</button>'+
-          '<button type="button" class="fbtn" data-act="dateQuick" data-v="-1">Yesterday</button>'+
-          '<button type="button" class="fbtn" data-act="dateQuick" data-v="-7">Last week</button>'+
-          '<span id="ql_dateEcho" style="font-size:11px;color:var(--ink3)"></span>'+
-        '</div></div>'+
-      '<div class="field"><label for="ql_min">Duration (min)</label><input class="inp" id="ql_min" type="number" name="mins" min="1" max="900" value="'+esc(a.mins||DB.settings.lastMins||30)+'"></div>'+
-    '</div>'+
+    '<div class="field"><label for="ql_date">Date</label>'+
+      '<input class="inp" id="ql_date" name="date" type="text" autocomplete="off" required value="'+esc(a.date||todayISO())+'" placeholder="YYYY-MM-DD or 12/11/2026 or 12 Nov">'+
+      '<div style="display:flex;gap:5px;margin-top:5px;align-items:center;flex-wrap:wrap">'+
+        '<button type="button" class="fbtn" data-act="dateQuick" data-v="0">Today</button>'+
+        '<button type="button" class="fbtn" data-act="dateQuick" data-v="-1">Yesterday</button>'+
+        '<button type="button" class="fbtn" data-act="dateQuick" data-v="-7">Last week</button>'+
+        '<span id="ql_dateEcho" style="font-size:11px;color:var(--ink3)"></span>'+
+      '</div></div>'+
     '<div class="field"><label>How did it happen</label><div class="seg">'+
       TYPES.map(t=>'<label><input type="radio" name="type" value="'+t+'"'+(curType===t?' checked':'')+'>'+t+'</label>').join('')+'</div></div>'+
-    '<span id="evWrap">'+((curType==='Event')? eventField(a.event) : '')+'</span>'+
-    '<div class="frow two">'+
-      '<div class="field"><label for="ql_out">Outcome</label><select class="inp" id="ql_out" name="outcome">'+
-        ['','Positive','Neutral','Negative','No answer'].map(o=>'<option value="'+o+'"'+((a.outcome||'')===o?' selected':'')+'>'+(o||'Not rated')+'</option>').join('')+'</select></div>'+
-      '<div class="field"><label for="ql_nd">Follow-up date</label><input class="inp" id="ql_nd" type="date" name="nextDate" value="'+esc(a.nextDate||'')+'"></div>'+
-    '</div>'+
     '<div class="field"><label for="ql_sum">What was discussed</label><textarea class="inp" id="ql_sum" name="summary" required placeholder="Two lines: what they said, and what it means for the deal.">'+esc(a.summary||'')+'</textarea></div>'+
     '<div class="field"><label for="ql_next">Next step <span class="opt">one line</span></label><input class="inp" id="ql_next" name="next" placeholder="Send revised quote" value="'+esc(a.next||'')+'"></div>'+
-    '<div class="field"><label>Action points <span class="opt">what you owe them, and by when</span></label>'+
-      '<div id="ap_wrap">'+actPointsTable()+'</div></div>'+
+    '<div class="field"><label for="ql_nd">Follow-up date</label><input class="inp" id="ql_nd" type="date" name="nextDate" value="'+esc(a.nextDate||'')+'"></div>'+
+    '<details class="act-more"'+(moreOpen?' open':'')+'><summary class="act-more-btn">More details</summary>'+
+      '<label class="chk" style="margin:0 0 10px;font-size:13px;white-space:nowrap"><input type="checkbox" name="internal" data-role="actInternal"'+(state.actInternal? ' checked':'')+'> Internal meeting</label>'+
+      '<div class="field"><label for="ql_min">Duration (min)</label><input class="inp" id="ql_min" type="number" name="mins" min="1" max="900" value="'+esc(a.mins||DB.settings.lastMins||30)+'"></div>'+
+      '<div class="field"><label for="ql_out">Outcome</label><select class="inp" id="ql_out" name="outcome">'+
+        ['','Positive','Neutral','Negative','No answer'].map(o=>'<option value="'+o+'"'+((a.outcome||'')===o?' selected':'')+'>'+(o||'Not rated')+'</option>').join('')+'</select></div>'+
+      '<span id="evWrap">'+((curType==='Event')? eventField(a.event) : '')+'</span>'+
+      '<div class="field"><label>Action points <span class="opt">what you owe them, and by when</span></label>'+
+        '<div id="ap_wrap">'+actPointsTable()+'</div></div>'+
+    '</details>'+
     '<div class="m-foot" style="margin:16px -15px -14px">'+
       (a.id? '<button type="button" class="btn btn-d" data-act="delRecord" data-kind="activity" data-id="'+a.id+'" style="margin-right:auto">Delete</button>':'')+
       '<button type="button" class="btn" data-act="closeModal">Cancel</button>'+
@@ -6877,6 +6983,10 @@ function bindQuickLog(){
       const w = $('#evWrap'); if(!w) return;
       const cur = $('#ql_event') ? $('#ql_event').value : '';
       w.innerHTML = (r.value==='Event' && r.checked) ? eventField(cur) : '';
+      if(r.value==='Event' && r.checked){
+        const more = document.querySelector('#modal-root details.act-more');
+        if(more) more.open = true;
+      }
     });
   });
   const nd = $('#ql_nd');
@@ -6909,8 +7019,9 @@ function onClick(e){
 
   if(act==='closeModal'){ closeModal(); return; }
   if(act==='navMore'){ state.navOpen = !state.navOpen; renderNav(); return; }
+  if(act==='cfToggle'){ state.cfOpen = !state.cfOpen; render(); return; }
   if(act==='navUp' || act==='navDown'){
-    const cfg = navCfg();
+    const cfg = navAdoptLayout();
     const k = el.dataset.k;
     const i = cfg.order.indexOf(k);
     const j = i + (act==='navDown'? 1 : -1);
@@ -6919,7 +7030,7 @@ function onClick(e){
     save(); render(); return;
   }
   if(act==='navToggle'){
-    const cfg = navCfg();
+    const cfg = navAdoptLayout();
     const k = el.dataset.k;
     if(cfg.hidden.indexOf(k) > -1){
       cfg.hidden = cfg.hidden.filter(function(x){ return x !== k; });
@@ -11540,11 +11651,15 @@ function viewKanban(){
     }).join('')+
     (sorted? '<button class="fbtn" data-act="kbSort" data-v="board" style="margin-left:2px">Clear sort</button>' : '')+
     '</div>';
-  return '<div class="pg-head"><div><h1>Kanban</h1><p class="sub">'+sub+'</p></div>'+
-    '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button><button class="btn" data-act="kbDrafts" title="Plans you use again">Drafts'+(kbTemplates().length? ' <span style="color:var(--ink3)">'+kbTemplates().length+'</span>':'')+'</button><button class="btn" data-act="newKbCol">Add column</button>'+
+  const kbTools = '<button class="btn" data-act="kbDrafts" title="Plans you use again">Drafts'+(kbTemplates().length? ' <span style="color:var(--ink3)">'+kbTemplates().length+'</span>':'')+'</button><button class="btn" data-act="newKbCol">Add column</button>'+
       '<button class="btn" data-act="kbDensity" title="'+(state.kbCompact? 'Back to the full cards':'One line per project — click one to open it')+'">'+(state.kbCompact? 'Detailed view':'Compact view')+'</button>'+
-    '<button class="btn" data-act="kbRoute" title="'+(kbLaneRoutingOn()? 'Projects jump to I need to do, Internal team or External by who holds the next step':'Columns are yours to set by hand')+'"'+(kbLaneRoutingOn()? ' style="border-color:var(--teal);color:var(--teal)"':'')+'>Auto by owner: '+(kbLaneRoutingOn()? 'on':'off')+'</button></div></div>'+
-    sortBar+ colTabs+
+    '<button class="btn" data-act="kbRoute" title="'+(kbLaneRoutingOn()? 'Projects jump to I need to do, Internal team or External by who holds the next step':'Columns are yours to set by hand')+'"'+(kbLaneRoutingOn()? ' style="border-color:var(--teal);color:var(--teal)"':'')+'>Auto by owner: '+(kbLaneRoutingOn()? 'on':'off')+'</button>';
+  return '<div class="pg-head"><div><h1>Kanban</h1><p class="sub">'+sub+'</p></div>'+
+    '<div class="pg-actions"><button class="btn btn-p" data-act="newKbCard">New project</button>'+
+      '<div class="kb-tools">'+kbTools+'</div>'+
+      '<details class="kb-more"'+(state.kbMoreOpen || sorted? ' open':'')+'><summary>More</summary><div class="kb-more-b">'+kbTools+sortBar+'</div></details>'+
+    '</div></div>'+
+    '<div class="kb-sort-wide">'+sortBar+'</div>'+ colTabs+
   '<div class="kb'+(state.kbCompact? ' compact':'')+'">'+board+'<button class="kb-newcol" data-act="newKbCol">+ Column</button></div>';
 }
 /* ---------- TASKS: everything that could be done on the left, today on the right ---------- */
@@ -11842,18 +11957,34 @@ function formTask(t){
     '</div>'+
   '</form>';
 }
+function tkRemRow(r){
+  const c = byId.c(r.cid);
+  const late = r.due < todayISO();
+  const name = c? c.company : 'Unassigned';
+  return '<div class="tk-row big tk-follow'+(late? ' late':'')+'">'+
+    '<button type="button" class="tk-chk" data-act="remDone" data-id="'+esc(r.id)+'" title="Mark follow-up done"></button>'+
+    '<button type="button" class="tk-body" data-act="editReminder" data-id="'+esc(r.id)+'" title="Open this follow-up">'+
+      '<b>'+esc(r.note)+'</b><span class="meta">Follow-up · '+esc(name)+' · '+(late? 'due '+fmtShort(r.due)+' · late' : 'due today')+'</span></button>'+
+    '<a class="btn btn-sm" href="#/reminders">Open</a>'+
+  '</div>';
+}
 function viewTasks(){
   const today = todayISO();
   const dueNow = tkToday().filter(tkUrgPass), done = tkDoneToday();
   const overdue = dueNow.filter(function(x){ return !!x.due && x.due < today; });
   const tod = dueNow.filter(function(x){ return !(x.due && x.due < today); });
+  const remOpen = DB.reminders.filter(function(r){ return !r.done; });
+  const remOver = remOpen.filter(function(r){ return r.due < today; }).sort(function(a,b){ return a.due<b.due?-1:1; });
+  const remTod = remOpen.filter(function(r){ return r.due === today; });
   const open = tkAll().filter(function(x){ return !x.done; }).length;
   const urgent = tkAll().filter(function(x){ return !x.done && tkUrg(x) === 'Urgent'; }).length;
   const total = tod.length + done.length;
   const pct = total? Math.round(done.length / total * 100) : 0;
   const long = todayD().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+  const todayBits = remTod.map(tkRemRow).join('') + (tod.length? tod.map(function(x){ return tkRow(x,'today'); }).join('') : '');
+  const overBits = remOver.map(tkRemRow).join('') + overdue.map(function(x){ return tkRow(x,'today'); }).join('');
   return ''+
-  '<div class="pg-head"><div><h1>Tasks</h1><p class="sub">'+tod.length+' planned for today \u00b7 '+overdue.length+' overdue \u00b7 '+open+' open \u00b7 '+tkLaneCount('mine')+' on you, '+tkLaneCount('team')+' with the team, '+tkLaneCount('ext')+' outside \u00b7 '+done.length+' done today</p></div>'+
+  '<div class="pg-head"><div><h1>Tasks</h1><p class="sub">'+tod.length+' planned for today \u00b7 '+overdue.length+' overdue \u00b7 '+(remTod.length+remOver.length)+' call follow-up'+(remTod.length+remOver.length===1?'':'s')+' \u00b7 '+open+' open \u00b7 '+tkLaneCount('mine')+' on you, '+tkLaneCount('team')+' with the team, '+tkLaneCount('ext')+' outside \u00b7 '+done.length+' done today</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newTask">New task</button><a class="btn" href="#/kanban">Kanban</a></div></div>'+
   '<div class="tk-ctl">'+
     '<select class="sel" data-role="tkUrg" aria-label="Urgency">'+
@@ -11873,15 +12004,15 @@ function viewTasks(){
         '<div class="tk-h"><b>Today</b><span class="n">'+esc(long)+'</span>'+
           '<span class="tk-bar" style="margin-left:auto"><i style="width:'+pct+'%"></i></span>'+
           '<span class="n">'+done.length+' of '+total+'</span></div>'+
-        '<div class="tk-today">'+(tod.length? tod.map(function(x){ return tkRow(x,'today'); }).join('')
+        '<div class="tk-today">'+(todayBits? todayBits
           : emptyBox('Nothing planned for today','Pull something across with the sun, or press New task.'))+'</div>'+
         (done.length? '<div class="tk-h" style="border-top:1px solid var(--line2)"><b>Done today</b><span class="n">'+done.length+'</span></div>'+
           '<div class="tk-today" style="flex:0 0 auto">'+done.map(function(x){ return tkRow(x,'done'); }).join('')+'</div>' : '')+
-        '<div class="tk-foot">Today shows work due today or pulled across by hand.</div>'+
+        '<div class="tk-foot">Today shows work due today or pulled across by hand. Call follow-ups due today are listed here too; Reminders keeps the full list.</div>'+
       '</div>'+
-      (overdue.length? '<div class="tk-pane">'+
-        '<div class="tk-h"><b>Overdue</b><span class="n">'+overdue.length+'</span></div>'+
-        '<div class="tk-today">'+overdue.map(function(x){ return tkRow(x,'today'); }).join('')+'</div>'+
+      ((overdue.length || remOver.length)? '<div class="tk-pane">'+
+        '<div class="tk-h"><b>Overdue</b><span class="n">'+(overdue.length+remOver.length)+'</span></div>'+
+        '<div class="tk-today">'+overBits+'</div>'+
         '<div class="tk-foot">Overdue work stays here until it is ticked.</div>'+
       '</div>' : '')+
     '</div>'+
@@ -12976,6 +13107,11 @@ document.addEventListener('submit', onSubmit);
 document.addEventListener('change', onChange);
 document.addEventListener('input', onInput);
 document.addEventListener('keydown', onKeydown);
+document.addEventListener('toggle', function(e){
+  const el = e.target;
+  if(!el || !el.classList) return;
+  if(el.classList.contains('kb-more')) state.kbMoreOpen = !!el.open;
+}, true);
 window.addEventListener('hashchange', ()=>{ render(); window.scrollTo(0,0); });
 window.addEventListener('focus', ()=>{ refreshBkPending(); });
 
