@@ -22,7 +22,7 @@
   var POLL_MS = 60000;
   var ARRAY_KEYS = [
     'customers', 'contacts', 'activities', 'deals', 'reminders', 'leads', 'groups',
-    'companyDB', 'mailouts', 'products', 'stockMoves', 'stockOrders', 'tasks',
+    'companyDB', 'mailouts', 'products', 'stockMoves', 'stockOrders', 'stockMovements', 'stockCounts', 'productionOrders', 'tasks',
     'kbTemplates', 'plans', 'events', 'budgetCats', 'budgetItems', 'partnerLevels',
     'partners'
   ];

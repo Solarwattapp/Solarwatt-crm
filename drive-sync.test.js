@@ -105,6 +105,17 @@ var mergedDb = api.mergeData(full, localDb, remoteDb, '2026-12-31T02:00:00.000Z'
 assert('companyDB local edit kept', mergedDb.companyDB.filter(function (r) { return r.id === 'db1'; })[0].name === 'Prospect A local');
 assert('companyDB remote add kept', mergedDb.companyDB.some(function (r) { return r.id === 'db3'; }));
 
+var stockBase = JSON.parse(JSON.stringify(base));
+stockBase.stockCounts = [{ id: 'sc1', cid: 'c1', at: '2026-12-01', lines: [{ pid: 'p1', qty: 4 }], updatedAt: '2026-12-01T00:00:00.000Z' }];
+stockBase.stockMovements = [{ id: 'mv1', cid: 'c1', pid: 'p1', qty: 2, kind: 'deliver', updatedAt: '2026-12-02T00:00:00.000Z' }];
+var stockLocal = JSON.parse(JSON.stringify(stockBase));
+stockLocal.stockCounts.push({ id: 'sc2', cid: 'c1', at: '2026-12-20', lines: [{ pid: 'p1', qty: 3 }], updatedAt: '2026-12-20T00:00:00.000Z' });
+var stockRemote = JSON.parse(JSON.stringify(stockBase));
+stockRemote.stockMovements.push({ id: 'mv2', cid: 'c1', pid: 'p1', qty: 1, kind: 'adjust', updatedAt: '2026-12-21T00:00:00.000Z' });
+var stockMerged = api.mergeData(stockBase, stockLocal, stockRemote, '2026-12-21T00:00:00.000Z', '2026-12-20T00:00:00.000Z');
+assert('keeps local stock count', stockMerged.stockCounts.some(function (c) { return c.id === 'sc2'; }));
+assert('keeps remote stock movement', stockMerged.stockMovements.some(function (m) { return m.id === 'mv2'; }));
+
 if (failed) {
   console.error(failed + ' failed');
   process.exit(1);
