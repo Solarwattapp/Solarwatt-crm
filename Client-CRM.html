@@ -262,6 +262,17 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 .m-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;border-bottom:1px solid var(--line2);flex:none}
 .m-head h2{font-size:15px;min-width:0;overflow-wrap:anywhere;line-height:1.3}
 .m-head .btn-ico{flex:none}
+.m-cards{display:none}
+.m-card{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:inherit}
+.m-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.m-card-top b{font-size:16px;line-height:1.3;overflow-wrap:anywhere}
+.m-card-sub{margin-top:3px;font-size:14px;color:var(--ink2);line-height:1.35;overflow-wrap:anywhere}
+.m-card-meta{margin-top:4px;font-size:14px;color:var(--ink2);line-height:1.35}
+.m-card .sel{margin-top:8px;width:100%}
+.m-line{padding:10px 0;border-bottom:1px solid var(--line2)}
+.m-line:last-child{border-bottom:0}
+.m-line b{display:block;font-size:16px;line-height:1.3;overflow-wrap:anywhere}
+.m-line .m-card-sub{margin-top:2px}
 .kb-ov-back{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;color:var(--ink);font-size:14px;font-weight:600;flex:none}
 .kb-ov-back:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-soft)}
 .modal.overview .m-head h2{flex:1}
@@ -729,8 +740,27 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .bar{padding-top:env(safe-area-inset-top,0px)}
   .tabs{display:none}
   .bar-in{grid-template-columns:1fr auto;grid-template-areas:"brand act";padding:10px 12px}
-  .view{padding:14px 12px calc(28px + env(safe-area-inset-bottom,0px))}
-  .pg-head h1{font-size:24px}
+  .view{padding:10px 12px calc(20px + env(safe-area-inset-bottom,0px))}
+  .pg-head{gap:8px;margin-bottom:10px}
+  .pg-head h1{font-size:22px}
+  .card-h{padding:8px 12px;flex-wrap:wrap}
+  .card-b{padding:10px 12px}
+  .kpis{gap:8px;margin-bottom:10px}
+  .kpi{padding:8px 10px}
+  .kpi .val{font-size:18px;margin-top:2px}
+  .filterbar{gap:6px;margin-bottom:8px}
+  .empty{padding:16px 12px}
+  .row{padding:8px 12px}
+  .desk-table{display:none}
+  .m-cards{display:flex;flex-direction:column;gap:8px;padding:8px}
+  .stock-stick{position:sticky;top:calc(54px + var(--safe-top));z-index:15;background:var(--paper);padding:4px 0 6px}
+  #so_lines,#so_lines tbody,#so_lines tr,#so_lines td{display:block;width:100%!important}
+  #so_lines{table-layout:auto}
+  #so_lines thead,#so_lines colgroup{display:none}
+  #so_lines tr{border:1px solid var(--line);border-radius:8px;padding:8px;margin:0 0 8px;background:#fff}
+  #so_lines td{padding:4px 0!important;border:0}
+  #so_lines td[data-label]::before{content:attr(data-label);display:block;font-size:13px;font-weight:600;color:var(--ink2);margin-bottom:4px}
+  #so_lines select,#so_lines input{width:100%;height:44px;font-size:16px;padding:0 10px}
   .sub,.card-h .hint,.row .meta,.tk-body .meta,.contact .ti,.contact .lines,.tbl .sub2,.kpi .lab,.kpi .fo,.tl-meta{font-size:14px;color:var(--ink2)}
   .btn,.btn-sm,.fbtn,.tab,.sync-chip,.tk-tab{min-height:44px}
   .btn-sm{font-size:14px;padding:0 12px}
@@ -862,8 +892,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .rem-acts .btn-ico{width:44px;min-height:44px}
 }
 </style>
-<script src="drive-config.js?v=111"></script>
-<script src="drive-sync.js?v=111"></script>
+<script src="drive-config.js?v=112"></script>
+<script src="drive-sync.js?v=112"></script>
 </head>
 <body>
 <header class="bar">
@@ -13149,9 +13179,66 @@ function sortPrices(list, key){
   else a.sort(nm);
   return a;
 }
+function stockProductCards(ps){
+  if(!ps.length) return emptyBox('Nothing in this category', 'Pick another category or All categories.');
+  return ps.map(function(p){
+    const q = qty3pl(p.id), al = qtyAllocated(p.id), av = q - al;
+    return '<button type="button" class="m-card" data-act="editProduct" data-id="'+p.id+'">'+
+      '<div class="m-card-top"><b>'+esc(p.name)+'</b>'+stockChip(p)+'</div>'+
+      '<div class="m-card-sub">'+esc(p.sku||'no SKU')+(p.brand? ' · '+esc(p.brand) : '')+(p.cat? ' · '+esc(p.cat) : '')+'</div>'+
+      '<div class="m-card-meta">3PL '+q+' · allocated '+al+' · available '+av+' · distributors '+qtyAtDistributors(p.id)+' · on order '+qtyOnOrder(p.id)+'</div>'+
+    '</button>';
+  }).join('');
+}
+function stockOrderCards(list, withStatus){
+  if(!list.length) return emptyBox('No orders here', 'Raise one with New order.');
+  return list.map(function(o){
+    const c = byId.c(o.cid);
+    return '<div class="m-card" data-act="openOrder" data-id="'+o.id+'">'+
+      '<div class="m-card-top"><b>'+esc(o.no)+'</b>'+stageChip(o.status)+'</div>'+
+      '<div class="m-card-sub">'+esc(c? c.company : 'Unassigned')+(o.po? ' · '+esc(/^po\b/i.test(o.po)? o.po : ('PO '+o.po)) : '')+'</div>'+
+      '<div class="m-card-meta">'+orderUnits(o)+' units · '+money(orderEx(o))+(o.needAt? ' · needed '+esc(fmtShort(o.needAt)) : '')+(o.createdAt? ' · '+esc(fmtShort(o.createdAt)) : '')+'</div>'+
+      (withStatus? '<select class="sel" data-role="orderStatus" data-id="'+o.id+'">'+ORDER_STAGES.map(function(x){ return '<option value="'+x+'"'+(o.status===x? ' selected':'')+'>'+x+'</option>'; }).join('')+'</select>' : '')+
+    '</div>';
+  }).join('');
+}
+function stockDistCards(ps){
+  const html = distributors().map(function(c){
+    const lines = ps.map(function(p){ return {p:p, q:distQty(p.id, c.id)}; }).filter(function(x){ return x.q > 0; });
+    if(!lines.length) return '';
+    const val = lines.reduce(function(s,x){ return s + x.q * (Number(x.p.dist)||0); }, 0);
+    return '<button type="button" class="m-card" data-act="openClient" data-id="'+c.id+'">'+
+      '<div class="m-card-top"><b>'+esc(c.company)+'</b><span>'+money(val)+'</span></div>'+
+      '<div class="m-card-sub">'+lines.map(function(x){ return esc(x.p.name)+' × '+x.q; }).join(' · ')+'</div>'+
+    '</button>';
+  }).filter(Boolean).join('');
+  return html || emptyBox('Nothing moved yet', 'Use Move to distributor when a distributor takes stock.');
+}
+function stockLineCards(o){
+  const lines = o.lines || [];
+  if(!lines.length) return emptyBox('No lines on this order', 'Edit the order to add products.');
+  return lines.map(function(l){
+    const p = productById(l.pid);
+    const qty = Number(l.qty)||0, price = Number(l.price)||0;
+    return '<div class="m-line"><b>'+esc(p? p.name : 'Removed product')+'</b>'+
+      '<div class="m-card-sub">'+esc(p? (p.sku||'') : '')+'</div>'+
+      '<div class="m-card-meta">Qty '+qty+' · '+money(price)+' · '+money(qty * price)+'</div></div>';
+  }).join('');
+}
+function stockPriceCards(ps){
+  if(!ps.length) return emptyBox('Nothing in this category', 'Pick another category or All categories.');
+  return ps.map(function(p){
+    const d = Number(p.dist)||0, r = Number(p.rrp)||0;
+    return '<button type="button" class="m-card" data-act="editProduct" data-id="'+p.id+'">'+
+      '<div class="m-card-top"><b>'+esc(p.name)+'</b><span>'+money(d)+'</span></div>'+
+      '<div class="m-card-sub">'+esc(p.sku||'no SKU')+(p.brand? ' · '+esc(p.brand) : '')+'</div>'+
+      '<div class="m-card-meta">'+(termsOneLine(p) || 'No incoterm prices')+(r? ' · RRP '+money(r) : '')+'</div>'+
+    '</button>';
+  }).join('');
+}
 function stockSeg(active){
   const tabs = [['#/stock','Stock on hand'],['#/stock/orders','Distributor orders'],['#/stock/prices','Pricelist']];
-  return '<div class="filterbar">' + tabs.map(t=>{
+  return '<div class="filterbar stock-stick">' + tabs.map(t=>{
     const on = (active === t[1]);
     return '<a class="fbtn" href="'+t[0]+'" style="text-decoration:none'+(on? ';background:var(--teal);color:#fff;border-color:var(--teal)':'')+'">'+t[1]+'</a>';
   }).join('') +
@@ -13229,16 +13316,16 @@ function viewStockHome(){
     kpi('Open order value', moneyShort(openVal), 'ex GST')+
     kpi('Needs attention', String(alerts.length), alerts.length? 'out, low or fully allocated' : 'all covered and above reorder')+
   '</div>'+
-  catBar('stockCat', state.stockCat)+
-  '<div class="card"><div class="card-h"><h2>Stock on hand</h2><span class="hint">'+ps.length+' of '+allP.length+' products · click a product to edit it</span></div><div class="tbl-wrap"><table class="tbl">'+
+  '<div class="stock-stick">'+catBar('stockCat', state.stockCat)+'</div>'+
+  '<div class="card"><div class="card-h"><h2>Stock on hand</h2><span class="hint">'+ps.length+' of '+allP.length+' products · click a product to edit it</span></div><div class="m-cards">'+stockProductCards(ps)+'</div><div class="tbl-wrap desk-table"><table class="tbl">'+
     '<colgroup><col style="width:26%"><col style="width:10%"><col style="width:8%"><col style="width:9%"><col style="width:9%"><col style="width:12%"><col style="width:8%"><col style="width:18%"></colgroup>'+
     '<thead><tr><th>Product</th><th>Category</th><th>At 3PL</th><th>Allocated</th><th>Available</th><th>At distributors</th><th>On order</th><th>Status</th></tr></thead>'+
     '<tbody>'+rows+'</tbody></table></div></div>'+
-  '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Open distributor orders</h2><a class="hint" href="#/stock/orders" style="text-decoration:none">All orders &rarr;</a></div><div class="tbl-wrap"><table class="tbl">'+
+  '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Open distributor orders</h2><a class="hint" href="#/stock/orders" style="text-decoration:none">All orders &rarr;</a></div><div class="m-cards">'+stockOrderCards(open.slice().sort((a,b)=> String(a.needAt||a.createdAt||'').localeCompare(String(b.needAt||b.createdAt||''))).slice(0,6), false)+'</div><div class="tbl-wrap desk-table"><table class="tbl">'+
     '<colgroup><col style="width:13%"><col style="width:27%"><col style="width:12%"><col style="width:15%"><col style="width:15%"><col style="width:18%"></colgroup>'+
     '<thead><tr><th>Order</th><th>Distributor</th><th>Units</th><th>Value ex GST</th><th>Status</th><th>Needed</th></tr></thead>'+
     '<tbody>'+openRows+'</tbody></table></div></div>'+
-  '<div class="card" style="margin-top:14px"><div class="card-h"><h2>With distributors</h2><span class="hint">stock already sold out of the 3PL</span></div><div class="tbl-wrap"><table class="tbl">'+
+  '<div class="card" style="margin-top:14px"><div class="card-h"><h2>With distributors</h2><span class="hint">stock already sold out of the 3PL</span></div><div class="m-cards">'+stockDistCards(ps)+'</div><div class="tbl-wrap desk-table"><table class="tbl">'+
     '<colgroup><col style="width:28%"><col style="width:52%"><col style="width:20%"></colgroup>'+
     '<thead><tr><th>Distributor</th><th>Products held</th><th>Value ex GST</th></tr></thead>'+
     '<tbody>'+(distRows || '<tr><td colspan="3">'+emptyBox('Nothing moved yet','Use Move to distributor when a distributor takes stock.')+'</td></tr>')+'</tbody></table></div></div>';
@@ -13265,8 +13352,8 @@ function viewStockOrders(){
   return '<div class="pg-head"><div><h1>Distributor orders</h1><p class="sub">'+all.length+' orders on file · shipping one takes the stock out of the 3PL</p></div>'+
     '<div class="pg-actions"><button class="btn btn-p" data-act="newOrder">New order</button></div></div>'+
   stockSeg('Distributor orders')+
-  '<div class="filterbar">'+ stages.map(x=> '<button class="fbtn" data-act="stockStage" data-v="'+x+'"'+(st===x? ' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+x+'</button>').join('') +'</div>'+
-  '<div class="card"><div class="card-h"><h2>All orders</h2><span class="hint">change the status right in the row</span></div><div class="tbl-wrap"><table class="tbl">'+
+  '<div class="filterbar stock-stick">'+ stages.map(x=> '<button class="fbtn" data-act="stockStage" data-v="'+x+'"'+(st===x? ' style="background:var(--teal);color:#fff;border-color:var(--teal)"':'')+'>'+x+'</button>').join('') +'</div>'+
+  '<div class="card"><div class="card-h"><h2>All orders</h2><span class="hint">change the status right in the row</span></div><div class="m-cards">'+stockOrderCards(list, true)+'</div><div class="tbl-wrap desk-table"><table class="tbl">'+
     '<colgroup><col style="width:20%"><col style="width:26%"><col style="width:9%"><col style="width:14%"><col style="width:13%"><col style="width:18%"></colgroup>'+
     '<thead><tr><th>Order</th><th>Distributor</th><th>Units</th><th>Value ex GST</th><th>Needed</th><th>Status</th></tr></thead>'+
     '<tbody>'+rows+'</tbody></table></div></div>';
@@ -13316,7 +13403,7 @@ function viewStockOrder(id){
     })()+
     '<button class="btn btn-sm" data-act="delOrder" data-id="'+o.id+'" style="margin-left:auto;color:var(--rust)">Delete order</button>'+
   '</div></div>'+
-  '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Lines</h2><span class="hint">ex GST</span></div><div class="tbl-wrap"><table class="tbl">'+
+  '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Lines</h2><span class="hint">ex GST</span></div><div class="m-cards">'+stockLineCards(o)+'</div><div class="tbl-wrap desk-table"><table class="tbl">'+
     '<colgroup><col style="width:46%"><col style="width:14%"><col style="width:20%"><col style="width:20%"></colgroup>'+
     '<thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>'+lines+'</tbody></table></div></div>'+
   (o.note? '<div class="card" style="margin-top:14px"><div class="card-h"><h2>Notes</h2></div><div class="card-b">'+esc(o.note)+'</div></div>' : '');
@@ -13362,8 +13449,8 @@ function viewStockPrices(){
     '<span class="stc-band"><b>STC bands on '+esc(fmtDate(stcWhen()))+'</b> · '+esc(stcBandLine(stcWhen()))+'</span>'+
     '<a class="stc-next" href="#/stc" style="text-decoration:none">open the STC calculator →</a>'+
   '</div>'+
-  catBar('priceCat', state.priceCat)+
-  '<div class="card"><div class="card-h"><h2>Products</h2><span class="hint">'+ps.length+' of '+allP.length+' · click a row to change price</span></div><div class="tbl-wrap"><table class="tbl">'+
+  '<div class="stock-stick">'+catBar('priceCat', state.priceCat)+'</div>'+
+  '<div class="card"><div class="card-h"><h2>Products</h2><span class="hint">'+ps.length+' of '+allP.length+' · click a row to change price</span></div><div class="m-cards">'+stockPriceCards(ps)+'</div><div class="tbl-wrap desk-table"><table class="tbl">'+
     '<colgroup><col style="width:26%"><col style="width:12%"><col style="width:12%"><col style="width:26%"><col style="width:9%"><col style="width:7%"><col style="width:8%"></colgroup>'+
     '<thead><tr><th>Product</th><th>SKU</th><th>Our price ex GST</th><th>Price by Incoterm</th><th>RRP ex GST</th><th>Margin</th><th>RRP inc GST</th></tr></thead>'+
     '<tbody>'+rows+'</tbody></table></div></div>';
@@ -13523,9 +13610,9 @@ function formOrder(o, cid){
   for(let i=0;i<n;i++){
     const l = lines[i] || {pid:'', qty:'', price:''};
     lineRows += '<tr>'+
-      '<td style="padding:3px 4px"><select class="inp" name="pid" data-role="orderPid" style="font-size:12px;padding:6px 7px"><option value="">— none —</option>'+productOptions(l.pid)+'</select></td>'+
-      '<td style="padding:3px 4px;width:70px"><input class="inp" name="qty" inputmode="numeric" value="'+esc(l.qty==null? '' : String(l.qty))+'" style="font-size:12px;padding:6px 7px"></td>'+
-      '<td style="padding:3px 4px;width:100px"><input class="inp" name="price" inputmode="decimal" value="'+esc(l.price==null? '' : String(l.price))+'" style="font-size:12px;padding:6px 7px" placeholder="'+esc(termPrice(productById(l.pid), term0)? money(termPrice(productById(l.pid), term0)) : 'ex GST')+'"></td>'+
+      '<td data-label="Product" style="padding:3px 4px"><select class="inp" name="pid" data-role="orderPid" style="font-size:12px;padding:6px 7px"><option value="">— none —</option>'+productOptions(l.pid)+'</select></td>'+
+      '<td data-label="Qty" style="padding:3px 4px;width:70px"><input class="inp" name="qty" inputmode="numeric" value="'+esc(l.qty==null? '' : String(l.qty))+'" style="font-size:12px;padding:6px 7px"></td>'+
+      '<td data-label="Unit ex GST" style="padding:3px 4px;width:100px"><input class="inp" name="price" inputmode="decimal" value="'+esc(l.price==null? '' : String(l.price))+'" style="font-size:12px;padding:6px 7px" placeholder="'+esc(termPrice(productById(l.pid), term0)? money(termPrice(productById(l.pid), term0)) : 'ex GST')+'"></td>'+
     '</tr>';
   }
   return '<form data-form="order"'+(o.id? ' data-id="'+esc(o.id)+'"':'')+'>'+
