@@ -273,6 +273,20 @@ table.tbl th.num,table.tbl td.num{text-align:right}
 .m-line:last-child{border-bottom:0}
 .m-line b{display:block;font-size:16px;line-height:1.3;overflow-wrap:anywhere}
 .m-line .m-card-sub{margin-top:2px}
+.sp-qty{width:100%;height:52px;font-size:22px;font-weight:600;text-align:center;padding:0 8px}
+.sp-row{display:grid;grid-template-columns:1fr 108px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line2)}
+.sp-row:last-child{border-bottom:0}
+.sp-row b{display:block;font-size:16px;line-height:1.3;overflow-wrap:anywhere}
+.sp-chip{display:inline-flex;align-items:center;font-size:13px;font-weight:600;padding:3px 8px;border-radius:20px;white-space:nowrap}
+.sp-under{background:#FBEDEB;color:#B4453C}
+.sp-ok{background:#EAF3F2;color:#0B5754}
+.sp-over{background:#FBF3E4;color:#A9761C}
+.sp-none{background:#F1F4F4;color:#3E4C50}
+.sp-help{font-size:14px;color:var(--ink2);line-height:1.4;margin:0 0 8px}
+.sp-hist{display:flex;flex-direction:column;gap:8px;padding:8px}
+.sp-notice{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.sp-notice .btn{width:100%;white-space:normal;height:auto;min-height:44px;padding:8px 12px}
+@media(min-width:768px){.sp-qty{height:40px;font-size:16px}.sp-notice{flex-direction:row;align-items:center}.sp-notice .btn{width:auto}}
 .kb-ov-back{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;color:var(--ink);font-size:14px;font-weight:600;flex:none}
 .kb-ov-back:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-soft)}
 .modal.overview .m-head h2{flex:1}
@@ -892,8 +906,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .rem-acts .btn-ico{width:44px;min-height:44px}
 }
 </style>
-<script src="drive-config.js?v=112"></script>
-<script src="drive-sync.js?v=112"></script>
+<script src="drive-config.js?v=113"></script>
+<script src="drive-sync.js?v=113"></script>
 </head>
 <body>
 <header class="bar">
@@ -942,7 +956,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 
 /* ---------- storage ---------- */
 const LS = 'fieldbook.crm.v1';
-const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[], leads:[], groups:[], companyDB:[], mailouts:[], products:[], stockMoves:[], stockOrders:[], kanban:null, tasks:[], stepFocus:{}, kbTemplates:[], plans:[] };
+const DB = { settings:{currency:'AUD', lastType:'Call', lastMins:30, areas:[]}, customers:[], contacts:[], activities:[], deals:[], reminders:[], leads:[], groups:[], companyDB:[], mailouts:[], products:[], stockMoves:[], stockOrders:[], stockMovements:[], stockCounts:[], productionOrders:[], kanban:null, tasks:[], stepFocus:{}, kbTemplates:[], plans:[] };
 
 /* ---------- tool name + logo (set in Data → Tool branding) ---------- */
 const DEFAULT_APP_NAME = 'SOLARWATT CRM';
@@ -1066,6 +1080,13 @@ function hydrate(p){
     if(!o.no) o.no = 'SO';
     return o;
   });
+  DB.stockMovements = (Array.isArray(p.stockMovements)? p.stockMovements : []).filter(function(m){ return m && m.id; });
+  DB.stockCounts = (Array.isArray(p.stockCounts)? p.stockCounts : []).filter(function(c){ return c && c.id; }).map(function(c){
+    if(!Array.isArray(c.lines)) c.lines = [];
+    return c;
+  });
+  DB.productionOrders = (Array.isArray(p.productionOrders)? p.productionOrders : []).filter(function(x){ return x && x.id; });
+  if(!DB.settings.stockPlanning || typeof DB.settings.stockPlanning !== 'object') DB.settings.stockPlanning = {};
   DB.leads = (p.leads||[]).map(l=>{
     /* one assignment per lead is now a list, and received date is tracked separately from created */
     if(!l.receivedAt) l.receivedAt = l.created || '';
@@ -2314,6 +2335,8 @@ function viewDashboard(){
   bdayHeaderNotice()+
 
   bkAlertHTML()+
+
+  stockSoonCard()+
 
   '<div class="dash-today g2">'+
     '<div class="stack">'+
@@ -7879,11 +7902,22 @@ function onClick(e){
     const oo = orderById(id); if(!oo) return;
     if(!confirm('Delete order '+oo.no+'?\n\nAny stock movement it created is reversed.')) return;
     DB.stockMoves = stockMoves().filter(m=> m.orderId !== oo.id);
+    DB.stockMovements = stockMovements().filter(m=> m.orderId !== oo.id);
     DB.stockOrders = stockOrders().filter(x=> x.id !== oo.id);
     save(); go('#/stock/orders'); render(); toast('Order deleted');
     return;
   }
   if(act==='stockStage'){ state.stockStage = el.dataset.v || 'Open'; render(); return; }
+  if(act==='initDistStock'){ initDistStock(); return; }
+  if(act==='editCount'){ state.countEdit = id; const c = stockCountById(id); if(c){ state.countCid = c.cid; state.countAt = c.at; } go('#/stock/count'); render(); return; }
+  if(act==='delCount'){ delStockCount(id); return; }
+  if(act==='newAdjust'){ modal('Distributor adjustment', formStockAdjust()); return; }
+  if(act==='newProd'){ modal('Incoming production', formProdOrder(null)); return; }
+  if(act==='editProd'){ const po = prodById(id); if(po) modal('Incoming production', formProdOrder(po)); return; }
+  if(act==='recvProd'){ recvProd(id); return; }
+  if(act==='delProd'){ delProd(id); return; }
+  if(act==='rptDist'){ state.rptDist = el.dataset.v || 'all'; render(); return; }
+  if(act==='rptPid'){ state.rptPid = el.dataset.v || ''; render(); return; }
   if(act==='stockCat'){ state.stockCat = el.dataset.v || 'All'; render(); return; }
   if(act==='priceCat'){ state.priceCat = el.dataset.v || 'All'; render(); return; }
   if(act==='priceExport'){
@@ -9081,7 +9115,9 @@ function onSubmit(e){
     if(!(q > 0)){ toast('Enter a quantity above zero'); return; }
     const avail = qtyAvailable(p.id);
     if(q > avail){ toast('Only '+avail+' of '+p.name+' available ('+qty3pl(p.id)+' on hand, '+qtyAllocated(p.id)+' allocated)'); return; }
-    DB.stockMoves.push({id:uid('sm'), at:v.at||todayISO(), pid:p.id, qty:q, kind:'out', cid:c.id, ref:String(v.ref||'').trim(), note:'Moved to '+c.company});
+    const moveId = uid('sm');
+    DB.stockMoves.push({id:moveId, at:v.at||todayISO(), pid:p.id, qty:q, kind:'out', cid:c.id, ref:String(v.ref||'').trim(), note:'Moved to '+c.company});
+    stockMovements().push({id:uid('mv'), updatedAt:stampNow(), at:v.at||todayISO(), pid:p.id, qty:q, cid:c.id, kind:'deliver', moveId:moveId, ref:String(v.ref||'').trim(), note:'Moved to '+c.company});
     save(); clearDraft(); closeModal(); render();
     toast(q+' × '+p.name+' moved to '+c.company);
     return;
@@ -9126,7 +9162,9 @@ function onSubmit(e){
     o.note = String(v.note||'').trim();
     o.lines = lines;
     if(o.status==='Shipped' && !o.shippedAt) o.shippedAt = todayISO();
+    if(o.status==='Delivered' && !o.deliveredAt) o.deliveredAt = todayISO();
     applyOrderStock(o);
+    applyDeliveryMove(o);
     state.orderRows = 0;
     state.orderPdf = null;
     save(); clearDraft(); closeModal();
@@ -9142,6 +9180,11 @@ function onSubmit(e){
     toast((editing? 'Order updated' : 'Order '+o.no+' created') + (short? ' · '+short+' units not covered at the 3PL' : ''));
     return;
   }
+
+  if(kind==='stockcount'){ saveStockCount(f, editing); return; }
+  if(kind==='stockadjust'){ saveStockAdjust(v); return; }
+  if(kind==='prodorder'){ saveProdOrder(v, editing); return; }
+  if(kind==='stockplan'){ saveStockPlan(v); return; }
 }
 
 function onChange(e){
@@ -9275,12 +9318,18 @@ function onChange(e){
     if(wrap) wrap.innerHTML = '<select class="inp" id="so_dl" name="deliverTo">'+deliveryOptions(e.target.value, '')+'</select>';
     return;
   }
+  if(role==='countCid'){ state.countCid = e.target.value || ''; state.countEdit = ''; render(); return; }
+  if(role==='countAt'){ state.countAt = e.target.value || todayISO(); render(); return; }
+  if(role==='rptDistSel'){ state.rptDist = e.target.value || 'all'; render(); return; }
+  if(role==='rptPidSel'){ state.rptPid = e.target.value || ''; render(); return; }
   if(role==='orderStatus'){
     const o = orderById(e.target.dataset.id);
     if(o){
       o.status = e.target.value;
       if(o.status==='Shipped' && !o.shippedAt) o.shippedAt = todayISO();
+      if(o.status==='Delivered' && !o.deliveredAt) o.deliveredAt = todayISO();
       applyOrderStock(o);
+      applyDeliveryMove(o);
       save(); render();
       toast('Order '+o.no+' — '+o.status);
     }
@@ -11467,7 +11516,7 @@ function exportReportCSV(){
 }
 function wipeData(){
   DB.customers=[]; DB.contacts=[]; DB.activities=[]; DB.deals=[]; DB.reminders=[]; DB.leads=[]; DB.groups=[]; DB.mailouts=[];
-  DB.products=[]; DB.stockMoves=[]; DB.stockOrders=[];
+  DB.products=[]; DB.stockMoves=[]; DB.stockOrders=[]; DB.stockMovements=[]; DB.stockCounts=[]; DB.productionOrders=[];
   state.mail = null;
   state.search=''; state.leadSearch=''; state.leadFilter='All'; state.leadInstaller=''; state.leadPaste=''; state.clientStatus='All'; state.clientSeg='all'; state.clientState='all'; state.actType='all'; state.actCust='all';
 }
@@ -13237,7 +13286,7 @@ function stockPriceCards(ps){
   }).join('');
 }
 function stockSeg(active){
-  const tabs = [['#/stock','Stock on hand'],['#/stock/orders','Distributor orders'],['#/stock/prices','Pricelist']];
+  const tabs = [['#/stock','Stock on hand'],['#/stock/orders','Distributor orders'],['#/stock/prices','Pricelist'],['#/stock/loc','By location'],['#/stock/count','Stock update'],['#/stock/report','Stock report']];
   return '<div class="filterbar stock-stick">' + tabs.map(t=>{
     const on = (active === t[1]);
     return '<a class="fbtn" href="'+t[0]+'" style="text-decoration:none'+(on? ';background:var(--teal);color:#fff;border-color:var(--teal)':'')+'">'+t[1]+'</a>';
@@ -13249,6 +13298,9 @@ function viewStock(parts){
   if(sub==='order') return viewStockOrder(parts[2] || '');
   if(sub==='orders') return viewStockOrders();
   if(sub==='prices') return viewStockPrices();
+  if(sub==='loc') return viewStockLoc(parts[2] || '');
+  if(sub==='count') return viewStockCount();
+  if(sub==='report') return viewStockReport();
   return viewStockHome();
 }
 function viewStockHome(){
@@ -13863,6 +13915,440 @@ document.addEventListener('input', function(e){
     });
   }catch(err){}
 })();
+
+/* ---------- STOCK BY LOCATION · COUNTS · FORECAST ---------- */
+function stampNow(){ return new Date().toISOString(); }
+function stockMovements(){ if(!Array.isArray(DB.stockMovements)) DB.stockMovements = []; return DB.stockMovements; }
+function stockCounts(){ if(!Array.isArray(DB.stockCounts)) DB.stockCounts = []; return DB.stockCounts; }
+function productionOrders(){ if(!Array.isArray(DB.productionOrders)) DB.productionOrders = []; return DB.productionOrders; }
+function stockCountById(id){ const a = stockCounts(); for(let i=0;i<a.length;i++){ if(a[i].id===id) return a[i]; } return null; }
+function prodById(id){ const a = productionOrders(); for(let i=0;i<a.length;i++){ if(a[i].id===id) return a[i]; } return null; }
+function stockPlan(){
+  const s = (DB.settings.stockPlanning && typeof DB.settings.stockPlanning === 'object') ? DB.settings.stockPlanning : {};
+  const lead = Number(s.leadMonths), safety = Number(s.safetyMonths), target = Number(s.targetCover), horizon = Number(s.horizon);
+  return {
+    leadMonths: (isFinite(lead) && lead > 0) ? lead : 4,
+    safetyMonths: (isFinite(safety) && safety >= 0) ? safety : 1,
+    targetCover: (isFinite(target) && target > 0) ? target : 6,
+    horizon: (horizon === 6 || horizon === 12) ? horizon : 12
+  };
+}
+function applyDeliveryMove(o){
+  if(!o || !o.id) return;
+  const have = stockMovements().filter(function(m){ return m.orderId === o.id; });
+  if(o.status !== 'Delivered' || !o.cid){
+    if(have.length) DB.stockMovements = stockMovements().filter(function(m){ return m.orderId !== o.id; });
+    return;
+  }
+  const want = (o.lines||[]).filter(function(l){ return l.pid && Number(l.qty) > 0; });
+  const same = have.length === want.length && want.every(function(l){
+    return have.some(function(m){ return m.kind==='deliver' && m.pid===l.pid && Number(m.qty)===Number(l.qty) && m.cid===o.cid; });
+  });
+  if(same) return;
+  const at = o.deliveredAt || todayISO();
+  const now = stampNow();
+  DB.stockMovements = stockMovements().filter(function(m){ return m.orderId !== o.id; });
+  want.forEach(function(l){
+    stockMovements().push({id:uid('mv'), updatedAt:now, at:at, pid:l.pid, qty:Number(l.qty), cid:o.cid, kind:'deliver', orderId:o.id, ref:o.no||'', note:'Delivered on '+(o.no||'')});
+  });
+}
+function initDistStock(){
+  let n = 0;
+  stockOrders().forEach(function(o){
+    if(o.status !== 'Delivered' || !o.cid) return;
+    if(stockMovements().some(function(m){ return m.orderId === o.id; })) return;
+    if(!o.deliveredAt) o.deliveredAt = o.shippedAt || o.createdAt || todayISO();
+    applyDeliveryMove(o);
+    n++;
+  });
+  save(); render();
+  toast(n ? (n+' delivered order'+(n===1?'':'s')+' added to distributor stock') : 'No delivered orders waiting to be added');
+}
+function countsFor(cid){
+  return stockCounts().filter(function(c){ return c.cid===cid; }).slice().sort(function(a,b){
+    return String(a.at||'').localeCompare(String(b.at||'')) || String(a.updatedAt||'').localeCompare(String(b.updatedAt||''));
+  });
+}
+function countQty(c, pid){
+  const line = ((c && c.lines) || []).filter(function(l){ return l.pid===pid; })[0];
+  return line ? (Number(line.qty)||0) : 0;
+}
+function movesAfter(cid, pid, after, until, exceptCountAt){
+  let n = 0;
+  stockMovements().forEach(function(m){
+    if(m.cid!==cid || m.pid!==pid) return;
+    const at = String(m.at||'');
+    if(after && at <= after) return;
+    if(until && at > until) return;
+    n += Number(m.qty)||0;
+  });
+  return n;
+}
+function locDistQty(pid, cid, asOf, exceptId){
+  const cs = countsFor(cid).filter(function(c){ return c.id !== exceptId && (!asOf || String(c.at||'') <= asOf); });
+  const last = cs.length ? cs[cs.length-1] : null;
+  let n = last ? countQty(last, pid) : 0;
+  n += movesAfter(cid, pid, last ? last.at : '', asOf || '');
+  return n;
+}
+function locExpected(pid, cid, at, exceptId){
+  return locDistQty(pid, cid, at || todayISO(), exceptId);
+}
+function inTransitQty(pid){
+  let n = 0;
+  stockOrders().forEach(function(o){
+    if(o.status !== 'Shipped') return;
+    (o.lines||[]).forEach(function(l){ if(l.pid===pid) n += Number(l.qty)||0; });
+  });
+  return n;
+}
+function incomingQty(pid){
+  let n = 0;
+  productionOrders().forEach(function(x){
+    if(x.pid===pid && x.status==='open') n += Number(x.qty)||0;
+  });
+  stockOrders().forEach(function(o){
+    if(!factoryOrder(o) || o.status==='Delivered' || o.status==='Cancelled') return;
+    (o.lines||[]).forEach(function(l){ if(l.pid===pid) n += Number(l.qty)||0; });
+  });
+  return n;
+}
+function channelQty(pid){
+  let n = Math.max(0, qty3pl(pid)) + inTransitQty(pid);
+  distributors().forEach(function(c){ n += locDistQty(pid, c.id); });
+  return n;
+}
+function sellBetween(prev, cur, pid){
+  const start = prev ? countQty(prev, pid) : 0;
+  const deliv = movesKind(cur.cid, pid, prev ? prev.at : '', cur.at, 'deliver');
+  const adj = movesKind(cur.cid, pid, prev ? prev.at : '', cur.at, 'adjust');
+  const end = countQty(cur, pid);
+  const raw = start + deliv + adj - end;
+  return {start:start, deliv:deliv, adj:adj, end:end, raw:raw, sold:Math.max(0, raw), high: raw < 0};
+}
+function movesKind(cid, pid, after, until, kind){
+  let n = 0;
+  stockMovements().forEach(function(m){
+    if(m.cid!==cid || m.pid!==pid || m.kind!==kind) return;
+    const at = String(m.at||'');
+    if(after && at <= after) return;
+    if(until && at > until) return;
+    n += Number(m.qty)||0;
+  });
+  return n;
+}
+function sellEvents(pid, cid){
+  const out = [];
+  const dists = cid && cid !== 'all' ? distributors().filter(function(c){ return c.id===cid; }) : distributors();
+  dists.forEach(function(c){
+    const cs = countsFor(c.id);
+    for(let i=1;i<cs.length;i++){
+      const s = sellBetween(cs[i-1], cs[i], pid);
+      out.push({cid:c.id, at:cs[i].at, ym:String(cs[i].at||'').slice(0,7), sold:s.sold, high:s.high, raw:s.raw});
+    }
+  });
+  return out;
+}
+function monthList(n){
+  const out = [];
+  const d = todayD();
+  d.setDate(1);
+  for(let i=n-1;i>=0;i--){
+    const x = new Date(d.getFullYear(), d.getMonth()-i, 1);
+    const ym = x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0');
+    out.push(ym);
+  }
+  return out;
+}
+function sellByMonth(pid, cid, months){
+  const ev = sellEvents(pid, cid);
+  return months.map(function(ym){
+    return ev.filter(function(e){ return e.ym===ym; }).reduce(function(s,e){ return s + e.sold; }, 0);
+  });
+}
+function countReady(cid){
+  const dists = cid && cid !== 'all' ? [cid] : distributors().map(function(c){ return c.id; });
+  return dists.some(function(id){ return countsFor(id).length >= 2; });
+}
+function sellMonths(pid, cid){
+  const keys = sellEvents(pid, cid).map(function(e){ return e.ym; }).filter(Boolean).sort();
+  if(!keys.length) return [];
+  const out = [];
+  let y = Number(keys[0].slice(0,4)), m = Number(keys[0].slice(5,7));
+  const end = keys[keys.length-1];
+  while(true){
+    const ym = y + '-' + String(m).padStart(2,'0');
+    out.push(ym);
+    if(ym === end) break;
+    m++; if(m>12){ m=1; y++; }
+    if(out.length>36) break;
+  }
+  return out.slice(-6);
+}
+function forecastOf(pid, cid){
+  if(!countReady(cid)) return null;
+  const months = sellMonths(pid, cid);
+  const series = sellByMonth(pid, cid, months);
+  const use = series.slice(-6);
+  let wsum = 0, wt = 0;
+  use.forEach(function(v,i){ const w = i+1; wsum += v*w; wt += w; });
+  const wma = wt ? wsum/wt : 0;
+  let slope = 0;
+  if(use.length >= 3){
+    const a = use[use.length-3], b = use[use.length-1];
+    slope = (b - a) / 2;
+  }
+  const plan = stockPlan();
+  const next = [];
+  for(let h=1; h<=plan.horizon; h++) next.push(Math.max(0, Math.round((wma + slope*h)*10)/10));
+  return {wma:wma, slope:slope, next:next, months:months, series:series, avg:wma};
+}
+function planOf(p){
+  const f = forecastOf(p.id, 'all');
+  const plan = stockPlan();
+  const ours = qty3pl(p.id);
+  const dist = distributors().reduce(function(s,c){ return s + locDistQty(p.id, c.id); }, 0);
+  const transit = inTransitQty(p.id);
+  const incoming = incomingQty(p.id);
+  const position = channelQty(p.id) + incoming;
+  if(!f) return {k:'none', t:'Need counts', ours:ours, dist:dist, transit:transit, incoming:incoming, position:position};
+  const avg = f.avg;
+  const cover = avg > 0 ? position / avg : null;
+  const safety = plan.safetyMonths * avg;
+  const reorder = plan.leadMonths * avg + safety;
+  const suggested = avg > 0 ? Math.max(0, Math.ceil((plan.targetCover + plan.leadMonths) * avg - position)) : 0;
+  let orderBy = '';
+  let k = 'ok', t = 'OK';
+  if(avg <= 0){ k = 'none'; t = 'No sales yet'; }
+  else {
+    const slack = (cover == null ? 0 : cover) - plan.leadMonths - plan.safetyMonths;
+    const d = todayD();
+    d.setMonth(d.getMonth() + Math.floor(slack));
+    d.setDate(d.getDate() + Math.round((slack - Math.floor(slack)) * 30));
+    orderBy = isoOf(d);
+    if(position <= reorder || orderBy <= todayISO()){ k = 'under'; t = orderBy < todayISO() ? 'Order overdue' : 'Order now'; }
+    else if(cover > plan.targetCover + plan.leadMonths){ k = 'over'; t = 'Overstock'; }
+  }
+  return {k:k, t:t, ours:ours, dist:dist, transit:transit, incoming:incoming, position:position, avg:avg, cover:cover, reorder:reorder, suggested:suggested, orderBy:orderBy, safety:safety};
+}
+function planChip(row){
+  const cls = row.k==='under' ? 'sp-under' : (row.k==='over' ? 'sp-over' : (row.k==='ok' ? 'sp-ok' : 'sp-none'));
+  return '<span class="sp-chip '+cls+'">'+esc(row.t)+'</span>';
+}
+function stockSoonCard(){
+  if(typeof planOf !== 'function' || !products().length) return '';
+  const rows = products().map(function(p){ return {p:p, r:planOf(p)}; }).filter(function(x){
+    return x.r.k==='under' || (x.r.orderBy && x.r.orderBy <= offISO(45) && x.r.k!=='over' && x.r.k!=='none');
+  });
+  if(!rows.length) return '';
+  return '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Order soon</h2><a class="hint" href="#/stock/report" style="text-decoration:none">Stock report →</a></div><div class="card-b tight">'+
+    rows.slice(0,6).map(function(x){
+      return '<a class="row" href="#/stock/report"><span class="grow"><b>'+esc(x.p.name)+'</b><span class="meta">'+esc(x.r.t)+(x.r.orderBy? ' · order by '+esc(fmtShort(x.r.orderBy)) : '')+(x.r.suggested? ' · '+x.r.suggested+' units' : '')+'</span></span>'+planChip(x.r)+'</a>';
+    }).join('')+
+  '</div></div>';
+}
+function viewStockLoc(cid){
+  const ps = products().slice().sort(function(a,b){ return String(a.name||'').localeCompare(String(b.name||'')); });
+  const ds = distributors();
+  const one = cid ? byId.c(cid) : null;
+  const deliveredWaiting = stockOrders().some(function(o){ return o.status==='Delivered' && !stockMovements().some(function(m){ return m.orderId===o.id; }); });
+  const fresh = !stockMovements().length && !stockCounts().length;
+  let body = '';
+  if(one){
+    const rows = ps.map(function(p){
+      const q = locDistQty(p.id, one.id);
+      return '<tr><td><b>'+esc(p.name)+'</b><span class="sub2">'+esc(p.sku||'')+'</span></td><td class="mono">'+q+'</td></tr>';
+    }).join('');
+    const cards = ps.map(function(p){
+      return '<div class="m-card"><div class="m-card-top"><b>'+esc(p.name)+'</b><span>'+locDistQty(p.id, one.id)+'</span></div><div class="m-card-sub">'+esc(p.sku||'no SKU')+' · on hand at '+esc(one.company)+'</div></div>';
+    }).join('');
+    body = '<div class="card"><div class="card-h"><h2>'+esc(one.company)+'</h2><a class="hint" href="#/stock/loc" style="text-decoration:none">All locations</a></div><div class="m-cards">'+(cards || emptyBox('No products','Add products on the pricelist.'))+'</div><div class="tbl-wrap desk-table"><table class="tbl"><thead><tr><th>Product</th><th>On hand</th></tr></thead><tbody>'+(rows || '<tr><td colspan="2">'+emptyBox('No products','Add products on the pricelist.')+'</td></tr>')+'</tbody></table></div></div>';
+  } else {
+    const head = '<th>Product</th><th>Ours</th><th>In transit</th>'+ds.map(function(c){ return '<th>'+esc(c.company)+'</th>'; }).join('')+'<th>Total in channel</th>';
+    const rows = ps.map(function(p){
+      const ours = qty3pl(p.id), tr = inTransitQty(p.id);
+      let tot = ours + tr;
+      const cells = ds.map(function(c){ const q = locDistQty(p.id, c.id); tot += q; return '<td class="mono">'+q+'</td>'; }).join('');
+      return '<tr><td><b>'+esc(p.name)+'</b><span class="sub2">'+esc(p.sku||'')+'</span></td><td class="mono">'+ours+'</td><td class="mono">'+tr+'</td>'+cells+'<td class="mono"><b>'+tot+'</b></td></tr>';
+    }).join('');
+    const cards = ps.map(function(p){
+      const ours = qty3pl(p.id), tr = inTransitQty(p.id);
+      let tot = ours + tr;
+      const bits = ds.map(function(c){ const q = locDistQty(p.id, c.id); tot += q; return esc(c.company)+' '+q; });
+      return '<div class="m-card"><div class="m-card-top"><b>'+esc(p.name)+'</b><span>'+tot+'</span></div><div class="m-card-sub">'+esc(p.sku||'no SKU')+'</div><div class="m-card-meta">Ours '+ours+' · in transit '+tr+(bits.length? ' · '+bits.join(' · ') : '')+'</div></div>';
+    }).join('');
+    const distLinks = ds.map(function(c){ return '<a class="fbtn" href="#/stock/loc/'+c.id+'" style="text-decoration:none">'+esc(c.company)+'</a>'; }).join('');
+    body = (distLinks ? '<div class="filterbar stock-stick">'+distLinks+'</div>' : '')+
+      '<div class="card"><div class="card-h"><h2>Stock by location</h2><span class="hint">Ours is the 3PL. Distributor qty follows counts and deliveries.</span></div><div class="m-cards">'+(cards || emptyBox('No products','Add products on the pricelist.'))+'</div><div class="tbl-wrap desk-table"><table class="tbl"><thead><tr>'+head+'</tr></thead><tbody>'+(rows || '<tr><td colspan="'+(4+ds.length)+'">'+emptyBox('No products','Add products on the pricelist.')+'</td></tr>')+'</tbody></table></div></div>';
+  }
+  const init = deliveredWaiting ? '<div class="notice sp-notice" style="margin-bottom:12px"><div class="grow"><b>'+(fresh? 'Distributor stock starts empty.' : 'Some delivered orders are not in distributor stock yet.')+'</b> They are added only when you choose. After that, marking an order Delivered adds its lines once.</div><button class="btn btn-p" data-act="initDistStock">Initialise distributor stock from delivered orders</button></div>' : '';
+  return '<div class="pg-head"><div><h1>Stock by location</h1><p class="sub">Our warehouse, stock in transit, and each distributor</p></div><div class="pg-actions"><a class="btn" href="#/stock/count" style="text-decoration:none">Stock update</a></div></div>'+
+    stockSeg('By location')+init+body;
+}
+function viewStockCount(){
+  const ds = distributors();
+  const cid = state.countCid || (ds[0] && ds[0].id) || '';
+  const at = state.countAt || todayISO();
+  const editing = state.countEdit ? stockCountById(state.countEdit) : null;
+  const ps = products().filter(function(p){ return p.active !== false; });
+  const rows = ps.map(function(p){
+    const pref = editing ? countQty(editing, p.id) : (cid ? locExpected(p.id, cid, at, '') : 0);
+    return '<div class="sp-row"><div><b>'+esc(p.name)+'</b><div class="m-card-sub">'+esc(p.sku||'no SKU')+' · expected '+pref+'</div></div>'+
+      '<input class="inp sp-qty" name="q_'+esc(p.id)+'" inputmode="numeric" value="'+pref+'" aria-label="'+esc(p.name)+' on hand"></div>';
+  }).join('') || emptyBox('No products', 'Add products on the pricelist first.');
+  const hist = stockCounts().slice().sort(function(a,b){ return String(b.at||'').localeCompare(String(a.at||'')); });
+  const histHtml = hist.length ? hist.map(function(c){
+    const co = byId.c(c.cid);
+    const units = (c.lines||[]).reduce(function(s,l){ return s + (Number(l.qty)||0); }, 0);
+    const flags = countFlags(c);
+    return '<div class="m-card"><div class="m-card-top"><b>'+esc(co? co.company : 'Distributor')+'</b><span>'+esc(fmtShort(c.at))+'</span></div>'+
+      '<div class="m-card-meta">'+units+' units'+(flags? ' · '+esc(flags) : '')+'</div>'+
+      '<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="btn" data-act="editCount" data-id="'+c.id+'">Edit</button><button type="button" class="btn" data-act="delCount" data-id="'+c.id+'">Delete</button></div></div>';
+  }).join('') : emptyBox('No counts yet', 'Save the first stock update for a distributor.');
+  return '<div class="pg-head"><div><h1>Stock update</h1><p class="sub">Count what a distributor has on hand. Sell-through is the previous count, plus deliveries and adjustments, minus this count.</p></div><div class="pg-actions"><button class="btn" data-act="newAdjust">Adjustment</button></div></div>'+
+    stockSeg('Stock update')+
+    '<form data-form="stockcount"'+(editing? ' data-id="'+esc(editing.id)+'"':'')+' class="card"><div class="card-h"><h2>'+(editing? 'Edit count' : 'New count')+'</h2></div><div class="card-b">'+
+      '<div class="frow two"><div class="field"><label for="sc_cid">Distributor</label><select class="inp" id="sc_cid" name="cid" data-role="countCid">'+distOptions(cid)+'</select></div>'+
+      '<div class="field"><label for="sc_at">Date</label><input class="inp" id="sc_at" name="at" type="date" data-role="countAt" value="'+esc(at)+'"></div></div>'+
+      rows+
+      '<div style="margin-top:12px"><button type="submit" class="btn btn-p">'+(editing? 'Save count' : 'Save stock update')+'</button></div>'+
+    '</div></form>'+
+    '<div class="card" style="margin-top:12px"><div class="card-h"><h2>Count history</h2></div><div class="sp-hist">'+histHtml+'</div></div>';
+}
+function countFlags(c){
+  const cs = countsFor(c.cid);
+  const i = cs.findIndex(function(x){ return x.id===c.id; });
+  if(i < 1) return '';
+  const highs = products().filter(function(p){ return sellBetween(cs[i-1], c, p.id).high; });
+  return highs.length ? ('Count higher than expected for '+highs.length+' product'+(highs.length===1?'':'s')) : '';
+}
+function saveStockCount(f, editing){
+  const cid = (f.querySelector('[name="cid"]')||{}).value || '';
+  const at = (f.querySelector('[name="at"]')||{}).value || '';
+  if(!byId.c(cid)){ toast('Pick a distributor'); return; }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(at)){ toast('Pick a date'); return; }
+  const lines = products().map(function(p){
+    const inp = f.querySelector('[name="q_'+p.id+'"]');
+    return {pid:p.id, qty:Math.max(0, Math.round(Number(inp && inp.value)||0))};
+  });
+  let c = editing ? stockCountById(editing) : null;
+  if(!c){ c = {id:uid('sc')}; stockCounts().push(c); }
+  c.cid = cid; c.at = at; c.lines = lines; c.updatedAt = stampNow();
+  state.countEdit = ''; state.countCid = cid; state.countAt = todayISO();
+  save(); render();
+  const flag = countFlags(c);
+  toast(flag ? ('Count saved · '+flag) : 'Stock update saved');
+}
+function delStockCount(id){
+  const c = stockCountById(id); if(!c) return;
+  if(!confirm('Delete this stock update? Sell-through and the forecast will be recalculated.')) return;
+  DB.stockCounts = stockCounts().filter(function(x){ return x.id !== id; });
+  if(state.countEdit===id) state.countEdit = '';
+  save(); render(); toast('Stock update deleted');
+}
+function formStockAdjust(){
+  const opts = products().map(function(p){ return '<option value="'+p.id+'">'+esc(p.name)+'</option>'; }).join('');
+  return '<form data-form="stockadjust"><div class="field"><label>Distributor</label><select class="inp" name="cid">'+distOptions('')+'</select></div>'+
+    '<div class="field"><label>Product</label><select class="inp" name="pid">'+opts+'</select></div>'+
+    '<div class="frow two"><div class="field"><label>Quantity change</label><input class="inp" name="qty" inputmode="numeric" placeholder="+2 or -1"></div>'+
+    '<div class="field"><label>Date</label><input class="inp" name="at" type="date" value="'+todayISO()+'"></div></div>'+
+    '<div class="field"><label>Note</label><input class="inp" name="note" placeholder="Damaged, returned, correction"></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px"><button type="button" class="btn" data-act="closeModal">Cancel</button><button type="submit" class="btn btn-p">Save adjustment</button></div></form>';
+}
+function saveStockAdjust(v){
+  const c = byId.c(v.cid), p = productById(v.pid);
+  const q = Math.round(Number(v.qty)||0);
+  if(!c){ toast('Pick a distributor'); return; }
+  if(!p){ toast('Pick a product'); return; }
+  if(!q){ toast('Enter a quantity change'); return; }
+  stockMovements().push({id:uid('mv'), updatedAt:stampNow(), at:v.at||todayISO(), pid:p.id, qty:q, cid:c.id, kind:'adjust', note:String(v.note||'').trim()});
+  save(); closeModal(); render(); toast('Adjustment saved');
+}
+function formProdOrder(x){
+  x = x || {};
+  const opts = products().map(function(p){ return '<option value="'+p.id+'"'+(x.pid===p.id?' selected':'')+'>'+esc(p.name)+'</option>'; }).join('');
+  return '<form data-form="prodorder"'+(x.id? ' data-id="'+esc(x.id)+'"':'')+'><div class="field"><label>Product</label><select class="inp" name="pid">'+opts+'</select></div>'+
+    '<div class="frow two"><div class="field"><label>Quantity</label><input class="inp" name="qty" inputmode="numeric" value="'+esc(x.qty==null?'':String(x.qty))+'"></div>'+
+    '<div class="field"><label>ETA</label><input class="inp" name="eta" type="date" value="'+esc(x.eta||'')+'"></div></div>'+
+    '<div class="field"><label>Note</label><input class="inp" name="note" value="'+esc(x.note||'')+'"></div>'+
+    '<div class="m-foot" style="margin:16px -15px -14px">'+(x.id? '<button type="button" class="btn btn-d" data-act="delProd" data-id="'+esc(x.id)+'" style="margin-right:auto">Delete</button>':'')+
+    '<button type="button" class="btn" data-act="closeModal">Cancel</button><button type="submit" class="btn btn-p">Save</button></div></form>';
+}
+function saveProdOrder(v, editing){
+  const p = productById(v.pid);
+  const q = Math.round(Number(v.qty)||0);
+  if(!p){ toast('Pick a product'); return; }
+  if(!(q>0)){ toast('Enter a quantity above zero'); return; }
+  let x = editing ? prodById(editing) : null;
+  if(!x){ x = {id:uid('po'), status:'open'}; productionOrders().push(x); }
+  x.pid = p.id; x.qty = q; x.eta = v.eta || ''; x.note = String(v.note||'').trim(); x.updatedAt = stampNow();
+  if(!x.status) x.status = 'open';
+  save(); closeModal(); render(); toast('Incoming production saved');
+}
+function recvProd(id){
+  const x = prodById(id); if(!x || x.status!=='open') return;
+  const p = productById(x.pid);
+  x.status = 'received'; x.receivedAt = todayISO(); x.updatedAt = stampNow();
+  if(p) stockMoves().push({id:uid('sm'), at:todayISO(), pid:p.id, qty:Number(x.qty)||0, kind:'in', ref:'Production', note:'Received from production'});
+  save(); render(); toast('Production received into our stock');
+}
+function delProd(id){
+  if(!confirm('Delete this incoming production entry?')) return;
+  DB.productionOrders = productionOrders().filter(function(x){ return x.id !== id; });
+  save(); closeModal(); render(); toast('Incoming production deleted');
+}
+function saveStockPlan(v){
+  DB.settings.stockPlanning = {
+    leadMonths: Math.max(0.5, Number(v.leadMonths)||4),
+    safetyMonths: Math.max(0, Number(v.safetyMonths)||0),
+    targetCover: Math.max(0.5, Number(v.targetCover)||6),
+    horizon: Number(v.horizon)===6 ? 6 : 12,
+    updatedAt: stampNow()
+  };
+  save(); render(); toast('Planning settings saved');
+}
+function viewStockReport(){
+  const plan = stockPlan();
+  const cid = state.rptDist || 'all';
+  const ps = products();
+  const pid = state.rptPid || (ps[0] && ps[0].id) || '';
+  const ready = countReady(cid);
+  const months = pid ? sellMonths(pid, cid) : [];
+  const series = pid ? sellByMonth(pid, cid, months) : [];
+  const f = pid ? forecastOf(pid, cid) : null;
+  const distOpts = '<option value="all"'+(cid==='all'?' selected':'')+'>All distributors</option>'+distributors().map(function(c){ return '<option value="'+c.id+'"'+(cid===c.id?' selected':'')+'>'+esc(c.company)+'</option>'; }).join('');
+  const pidOpts = ps.map(function(p){ return '<option value="'+p.id+'"'+(pid===p.id?' selected':'')+'>'+esc(p.name)+'</option>'; }).join('');
+  const chart = ready ? barChart(months.map(function(ym,i){ return {l:ym.slice(5), full:ym, v:series[i]||0}; })) : emptyBox('Need at least 2 stock updates', 'Save two counts for a distributor before sell-through and the forecast can be calculated.');
+  const tableRows = months.map(function(ym,i){ return '<tr><td>'+esc(ym)+'</td><td class="mono">'+(series[i]||0)+'</td></tr>'; }).join('');
+  const fc = f ? f.next.map(function(v,i){ return '<tr><td>+'+(i+1)+' mo</td><td class="mono">'+v+'</td></tr>'; }).join('') : '';
+  const planRows = ps.map(function(p){
+    const r = planOf(p);
+    return '<tr><td><b>'+esc(p.name)+'</b><span class="sub2">'+esc(p.sku||'')+'</span></td><td class="mono">'+r.position+'</td><td class="mono">'+(r.avg==null?'—':(Math.round(r.avg*10)/10))+'</td><td class="mono">'+(r.cover==null?'—':(Math.round(r.cover*10)/10))+'</td><td class="mono">'+(r.reorder==null?'—':Math.ceil(r.reorder))+'</td><td class="mono">'+(r.suggested||'—')+'</td><td>'+(r.orderBy? esc(fmtShort(r.orderBy)) : '—')+'</td><td>'+planChip(r)+'</td></tr>';
+  }).join('');
+  const planCards = ps.map(function(p){
+    const r = planOf(p);
+    return '<div class="m-card"><div class="m-card-top"><b>'+esc(p.name)+'</b>'+planChip(r)+'</div><div class="m-card-meta">Channel '+r.position+' · avg '+(r.avg==null?'—':(Math.round(r.avg*10)/10))+'/mo · cover '+(r.cover==null?'—':(Math.round(r.cover*10)/10))+' mo</div><div class="m-card-sub">Reorder '+(r.reorder==null?'—':Math.ceil(r.reorder))+' · suggest '+(r.suggested||0)+(r.orderBy? ' · order by '+esc(fmtShort(r.orderBy)) : '')+'</div></div>';
+  }).join('');
+  const prod = productionOrders().filter(function(x){ return x.status==='open'; });
+  const prodHtml = prod.length ? prod.map(function(x){
+    const p = productById(x.pid);
+    return '<div class="m-card"><div class="m-card-top"><b>'+esc(p? p.name : 'Product')+'</b><span>'+x.qty+'</span></div><div class="m-card-meta">ETA '+esc(x.eta? fmtShort(x.eta) : '—')+'</div><div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="btn" data-act="editProd" data-id="'+x.id+'">Edit</button><button type="button" class="btn btn-p" data-act="recvProd" data-id="'+x.id+'">Received</button></div></div>';
+  }).join('') : emptyBox('Nothing incoming', 'Add a production quantity and ETA if a factory order is not already on file.');
+  return '<div class="pg-head"><div><h1>Stock report</h1><p class="sub">Sell-through, forecast and when to order</p></div><div class="pg-actions"><button class="btn" data-act="newProd">Incoming production</button></div></div>'+
+    stockSeg('Stock report')+
+    '<p class="sp-help">Forecast uses a weighted average of the last 6 months of sell-through (newer months weigh more) plus the trend across the last 3 months. Sell-through for a count = previous count + deliveries since + adjustments − new count, and never below zero. A count above the expected quantity is flagged.</p>'+
+    '<div class="filterbar stock-stick"><select class="sel" data-role="rptDistSel">'+distOpts+'</select><select class="sel" data-role="rptPidSel">'+pidOpts+'</select></div>'+
+    '<div class="card"><div class="card-h"><h2>Units sold</h2><span class="hint">by month of the later count</span></div><div class="card-b">'+chart+'</div><div class="tbl-wrap desk-table"><table class="tbl"><thead><tr><th>Month</th><th>Units sold</th></tr></thead><tbody>'+tableRows+'</tbody></table></div><div class="m-cards">'+months.map(function(ym,i){ return '<div class="m-card"><div class="m-card-top"><b>'+esc(ym)+'</b><span>'+(series[i]||0)+'</span></div></div>'; }).join('')+'</div></div>'+
+    '<div class="card" style="margin-top:12px"><div class="card-h"><h2>Forecast</h2><span class="hint">next '+plan.horizon+' months</span></div>'+(f? '<div class="tbl-wrap desk-table"><table class="tbl"><thead><tr><th>Month</th><th>Units</th></tr></thead><tbody>'+fc+'</tbody></table></div><div class="m-cards">'+f.next.map(function(v,i){ return '<div class="m-card"><div class="m-card-top"><b>+'+(i+1)+' months</b><span>'+v+'</span></div></div>'; }).join('')+'</div>' : '<div class="card-b">'+emptyBox('Need at least 2 stock updates','The forecast starts after a distributor has two counts.')+'</div>')+'</div>'+
+    '<div class="card" style="margin-top:12px"><div class="card-h"><h2>Planning</h2><span class="hint">lead time '+plan.leadMonths+' mo · safety '+plan.safetyMonths+' mo · target cover '+plan.targetCover+' mo</span></div><div class="m-cards">'+(planCards || emptyBox('No products',''))+'</div><div class="tbl-wrap desk-table"><table class="tbl"><thead><tr><th>Product</th><th>Channel</th><th>Avg / mo</th><th>Cover</th><th>Reorder</th><th>Suggest</th><th>Order by</th><th>State</th></tr></thead><tbody>'+(planRows || '<tr><td colspan="8">'+emptyBox('No products','Add products on the pricelist.')+'</td></tr>')+'</tbody></table></div></div>'+
+    '<div class="card" style="margin-top:12px"><div class="card-h"><h2>Incoming production</h2></div><div class="sp-hist">'+prodHtml+'</div></div>'+
+    '<form data-form="stockplan" class="card" style="margin-top:12px"><div class="card-h"><h2>Planning settings</h2></div><div class="card-b"><div class="frow two">'+
+      '<div class="field"><label>Lead time (months)</label><input class="inp" name="leadMonths" inputmode="decimal" value="'+plan.leadMonths+'"></div>'+
+      '<div class="field"><label>Safety stock (months)</label><input class="inp" name="safetyMonths" inputmode="decimal" value="'+plan.safetyMonths+'"></div>'+
+      '<div class="field"><label>Target cover (months)</label><input class="inp" name="targetCover" inputmode="decimal" value="'+plan.targetCover+'"></div>'+
+      '<div class="field"><label>Forecast horizon</label><select class="inp" name="horizon"><option value="6"'+(plan.horizon===6?' selected':'')+'>6 months</option><option value="12"'+(plan.horizon===12?' selected':'')+'>12 months</option></select></div>'+
+    '</div><button type="submit" class="btn btn-p">Save settings</button></div></form>';
+}
 
 /* PWA: only when served over http(s) — file:// cannot host a service worker */
 (function pwaShell(){
