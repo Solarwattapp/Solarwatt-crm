@@ -663,6 +663,14 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
 .kb-ov-v{font-size:15px;line-height:1.4;overflow-wrap:anywhere}
 .kb-ov-note{font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .kb-ov-note a{color:var(--teal);word-break:break-all}
+.kb-ov.tk-pv{gap:10px}
+.kb-ov.tk-pv .kb-ov-title{font-size:18px}
+.kb-ov.tk-pv .kb-ov-v,.kb-ov.tk-pv .kb-ov-note{font-size:15px}
+.tk-pv-due.late{color:var(--rust);font-weight:600}
+.tk-pv-due.today{color:var(--teal);font-weight:600}
+.tk-pv-actions{display:flex;flex-wrap:wrap;gap:8px}
+.tk-pv-actions .btn{min-height:40px}
+.kb-ov-v a{color:var(--teal);font-weight:600}
 .kb-ov-prog{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink2)}
 .kb-ov-prog .kb-bar{flex:1;margin:0;height:6px}
 .kb-ov-prog .kb-bar i{height:6px}
@@ -681,6 +689,12 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .kb-card-t{padding-right:0}
   .kb-ov-grid{grid-template-columns:1fr}
   .kb-ov-title{font-size:22px}
+  .kb-ov.tk-pv .kb-ov-title{font-size:20px}
+  .tk-pv-actions .btn{min-height:44px}
+  .kb-col.on.kb-slide-next{animation:kbSlideNext .18s ease}
+  .kb-col.on.kb-slide-prev{animation:kbSlidePrev .18s ease}
+  @keyframes kbSlideNext{from{transform:translateX(28px);opacity:.35}to{transform:none;opacity:1}}
+  @keyframes kbSlidePrev{from{transform:translateX(-28px);opacity:.35}to{transform:none;opacity:1}}
   .modal.overview{height:100dvh;max-height:100dvh;border-radius:0}
   .modal.overview .m-head{padding-top:calc(13px + var(--safe-top));background:#fff}
   .modal.overview .m-body{padding-bottom:calc(14px + var(--safe-bottom))}
@@ -848,8 +862,8 @@ textarea.inp{height:auto;min-height:76px;padding:9px 10px;resize:vertical;line-h
   .rem-acts .btn-ico{width:44px;min-height:44px}
 }
 </style>
-<script src="drive-config.js?v=110"></script>
-<script src="drive-sync.js?v=110"></script>
+<script src="drive-config.js?v=111"></script>
+<script src="drive-sync.js?v=111"></script>
 </head>
 <body>
 <header class="bar">
@@ -7169,6 +7183,16 @@ function onClick(e){
     if(tk1) modal('Task \u2014 '+tk1.title, formTask(tk1));
     return;
   }
+  if(act==='tkPreview'){ openTkPreview(el.dataset.k); return; }
+  if(act==='tkPreviewEdit'){ openTkPreviewEditor(el.dataset.k); return; }
+  if(act==='tkPreviewDone'){ tkPreviewToggle(el.dataset.k); return; }
+  if(act==='tkPreviewProject'){ openKbOverview(el.dataset.id); return; }
+  if(act==='tkPreviewClient'){
+    const cid = el.dataset.id;
+    closeModal(true);
+    go('#/client/'+cid);
+    return;
+  }
   if(act==='kbMobileCol'){
     state.kbMobileCol = el.dataset.id || '';
     render();
@@ -7627,7 +7651,7 @@ function onClick(e){
     toast(state.kbSort === 'board'? 'Back to your own board order' : 'Sorted by '+kbSortLabel().toLowerCase());
     return;
   }
-  if(act==='viewKbCard'){ if(kbDragClickBlock) return; openKbOverview(id); return; }
+  if(act==='viewKbCard'){ if(kbDragClickBlock || kbSwipeClickBlock) return; openKbOverview(id); return; }
   if(act==='editKbCard'){ openKbEditor(id, !!(kbOvSession && document.querySelector('.modal.overview'))); return; }
   if(act==='kbOverviewStep'){ kbOverviewToggle(el.dataset.id, el.dataset.sid); return; }
   if(act==='delKbCard'){
@@ -11896,7 +11920,7 @@ function viewKanban(){
   const board = cols.map(function(col){
     const list = kbInCol(col.id);
     const rows = list.length ? list.map(state.kbCompact? kbCardCompactHTML : kbCardHTML).join('') : '<div class="kb-empty">Drop a project here</div>';
-    return '<div class="kb-col'+(state.kbMobileCol===col.id?' on':'')+'">'+
+    return '<div class="kb-col'+(state.kbMobileCol===col.id?' on':'')+(state.kbMobileCol===col.id && kbSwipeDir? ' kb-slide-'+kbSwipeDir : '')+'">'+
       '<div class="kb-col-h"><b>'+esc(col.title)+'</b><span class="kb-n">'+list.length+'</span>'+
         '<button class="kb-ico" data-act="editKbCol" data-id="'+col.id+'" title="Rename or delete this column">&#8943;</button></div>'+
       '<div class="kb-drop" data-drop="'+col.id+'">'+rows+'</div>'+
@@ -12154,12 +12178,10 @@ function tkRow(x, side){
   else if(x.due === today) meta.push('due today');
   else meta.push(late? 'due '+fmtShort(x.due)+' · late' : 'due '+fmtShort(x.due));
   if(x.src === 'step' && x.owner) meta.push(x.owner);
-  const act = x.src === 'step'? 'editKbCard' : (x.src === 'point'? 'editActivity' : 'tkOpen');
-  const oid = x.src === 'step'? x.cardId : (x.src === 'point'? x.actId : x.id);
   return '<div class="tk-row'+(x.done? ' done':'')+(late && !x.done? ' late':'')+(side === 'today'? ' big':'')+'">'+
     '<button type="button" class="tk-chk'+(x.done? ' on':'')+'" data-act="tkDone" data-k="'+esc(x.key)+'" title="'+(x.done? 'Mark not done':'Mark done')+'">'+(x.done? '&#10003;':'')+'</button>'+
     tkUrgMarks(x)+
-    '<button type="button" class="tk-body" data-act="'+act+'" data-id="'+esc(oid)+'" title="'+(x.src === 'step'? 'Open the project this step belongs to' : (x.src === 'point'? 'Open the logged activity this point came from':'Edit this task'))+'">'+
+    '<button type="button" class="tk-body" data-act="tkPreview" data-k="'+esc(x.key)+'" title="Open this task">'+
       '<b>'+esc(x.title)+'</b><span class="meta">'+esc(meta.join(' \u00b7 '))+'</span></button>'+
     (side === 'left'
       ? '<button type="button" class="tk-sun" data-act="tkSun" data-k="'+esc(x.key)+'" title="Move it to today">&#9728;</button>'
@@ -12225,7 +12247,7 @@ function tkRemRow(r){
   const name = c? c.company : 'Unassigned';
   return '<div class="tk-row big tk-follow'+(late? ' late':'')+'">'+
     '<button type="button" class="tk-chk" data-act="remDone" data-id="'+esc(r.id)+'" title="Mark follow-up done"></button>'+
-    '<button type="button" class="tk-body" data-act="editReminder" data-id="'+esc(r.id)+'" title="Open this follow-up">'+
+    '<button type="button" class="tk-body" data-act="tkPreview" data-k="'+esc('r:'+r.id)+'" title="Open this follow-up">'+
       '<b>'+esc(r.note)+'</b><span class="meta">Follow-up · '+esc(name)+' · '+(late? 'due '+fmtShort(r.due)+' · late' : 'due today')+'</span></button>'+
     '<a class="btn btn-sm" href="#/reminders">Open</a>'+
   '</div>';
@@ -12769,6 +12791,8 @@ function kbDraftsHTML(){
     '<thead><tr><th>Draft</th><th>Steps</th><th>Lands in</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'+foot;
 }
 let kbDragClickBlock = false;
+let kbSwipeClickBlock = false;
+let kbSwipeDir = '';
 let kbOvSession = false;
 let kbOvScroll = 0;
 let kbOvPopIgnore = false;
@@ -12778,10 +12802,19 @@ function kbOverviewClosed(fromHistory){
   kbOvSession = false;
   const y = kbOvScroll;
   setTimeout(function(){ window.scrollTo(0, y); }, 0);
-  if(!fromHistory && history.state && history.state.kbOverview){
+  if(!fromHistory && history.state && (history.state.kbOverview || history.state.tkPreview)){
     kbOvPopIgnore = true;
     history.back();
   }
+}
+function ovHistoryPush(stateObj){
+  if(!kbOvSession) kbOvScroll = window.scrollY || window.pageYOffset || 0;
+  kbOvSession = true;
+  const cur = history.state || {};
+  if(cur.kbOverview || cur.tkPreview){
+    if((stateObj.kbOverview && cur.kbOverview) || (stateObj.tkPreview && cur.tkPreview && !cur.kbOverview)) history.replaceState(stateObj, '', location.href);
+    else history.pushState(stateObj, '', location.href);
+  } else history.pushState(stateObj, '', location.href);
 }
 function openKbEditorNow(id){
   state.kbStepsFor = null;
@@ -12800,12 +12833,105 @@ function openKbEditor(id, fromOverview){
 function openKbOverview(id){
   const kk = kbCardById(id);
   if(!kk) return;
-  if(!kbOvSession) kbOvScroll = window.scrollY || window.pageYOffset || 0;
   modal('Project', kbOverviewHTML(kk), {wide:true, focus:false, overview:true});
-  kbOvSession = true;
-  const st = {kbOverview: id};
-  if(history.state && history.state.kbOverview) history.replaceState(st, '', location.href);
-  else history.pushState(st, '', location.href);
+  ovHistoryPush({kbOverview: id});
+}
+function tkPreviewItem(key){
+  if(String(key||'').indexOf('r:') === 0){
+    const id = String(key).slice(2);
+    const r = DB.reminders.filter(function(x){ return x.id === id; })[0];
+    if(!r) return null;
+    return {key:key, src:'reminder', id:r.id, title:String(r.note||'Follow-up'), note:'', due:String(r.due||''), prio:'', done:!!r.done, cid:String(r.cid||''), owner:'', cardId:'', cardTitle:''};
+  }
+  return tkByKey(key);
+}
+function tkPreviewSource(x){
+  if(x.src === 'step') return 'Kanban step'+(x.cardTitle? ' · '+x.cardTitle : '');
+  if(x.src === 'point') return 'Call follow-up'+(x.actTitle? ' · '+x.actTitle : '');
+  if(x.src === 'reminder') return 'Reminder';
+  return 'Standalone task';
+}
+function tkPreviewHTML(x){
+  const co = x.cid? byId.c(x.cid) : null;
+  const today = todayISO();
+  const late = !!x.due && !x.done && x.due < today;
+  const dueToday = !!x.due && x.due === today;
+  function row(label, value){
+    if(!value) return '';
+    return '<div><span class="kb-ov-k">'+label+'</span><div class="kb-ov-v">'+value+'</div></div>';
+  }
+  let dueHtml = '';
+  if(x.due){
+    const label = fmtDate(x.due)+(late? ' · overdue' : (dueToday && !x.done? ' · today' : ''));
+    dueHtml = '<span class="tk-pv-due'+(late? ' late' : (dueToday && !x.done? ' today' : ''))+'">'+esc(label)+'</span>';
+  }
+  const prio = x.prio || '';
+  const fields = [
+    row('Due', dueHtml),
+    row('Priority', prio? esc(prio) : ''),
+    row('Status', x.done? 'Done' : 'Open'),
+    row('Client', co? '<a href="#/client/'+esc(co.id)+'" data-act="tkPreviewClient" data-id="'+esc(co.id)+'">'+esc(co.company)+'</a>' : ''),
+    row('Owner', x.owner? esc(x.owner) : ''),
+    row('Source', esc(tkPreviewSource(x)))
+  ].join('');
+  return '<div class="kb-ov tk-pv">'+
+    '<div class="kb-ov-top"><h3 class="kb-ov-title">'+esc(x.title)+'</h3>'+
+      '<button type="button" class="btn btn-p" data-act="tkPreviewEdit" data-k="'+esc(x.key)+'">Edit</button></div>'+
+    '<div class="tk-pv-actions">'+
+      '<button type="button" class="btn" data-act="tkPreviewDone" data-k="'+esc(x.key)+'">'+(x.done? 'Undo done' : 'Mark done')+'</button>'+
+      (x.src === 'step' && x.cardId? '<button type="button" class="btn" data-act="tkPreviewProject" data-id="'+esc(x.cardId)+'">Open project</button>' : '')+
+    '</div>'+
+    (fields? '<div class="kb-ov-grid">'+fields+'</div>' : '')+
+    (String(x.note||'').trim() && x.src !== 'step'? '<div><span class="kb-ov-k">Notes</span><div class="kb-ov-note">'+esc(x.note)+'</div></div>' : '')+
+  '</div>';
+}
+function openTkPreview(key){
+  const x = tkPreviewItem(key);
+  if(!x) return;
+  modal('Task', tkPreviewHTML(x), {wide:true, focus:false, overview:true});
+  ovHistoryPush({tkPreview: key});
+}
+function openTkPreviewEditorNow(key){
+  const x = tkPreviewItem(key);
+  if(!x) return;
+  if(x.src === 'task'){
+    const t = tkTasks().filter(function(y){ return y.id === x.id; })[0];
+    if(t) modal('Task \u2014 '+t.title, formTask(t));
+  } else if(x.src === 'step') openKbEditorNow(x.cardId);
+  else if(x.src === 'point'){
+    const a = byId.a(x.actId);
+    if(a){ state.actPointsFor = null; modal('Edit activity', formActivity(a.cid, a, false)); bindQuickLog(); }
+  } else if(x.src === 'reminder'){
+    const r = DB.reminders.filter(function(y){ return y.id === x.id; })[0];
+    if(r) modal('Edit reminder', formReminder(r.cid, r));
+  }
+}
+function openTkPreviewEditor(key){
+  if(kbOvSession && history.state && history.state.tkPreview){
+    kbOvEditorId = 'tk:'+key;
+    history.back();
+    return;
+  }
+  openTkPreviewEditorNow(key);
+}
+function tkPreviewToggle(key){
+  const x = tkPreviewItem(key);
+  if(!x) return;
+  if(x.src === 'reminder'){
+    const r = DB.reminders.filter(function(y){ return y.id === x.id; })[0];
+    if(!r) return;
+    r.done = !r.done;
+    save();
+  } else {
+    const wasOpen = !x.done;
+    tkSetDone(x.key, !x.done);
+    render();
+    openTkPreview(key);
+    if(wasOpen && x.src === 'step') kbMaybeFinish(x.cardId);
+    return;
+  }
+  render();
+  openTkPreview(key);
 }
 function kbNoteLinks(note){
   const text = String(note||'');
@@ -13496,13 +13622,63 @@ window.addEventListener('popstate', function(){
     const id = kbOvEditorId;
     kbOvEditorId = '';
     kbOvSession = false;
-    openKbEditorNow(id);
+    if(String(id).indexOf('tk:') === 0) openTkPreviewEditorNow(String(id).slice(3));
+    else openKbEditorNow(id);
     return;
   }
-  if(kbOvSession){ closeModal(true, true); return; }
+  if(kbOvSession){
+    closeModal(true, true);
+    if(history.state && history.state.tkPreview) openTkPreview(history.state.tkPreview);
+    else if(history.state && history.state.kbOverview && kbCardById(history.state.kbOverview)) openKbOverview(history.state.kbOverview);
+    return;
+  }
   if(history.state && history.state.kbOverview && kbCardById(history.state.kbOverview)) openKbOverview(history.state.kbOverview);
+  else if(history.state && history.state.tkPreview) openTkPreview(history.state.tkPreview);
 });
 window.addEventListener('hashchange', ()=>{ render(); window.scrollTo(0,0); });
+(function kbSwipe(){
+  let x0 = 0, y0 = 0, tracking = false, locked = '';
+  function phone(){ return window.matchMedia && window.matchMedia('(max-width:767px)').matches; }
+  function boardFrom(e){
+    const t = e.target;
+    if(!t || !t.closest) return null;
+    if(t.closest('.kb-coltabs, .modal, .bnav, button, a, input, select, textarea')) return null;
+    return t.closest('.kb');
+  }
+  document.addEventListener('touchstart', function(e){
+    if(!phone() || modalOpen || !e.touches || e.touches.length !== 1) return;
+    if(!boardFrom(e)) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+    tracking = true; locked = '';
+  }, {passive:true});
+  document.addEventListener('touchmove', function(e){
+    if(!tracking || !e.touches || !e.touches.length) return;
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if(!locked && (Math.abs(dx) > 12 || Math.abs(dy) > 12)) locked = Math.abs(dx) > Math.abs(dy) * 1.25 ? 'x' : 'y';
+  }, {passive:true});
+  document.addEventListener('touchend', function(e){
+    if(!tracking) return;
+    tracking = false;
+    if(locked !== 'x' || kbDragClickBlock) return;
+    const t = e.changedTouches && e.changedTouches[0];
+    if(!t) return;
+    const dx = t.clientX - x0, dy = t.clientY - y0;
+    if(Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+    const cols = kbCols();
+    let i = 0;
+    for(let n=0;n<cols.length;n++){ if(cols[n].id === state.kbMobileCol) i = n; }
+    const next = dx < 0 ? i + 1 : i - 1;
+    if(next < 0 || next >= cols.length) return;
+    kbSwipeClickBlock = true;
+    setTimeout(function(){ kbSwipeClickBlock = false; }, 350);
+    kbSwipeDir = dx < 0 ? 'next' : 'prev';
+    state.kbMobileCol = cols[next].id;
+    render();
+    kbSwipeDir = '';
+    const tab = document.querySelector('.kb-coltab.on');
+    if(tab && tab.scrollIntoView) tab.scrollIntoView({inline:'center', block:'nearest'});
+  }, {passive:true});
+})();
 window.addEventListener('focus', ()=>{ refreshBkPending(); });
 
 (function boot(){
